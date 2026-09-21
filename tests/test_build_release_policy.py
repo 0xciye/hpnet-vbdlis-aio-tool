@@ -36,6 +36,9 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert "vars.REQUIRE_AUTHENTICODE" in workflow
     assert "-RequireAuthenticode:$requireSigning" in workflow
     assert "sign_update_manifest.py" in workflow
+    assert "Verify release key matches bundled launcher key" in workflow
+    assert "UpdateManifest.from_dict(manifest).verify(public_key)" in workflow
+    assert workflow.index("Verify release key matches bundled launcher key") < workflow.index("Publish package before manifest")
     assert workflow.index("Publish package before manifest") < workflow.index("gh release upload")
     assert workflow.index("gh release upload") < workflow.index("--draft=false --latest")
     assert "update-manifest.json" in workflow

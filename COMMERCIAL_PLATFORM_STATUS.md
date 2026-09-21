@@ -158,6 +158,10 @@ The disposable admin was removed. The client verified the production Ed25519 man
 verified SHA-256 `fbc76994...f6bb3`, staged the package and installed it successfully.
 The production file endpoint also returned HTTP `206` with the exact requested 1 MiB range and
 `Content-Range: bytes 1048576-2097151/124922369`, proving server-side resume compatibility.
+GitHub release `v2.0.14` was built and published with the packaged-smoke fix, but its
+production-control-plane synchronization was rejected as `UPDATE_MANIFEST_SIGNATURE_INVALID`.
+Production therefore remains on `v2.0.13` until the GitHub Actions update-signing secret is
+aligned with the VPS signing key; this is intentionally not marked as a successful rollout.
 
 ## Rollback / Recovery
 
@@ -206,11 +210,12 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 557 passed, 4 skipped, 108 subtests passed
+- Full desktop/QA/server suite: 559 passed, 4 skipped, 108 subtests passed
   (`--import-mode=importlib --basetemp .pytest-full-auto-recovery`).
 - Dashboard/API license-management regression includes web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
 - Full regression after license-list pagination: 558 passed, 4 skipped, 108 subtests passed.
+- The packaged-smoke license-gate regression is included in the current 559-test result.
 - PostgreSQL payment concurrency E2E: PASS (`order=one`, `duplicate=exactly-once`,
   `recovery=exactly-once`, `renewals=both-applied`) via
   `server/ops/payment_concurrency_e2e.py`.
@@ -294,3 +299,5 @@ The host monitor timer runs every five minutes.
 5. The commercial rollout is now enabled in source and release configuration. Before distributing
    broadly, create/verify customer licenses and keep the server kill switch off unless a mandatory
    security or compatibility update is required.
+6. Release signing keys are currently misaligned between GitHub Actions and the VPS; align them
+   before publishing the next stable release.

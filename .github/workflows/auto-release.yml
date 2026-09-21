@@ -136,6 +136,20 @@ jobs:
             --version $env:RELEASE_ID --minimum-launcher-version '1.0.0' `
             --minimum-supported-version '1.0.0'
 
+      - name: Verify release key matches bundled launcher key
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = Join-Path $PWD 'src'
+          .\.venv\Scripts\python.exe -X utf8 -c @'
+          import json
+          from pathlib import Path
+          from update_manifest import UpdateManifest
+          manifest = json.loads(Path("release/update-manifest.json").read_text(encoding="utf-8"))
+          public_key = json.loads(Path("src/update_config.json").read_text(encoding="utf-8"))["public_key"]
+          UpdateManifest.from_dict(manifest).verify(public_key)
+          print("RELEASE_PUBLIC_KEY_MATCH_PASS")
+          '@
+
       - name: Publish package before manifest
         shell: pwsh
         env:

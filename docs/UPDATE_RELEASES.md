@@ -4,6 +4,11 @@ Production clients consume a signed JSON manifest. The GitHub workflow builds an
 
 Keep `UPDATE_SIGNING_PRIVATE_KEY_B64` and `RELEASE_PUBLISH_TOKEN` only in the release environment. The launcher contains only the Ed25519 public key. Never publish the manifest before its package is available.
 
+The workflow verifies every generated manifest against the public key bundled in
+`src/update_config.json` before uploading any release asset. A private-key rotation must therefore
+update the launcher public key and the VPS signing key in a coordinated release; never bypass this
+gate or disable signature verification.
+
 Authenticode is optional because the current deployment has no commercial code-signing certificate. With no certificate, CI publishes an unsigned application and Windows SmartScreen may warn on machines that have not established reputation; manifest Ed25519 and package SHA-256 still protect update authenticity and integrity. If a certificate is purchased later, set `AUTHENTICODE_PFX_B64`, `AUTHENTICODE_PFX_PASSWORD`, and repository variable `REQUIRE_AUTHENTICODE=true`. The build will then sign and verify the launcher, external updater, and three HPNet helper executables before packaging. A local certificate-store environment may instead use `AUTHENTICODE_CERT_THUMBPRINT`.
 
 ## Compatibility fields
