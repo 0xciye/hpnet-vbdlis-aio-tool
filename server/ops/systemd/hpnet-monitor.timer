@@ -1,0 +1,12 @@
+[Unit]
+Description=Run HPNet production monitor every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+Persistent=true
+Unit=hpnet-monitor.service
+
+[Install]
+WantedBy=timers.target

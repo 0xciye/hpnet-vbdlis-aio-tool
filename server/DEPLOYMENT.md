@@ -49,3 +49,16 @@ The destructive `pg_restore --clean` operation is intentionally kept in `ops/res
 ## Monitoring
 
 Monitor container health, HTTP 5xx rate, `/health`, PostgreSQL disk usage, backup-success timestamps, certificate renewal, repeated login throttling, license activation failures, and update telemetry error codes. Alerts must not include full license keys, tokens, passwords, or signed leases.
+
+Install the bundled host monitor after deploying the repository:
+
+```bash
+install -m 0644 server/ops/systemd/hpnet-monitor.service /etc/systemd/system/
+install -m 0644 server/ops/systemd/hpnet-monitor.timer /etc/systemd/system/
+install -d -m 0750 /var/lib/hpnet-monitor
+systemctl daemon-reload
+systemctl enable --now hpnet-monitor.timer
+systemctl start hpnet-monitor.service
+```
+
+It checks all four containers, API HTTPS health, latest backup age (maximum 26 hours), root disk usage (maximum 85%), and at least 14 days of TLS validity. Results are structured JSON in `journalctl -u hpnet-monitor.service`. To receive transition-only alerts, store `HPNET_MONITOR_WEBHOOK_URL=...` in `/etc/hpnet-monitor.env` with mode `0600`; the webhook receives status and error codes only, never application secrets.

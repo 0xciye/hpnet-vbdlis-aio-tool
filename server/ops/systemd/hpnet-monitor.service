@@ -1,0 +1,19 @@
+[Unit]
+Description=HPNet license platform production monitor
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/hpnet-monitor.env
+ExecStart=/bin/sh /opt/hpnet-license-platform/server/ops/monitor.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+StateDirectory=hpnet-monitor
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/hpnet-monitor
+
+[Install]
+WantedBy=multi-user.target
