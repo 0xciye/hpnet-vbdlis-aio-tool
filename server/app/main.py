@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,14 +17,21 @@ from .models import License
 from .schemas import ActivationRequest, ActivationResponse, DeactivationRequest
 from .admin_routes import router as admin_router
 from .observability import event, request_logging
+from .public_routes import router as public_router
 from .web_routes import router as web_router
 from .update_routes import router as update_router
 
 
 app = FastAPI(title="HPNet License API", version="1.0.0", docs_url=None, redoc_url=None)
 app.include_router(admin_router)
+app.include_router(public_router)
 app.include_router(web_router)
 app.include_router(update_router)
+app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parents[1] / "static")),
+          name="static")
+app.mount("/product-assets", StaticFiles(directory=str(
+    Path(__file__).resolve().parents[2] / "src" / "tools" / "vbdlis_excel_builder" /
+    "docs" / "assets")), name="product-assets")
 app.middleware("http")(request_logging)
 DatabaseSession = Annotated[Session, Depends(session_dependency)]
 

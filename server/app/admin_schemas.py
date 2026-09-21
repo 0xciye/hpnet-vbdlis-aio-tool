@@ -98,6 +98,16 @@ class SeatRequest(BaseModel):
     seats: int = Field(ge=1, le=10_000)
 
 
+class AdminUserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=120, pattern=r"^[A-Za-z0-9._-]+$")
+    password: str = Field(min_length=12, max_length=512)
+    role: Literal["SUPER_ADMIN", "ADMIN", "SUPPORT", "READ_ONLY"] = "ADMIN"
+
+
+class AdminPasswordReset(BaseModel):
+    password: str = Field(min_length=12, max_length=512)
+
+
 class UpdateReleaseCreate(BaseModel):
     product_code: str = Field(min_length=2, max_length=80)
     channel: Literal["stable", "beta", "internal"] = "stable"

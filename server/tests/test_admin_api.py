@@ -212,3 +212,41 @@ def test_admin_manages_organization_device_blocking_and_audit_history(tmp_path, 
     assert client.post(f"/api/v1/admin/devices/{device_id}/status", headers=viewer,
                        json={"status": "BLOCKED"}).status_code == 403
     app.dependency_overrides.clear()
+
+
+def test_super_admin_can_create_account_and_reset_password(tmp_path, monkeypatch):
+    client, factory = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    created = client.post("/api/v1/admin/users", headers=headers, json={
+        "username": "license-support", "password": "FirstStrongPassword!123",
+        "role": "SUPPORT",
+    })
+    assert created.status_code == 201
+    assert created.json()["role"] == "SUPPORT"
+    duplicate = client.post("/api/v1/admin/users", headers=headers, json={
+        "username": "license-support", "password": "AnotherStrongPassword!123",
+        "role": "ADMIN",
+    })
+    assert duplicate.status_code == 409
+    support_login = client.post("/api/v1/admin/login", json={
+        "username": "license-support", "password": "FirstStrongPassword!123",
+    })
+    assert support_login.status_code == 200
+    support_headers = {"Authorization": f"Bearer {support_login.json()['access_token']}"}
+    reset = client.post("/api/v1/admin/users/license-support/password", headers=headers,
+                        json={"password": "ChangedStrongPassword!456"})
+    assert reset.status_code == 200
+    assert client.get("/api/v1/admin/organizations", headers=support_headers).status_code == 401
+    old_login = client.post("/api/v1/admin/login", json={
+        "username": "license-support", "password": "FirstStrongPassword!123",
+    })
+    assert old_login.status_code == 401
+    new_login = client.post("/api/v1/admin/login", json={
+        "username": "license-support", "password": "ChangedStrongPassword!456",
+    })
+    assert new_login.status_code == 200
+    with factory() as session:
+        events = session.scalars(select(AuditLog).where(
+            AuditLog.target_type == "admin_user")).all()
+        assert {item.action for item in events} >= {"ADMIN_USER_CREATED", "ADMIN_PASSWORD_RESET"}
+    app.dependency_overrides.clear()

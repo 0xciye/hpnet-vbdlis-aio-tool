@@ -5,10 +5,11 @@ from datetime import datetime, timedelta, timezone
 import io
 import os
 from pathlib import Path
+import re
 from typing import Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, HTTPException, Request, status
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
@@ -22,7 +23,9 @@ from .admin_service import (audit, change_seats, create_license, create_organiza
 from .database import SessionLocal
 from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
-                     Organization, OrganizationStatus, Product)
+                     Organization, OrganizationStatus, Product, ReleaseStatus,
+                     SupportSetting, UpdateRelease)
+from .release_storage import delete_release_files, save_upload
 from .security import (DUMMY_PASSWORD_HASH, check_login_rate_limit, clear_login_failures,
                        create_admin_session, csrf_for_token, login_identity,
                        record_login_failure, require_role, resolve_admin_session,
@@ -32,6 +35,7 @@ from .security import (DUMMY_PASSWORD_HASH, check_login_rate_limit, clear_login_
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))
 COOKIE_NAME = "hpnet_admin_session"
+SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 
 
 def redirect(path: str, message: str = ""):
@@ -62,6 +66,11 @@ def authorize_web(user: AdminUser, minimum: AdminRole) -> None:
     except PermissionError as error:
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             detail="Tài khoản không có quyền thực hiện thao tác này.") from error
+
+
+def public_url(request: Request, path: str) -> str:
+    base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+    return f"{base}/{path.lstrip('/')}"
 
 
 @router.get("/admin/login", response_class=HTMLResponse)
@@ -150,6 +159,11 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         } if device_ids else {}
         update_failures = session.scalar(select(func.count()).select_from(DeviceUpdateStatus).where(
             DeviceUpdateStatus.result.not_in(("", "CHECK", "SUCCESS")))) or 0
+        latest_release = session.scalar(select(UpdateRelease).where(
+            UpdateRelease.channel == "stable",
+            UpdateRelease.status.in_((ReleaseStatus.PUBLISHED, "ACTIVE")),
+        ).order_by(UpdateRelease.published_at.desc().nullslast(),
+                   UpdateRelease.released_at.desc()).limit(1))
         context = {
             "user": user, "csrf": csrf_for_token(token), "message": message, "q": q,
             "status_filter": status_filter, "expiry": expiry,
@@ -166,6 +180,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "device_count": session.scalar(select(func.count()).select_from(LicenseActivation).where(
                 LicenseActivation.status == DeviceStatus.ACTIVE)) or 0,
             "update_failure_count": update_failures,
+            "latest_release": latest_release,
             "licenses": rows,
             "activations": activations,
             "updates": updates,
@@ -369,3 +384,225 @@ def export_licenses(request: Request):
     return StreamingResponse(iter((payload,)), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition":
                                       'attachment; filename="hpnet-licenses.csv"'})
+
+
+@router.get("/admin/releases", response_class=HTMLResponse)
+def releases_page(request: Request, message: str = ""):
+    with SessionLocal() as session:
+        try:
+            user, token = web_session(request, session)
+        except HTTPException:
+            return redirect("/admin/login")
+        releases = list(session.scalars(
+            select(UpdateRelease).options(selectinload(UpdateRelease.product))
+            .order_by(UpdateRelease.created_at.desc()).limit(100)
+        ))
+        return templates.TemplateResponse(request, "releases.html", {
+            "user": user, "csrf": csrf_for_token(token), "message": message,
+            "releases": releases,
+            "products": list(session.scalars(select(Product).order_by(Product.name))),
+            "can_publish": user.role == AdminRole.SUPER_ADMIN,
+        })
+
+
+@router.post("/admin/releases")
+def release_create_web(
+    request: Request,
+    csrf: str = Form(...),
+    product_id: str = Form(...),
+    version: str = Form(...),
+    channel: Literal["stable", "beta", "internal"] = Form("stable"),
+    release_notes: str = Form(""),
+    minimum_supported_version: str = Form("0.0.0"),
+    minimum_launcher_version: str = Form("0.0.0"),
+    mandatory: bool = Form(False),
+    action: Literal["draft", "publish"] = Form("draft"),
+    installer: UploadFile | None = File(None),
+    update_package: UploadFile | None = File(None),
+):
+    release_id = ""
+    version = version.strip().removeprefix("v")
+    if not SEMVER.fullmatch(version):
+        return redirect("/admin/releases", "Phiên bản phải có dạng 1.2.3.")
+    if not SEMVER.fullmatch(minimum_supported_version.strip().removeprefix("v")):
+        return redirect("/admin/releases", "Phiên bản tối thiểu không hợp lệ.")
+    if not SEMVER.fullmatch(minimum_launcher_version.strip().removeprefix("v")):
+        return redirect("/admin/releases", "Phiên bản launcher tối thiểu không hợp lệ.")
+    try:
+        with SessionLocal.begin() as session:
+            user = mutation_session(request, session, csrf)
+            authorize_web(user, AdminRole.SUPER_ADMIN)
+            product = session.get(Product, product_id)
+            if not product:
+                raise ValueError("Sản phẩm không tồn tại.")
+            now = datetime.now(timezone.utc)
+            release = UpdateRelease(
+                product_id=product.id, channel=channel, version=version,
+                mandatory=mandatory,
+                minimum_supported_version=minimum_supported_version.strip().removeprefix("v"),
+                minimum_launcher_version=minimum_launcher_version.strip().removeprefix("v"),
+                package_url="", package_size=0, required_disk_space=0, sha256="",
+                architecture="win-x64", minimum_os="Windows 10",
+                release_notes=release_notes.strip(), status=ReleaseStatus.DRAFT,
+                released_at=now, created_by=user.id,
+            )
+            session.add(release)
+            session.flush()
+            release_id = release.id
+            if installer and installer.filename:
+                name, size, sha256 = save_upload(installer, release.id, "installer")
+                release.installer_filename = name
+                release.installer_size = size
+                release.installer_sha256 = sha256
+                release.installer_url = public_url(request, f"releases/{release.id}/installer")
+            if update_package and update_package.filename:
+                name, size, sha256 = save_upload(update_package, release.id, "update")
+                release.package_filename = name
+                release.package_size = size
+                release.sha256 = sha256
+                release.package_url = public_url(request, f"releases/{release.id}/update")
+                release.required_disk_space = max(size * 3, size + 200_000_000)
+            if action == "publish":
+                if not release.installer_filename or not release.package_filename:
+                    raise ValueError("Cần tải lên cả bộ cài và gói cập nhật trước khi phát hành.")
+                release.status = ReleaseStatus.PUBLISHED
+                release.published_at = now
+                product.latest_version = release.version
+                product.minimum_supported_version = release.minimum_supported_version
+                product.minimum_launcher_version = release.minimum_launcher_version
+            audit(session, actor_id=user.id,
+                  action="RELEASE_PUBLISHED" if action == "publish" else "RELEASE_DRAFT_CREATED",
+                  target_type="update_release", target_id=release.id,
+                  new={"version": release.version, "channel": release.channel,
+                       "status": release.status},
+                  ip=request.client.host if request.client else "")
+    except (ValueError, IntegrityError) as error:
+        if release_id:
+            delete_release_files(release_id)
+        return redirect("/admin/releases", f"Không thể lưu phiên bản: {error}")
+    message = (f"Phiên bản {version} đã được phát hành."
+               if action == "publish" else f"Đã lưu bản nháp {version}.")
+    return redirect("/admin/releases", message)
+
+
+@router.post("/admin/releases/{release_id}/publish")
+def release_publish_web(release_id: str, request: Request, csrf: str = Form(...)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.SUPER_ADMIN)
+        release = session.scalar(select(UpdateRelease).where(
+            UpdateRelease.id == release_id).with_for_update())
+        if not release:
+            raise HTTPException(404)
+        if not release.installer_filename or not release.package_filename:
+            return redirect("/admin/releases", "Bản nháp còn thiếu bộ cài hoặc gói cập nhật.")
+        now = datetime.now(timezone.utc)
+        release.status = ReleaseStatus.PUBLISHED
+        release.published_at = now
+        release.released_at = now
+        product = session.get(Product, release.product_id)
+        if release.channel == "stable" and product:
+            product.latest_version = release.version
+            product.minimum_supported_version = release.minimum_supported_version
+            product.minimum_launcher_version = release.minimum_launcher_version
+        audit(session, actor_id=user.id, action="RELEASE_PUBLISHED",
+              target_type="update_release", target_id=release.id,
+              old={"status": ReleaseStatus.DRAFT}, new={"status": ReleaseStatus.PUBLISHED},
+              ip=request.client.host if request.client else "")
+    return redirect("/admin/releases", f"Phiên bản {release.version} đã được phát hành.")
+
+
+@router.post("/admin/releases/{release_id}/disable")
+def release_disable_web(release_id: str, request: Request, csrf: str = Form(...)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.SUPER_ADMIN)
+        release = session.scalar(select(UpdateRelease).where(
+            UpdateRelease.id == release_id).with_for_update())
+        if not release:
+            raise HTTPException(404)
+        old = release.status
+        release.status = ReleaseStatus.DISABLED
+        audit(session, actor_id=user.id, action="RELEASE_DISABLED",
+              target_type="update_release", target_id=release.id,
+              old={"status": old}, new={"status": ReleaseStatus.DISABLED},
+              ip=request.client.host if request.client else "")
+    return redirect("/admin/releases", "Đã ngừng công khai phiên bản.")
+
+
+@router.get("/admin/settings/support", response_class=HTMLResponse)
+def support_settings_page(request: Request, message: str = ""):
+    with SessionLocal() as session:
+        try:
+            user, token = web_session(request, session)
+        except HTTPException:
+            return redirect("/admin/login")
+        setting = session.scalar(select(SupportSetting).where(
+            SupportSetting.setting_key == "public"))
+        return templates.TemplateResponse(request, "support_settings.html", {
+            "user": user, "csrf": csrf_for_token(token), "message": message,
+            "setting": setting, "can_manage": user.role in (AdminRole.ADMIN, AdminRole.SUPER_ADMIN),
+        })
+
+
+@router.post("/admin/settings/support")
+def support_settings_update(
+    request: Request,
+    csrf: str = Form(...),
+    display_name: str = Form(""), phone: str = Form(""), zalo: str = Form(""),
+    email: str = Form(""), facebook: str = Form(""), support_hours: str = Form(""),
+    preferred_channel: Literal["", "phone", "zalo", "email", "facebook"] = Form(""),
+    show_name: bool = Form(False), show_phone: bool = Form(False),
+    show_zalo: bool = Form(False), show_email: bool = Form(False),
+    show_facebook: bool = Form(False), show_support_hours: bool = Form(False),
+):
+    fields = {
+        "name": (show_name, display_name), "phone": (show_phone, phone),
+        "zalo": (show_zalo, zalo), "email": (show_email, email),
+        "facebook": (show_facebook, facebook),
+        "hours": (show_support_hours, support_hours),
+    }
+    missing = [name for name, (shown, value) in fields.items() if shown and not value.strip()]
+    if missing:
+        return redirect("/admin/settings/support",
+                        "Không thể công khai trường đang để trống: " + ", ".join(missing))
+    if show_email and "@" not in email:
+        return redirect("/admin/settings/support", "Địa chỉ email chưa hợp lệ.")
+    for name, enabled, value in (("Zalo", show_zalo, zalo), ("Facebook", show_facebook, facebook)):
+        if enabled and not value.startswith("https://"):
+            return redirect("/admin/settings/support", f"Liên kết {name} phải bắt đầu bằng https://")
+    enabled_channels = {name for name, (shown, value) in fields.items()
+                        if name in {"phone", "zalo", "email", "facebook"} and shown and value.strip()}
+    if preferred_channel and preferred_channel not in enabled_channels:
+        return redirect("/admin/settings/support", "Kênh ưu tiên phải là một kênh đang công khai.")
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        setting = session.scalar(select(SupportSetting).where(
+            SupportSetting.setting_key == "public").with_for_update())
+        if not setting:
+            setting = SupportSetting(setting_key="public")
+            session.add(setting)
+            session.flush()
+        old = {"preferred_channel": setting.preferred_channel,
+               "enabled": [name for name in ("phone", "zalo", "email", "facebook")
+                           if getattr(setting, f"show_{name}")]}
+        for field, value in {
+            "display_name": display_name, "phone": phone, "zalo": zalo,
+            "email": email, "facebook": facebook, "support_hours": support_hours,
+            "preferred_channel": preferred_channel,
+        }.items():
+            setattr(setting, field, value.strip())
+        for field, value in {
+            "show_name": show_name, "show_phone": show_phone, "show_zalo": show_zalo,
+            "show_email": show_email, "show_facebook": show_facebook,
+            "show_support_hours": show_support_hours,
+        }.items():
+            setattr(setting, field, value)
+        setting.updated_by = user.id
+        audit(session, actor_id=user.id, action="SUPPORT_SETTINGS_UPDATED",
+              target_type="support_settings", target_id=setting.id, old=old,
+              new={"preferred_channel": setting.preferred_channel,
+                   "enabled": sorted(enabled_channels)},
+              ip=request.client.host if request.client else "")
+    return redirect("/admin/settings/support", "Đã cập nhật thông tin hỗ trợ công khai.")

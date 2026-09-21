@@ -1,0 +1,117 @@
+import base64
+import hashlib
+import re
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from server.app import public_routes, web_routes
+from server.app.database import Base, session_dependency
+from server.app.main import app
+from server.app.models import AdminRole, AdminUser, Product, SupportSetting, UpdateRelease
+from server.app.security import hash_password
+
+
+PASSWORD = "VeryStrongPassword!123"
+
+
+def setup_platform(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'platform.db'}",
+                           connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(web_routes, "SessionLocal", factory)
+    monkeypatch.setattr(public_routes, "SessionLocal", factory)
+    monkeypatch.setenv("SESSION_SECRET", "test-session-secret-that-is-longer-than-32-bytes")
+    monkeypatch.setenv("RELEASE_STORAGE_DIR", str(tmp_path / "release-files"))
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://testserver")
+    update_private = Ed25519PrivateKey.generate()
+    raw = update_private.private_bytes(serialization.Encoding.Raw,
+                                       serialization.PrivateFormat.Raw,
+                                       serialization.NoEncryption())
+    monkeypatch.setenv("UPDATE_SIGNING_PRIVATE_KEY_B64", base64.b64encode(raw).decode())
+
+    def override():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[session_dependency] = override
+    with factory.begin() as session:
+        session.add(AdminUser(username="root-admin", password_hash=hash_password(PASSWORD),
+                              role=AdminRole.SUPER_ADMIN))
+        session.add(Product(code="HPNET-VBDLIS", name="HPNet VBDLIS"))
+    return TestClient(app, base_url="https://testserver"), factory
+
+
+def login(client):
+    response = client.post("/admin/login", data={"username": "root-admin", "password": PASSWORD},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    page = client.get("/admin/releases")
+    return re.search(r'name="csrf" value="([a-f0-9]+)"', page.text).group(1)
+
+
+def test_release_publish_drives_website_download_manifest_and_changelog(tmp_path, monkeypatch):
+    client, factory = setup_platform(tmp_path, monkeypatch)
+    assert client.get("/").status_code == 200
+    assert "Làm hồ sơ nhanh hơn" in client.get("/").text
+    assert client.get("/download/latest").status_code == 404
+    csrf = login(client)
+    with factory() as session:
+        product = session.scalar(select(Product))
+    exe = b"MZ" + b"installer" * 20
+    package = b"PK" + b"update" * 30
+    created = client.post("/admin/releases", data={
+        "csrf": csrf, "product_id": product.id, "version": "1.5.0",
+        "channel": "stable", "minimum_supported_version": "1.3.0",
+        "minimum_launcher_version": "1.2.0", "release_notes": "Sửa lỗi.\nDễ sử dụng hơn.",
+        "action": "publish",
+    }, files={
+        "installer": ("HPNet-Setup-1.5.0-x64.exe", exe, "application/octet-stream"),
+        "update_package": ("HPNet-Update-1.5.0.zip", package, "application/zip"),
+    }, follow_redirects=False)
+    assert created.status_code == 303
+    with factory() as session:
+        release = session.scalar(select(UpdateRelease))
+        assert release.status == "PUBLISHED"
+        assert release.installer_sha256 == hashlib.sha256(exe).hexdigest()
+        assert release.sha256 == hashlib.sha256(package).hexdigest()
+        release_id = release.id
+
+    latest = client.get("/download/latest", follow_redirects=False)
+    assert latest.status_code == 307
+    assert latest.headers["location"] == f"/releases/{release_id}/installer"
+    downloaded = client.get(latest.headers["location"])
+    assert downloaded.content == exe
+    assert "HPNet-Setup-1.5.0-x64.exe" in downloaded.headers["content-disposition"]
+    assert "Phiên bản 1.5.0" in client.get("/download").text
+    assert "Sửa lỗi" in client.get("/changelog").text
+    manifest = client.get("/api/v1/updates/HPNET-VBDLIS/stable/manifest")
+    assert manifest.status_code == 200
+    assert manifest.json()["version"] == "1.5.0"
+    assert manifest.json()["package_url"].endswith(f"/releases/{release_id}/update")
+    app.dependency_overrides.clear()
+
+
+def test_support_stays_empty_until_admin_explicitly_publishes_channel(tmp_path, monkeypatch):
+    client, factory = setup_platform(tmp_path, monkeypatch)
+    page = client.get("/support")
+    assert "Thông tin liên hệ chưa được công khai" in page.text
+    assert "0900000000" not in page.text
+    csrf = login(client)
+    updated = client.post("/admin/settings/support", data={
+        "csrf": csrf, "display_name": "Người hỗ trợ kiểm thử",
+        "phone": "0900000000", "zalo": "", "email": "", "facebook": "",
+        "support_hours": "", "preferred_channel": "phone", "show_phone": "true",
+    }, follow_redirects=False)
+    assert updated.status_code == 303
+    page = client.get("/support")
+    assert "0900000000" in page.text
+    assert "Kênh ưu tiên" in page.text
+    with factory() as session:
+        setting = session.scalar(select(SupportSetting))
+        assert setting.show_phone and not setting.show_email
+    app.dependency_overrides.clear()

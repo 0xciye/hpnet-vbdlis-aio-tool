@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .database import session_dependency
 from .admin_schemas import UpdateReleaseCreate
 from .leases import LeaseSigner, verify_lease
-from .models import Device, DeviceUpdateStatus, Product, UpdateRelease
+from .models import Device, DeviceUpdateStatus, Product, ReleaseStatus, UpdateRelease
 from .schemas import UpdateStatusRequest
 
 
@@ -53,9 +53,9 @@ def store_update_release(session: Session, payload: UpdateReleaseCreate):
     if not product:
         raise HTTPException(404, detail={"code": "PRODUCT_NOT_FOUND"})
     data = payload.model_dump(exclude={"product_code"})
-    item = UpdateRelease(product_id=product.id,
-                         released_at=data.pop("released_at") or datetime.now(timezone.utc),
-                         status="ACTIVE", **data)
+    released_at = data.pop("released_at") or datetime.now(timezone.utc)
+    item = UpdateRelease(product_id=product.id, released_at=released_at,
+                         published_at=released_at, status=ReleaseStatus.PUBLISHED, **data)
     session.add(item)
     session.flush()
     if item.channel == "stable":
@@ -71,8 +71,10 @@ def update_manifest(product_code: str, channel: str, response: Response,
     item = session.execute(
         select(UpdateRelease, Product).join(Product).where(
             Product.code == product_code.strip().upper(), Product.active.is_(True),
-            UpdateRelease.channel == channel, UpdateRelease.status == "ACTIVE",
-        ).order_by(UpdateRelease.released_at.desc()).limit(1)
+            UpdateRelease.channel == channel,
+            UpdateRelease.status.in_((ReleaseStatus.PUBLISHED, "ACTIVE")),
+        ).order_by(UpdateRelease.published_at.desc().nullslast(),
+                   UpdateRelease.released_at.desc()).limit(1)
     ).first()
     if not item:
         raise HTTPException(404, detail={"code": "UPDATE_RELEASE_NOT_FOUND"})

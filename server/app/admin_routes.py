@@ -9,18 +9,19 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .admin_schemas import (DeviceStatusRequest, LicenseCreate, LoginRequest,
+from .admin_schemas import (AdminPasswordReset, AdminUserCreate, DeviceStatusRequest,
+                            LicenseCreate, LoginRequest,
                             OrganizationCreate, OrganizationUpdate, ProductCreate,
                             RenewalRequest, SeatRequest, StatusRequest, UpdateReleaseCreate)
 from .admin_service import (audit, change_seats, create_license, create_organization,
                             renew_license, reset_device, set_device_status,
                             set_license_status, update_organization)
 from .database import session_dependency
-from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
+from .models import (AdminRole, AdminSession, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
                      Organization, Product, UpdateRelease)
 from .update_routes import store_update_release
-from .security import (create_admin_session, require_role, resolve_admin_session,
+from .security import (create_admin_session, hash_password, require_role, resolve_admin_session,
                        verify_password, login_identity, check_login_rate_limit,
                        record_login_failure, clear_login_failures, DUMMY_PASSWORD_HASH)
 
@@ -151,6 +152,46 @@ def product_create(payload: ProductCreate, session: DatabaseSession, admin: Admi
         session.rollback()
         raise HTTPException(409, detail={"code": "PRODUCT_CODE_EXISTS"}) from error
     return {"id": item.id, "code": item.code, "name": item.name}
+
+
+@router.post("/users", status_code=201)
+def admin_user_create(payload: AdminUserCreate, request: Request,
+                      session: DatabaseSession, admin: Admin):
+    authorize(admin, AdminRole.SUPER_ADMIN)
+    username = payload.username.strip()
+    if session.scalar(select(AdminUser).where(AdminUser.username == username)):
+        raise HTTPException(409, detail={"code": "ADMIN_USERNAME_EXISTS",
+                                         "message": "Tên tài khoản đã tồn tại."})
+    item = AdminUser(username=username, password_hash=hash_password(payload.password),
+                     role=AdminRole(payload.role), active=True)
+    session.add(item)
+    session.flush()
+    audit(session, actor_id=admin.id, action="ADMIN_USER_CREATED",
+          target_type="admin_user", target_id=item.id,
+          new={"username": item.username, "role": item.role}, ip=client_ip(request))
+    session.commit()
+    return {"id": item.id, "username": item.username, "role": item.role, "active": item.active}
+
+
+@router.post("/users/{username}/password")
+def admin_password_reset(username: str, payload: AdminPasswordReset, request: Request,
+                         session: DatabaseSession, admin: Admin):
+    authorize(admin, AdminRole.SUPER_ADMIN)
+    item = session.scalar(select(AdminUser).where(
+        AdminUser.username == username.strip()).with_for_update())
+    if not item:
+        raise HTTPException(404, detail={"code": "ADMIN_USER_NOT_FOUND",
+                                         "message": "Không tìm thấy tài khoản quản trị."})
+    item.password_hash = hash_password(payload.password)
+    now = datetime.now(timezone.utc)
+    for active_session in session.scalars(select(AdminSession).where(
+        AdminSession.admin_user_id == item.id, AdminSession.revoked_at.is_(None))):
+        active_session.revoked_at = now
+    audit(session, actor_id=admin.id, action="ADMIN_PASSWORD_RESET",
+          target_type="admin_user", target_id=item.id,
+          new={"username": item.username, "sessions_revoked": True}, ip=client_ip(request))
+    session.commit()
+    return {"status": "PASSWORD_UPDATED", "username": item.username}
 
 
 @router.post("/licenses", status_code=201)

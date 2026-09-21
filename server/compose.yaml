@@ -23,6 +23,10 @@ services:
     env_file: ../.env
     environment:
       TRUSTED_PROXY_IPS: 172.16.0.0/12
+      PUBLIC_BASE_URL: https://${PUBLIC_SITE_DOMAIN}
+      RELEASE_STORAGE_DIR: /app/data/releases
+    volumes:
+      - release_files:/app/data/releases
     depends_on:
       db:
         condition: service_healthy
@@ -38,6 +42,7 @@ services:
     restart: unless-stopped
     environment:
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN}
+      PUBLIC_SITE_DOMAIN: ${PUBLIC_SITE_DOMAIN}
     ports:
       - "80:80"
       - "443:443"
@@ -79,3 +84,4 @@ volumes:
   postgres_backups:
   caddy_data:
   caddy_config:
+  release_files:

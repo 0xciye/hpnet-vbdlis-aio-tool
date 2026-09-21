@@ -8,7 +8,7 @@
     :root{--blue:#1769e0;--ink:#172033;--muted:#66738a;--line:#dfe5ee;--bg:#f4f7fb;--bad:#a31d1d}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
     header{background:#12203a;color:white;padding:16px 4vw;display:flex;align-items:center;justify-content:space-between}
-    header h1{font-size:20px;margin:0}.wrap{width:min(1440px,92vw);margin:24px auto}
+    header h1{font-size:20px;margin:0}.header-nav{display:flex;align-items:center;gap:14px;margin-left:auto;margin-right:18px}.header-nav a{color:#dbe6f8;text-decoration:none;font-weight:650}.wrap{width:min(1440px,92vw);margin:24px auto}
     .cards{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:12px}
     .card,.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:18px}
     .metric{font-size:28px;font-weight:800;margin-top:6px}.muted{color:var(--muted)}.bad{color:var(--bad)}
@@ -29,6 +29,7 @@
 <body>
 <header>
   <h1>HPNet License Manager</h1>
+  <nav class="header-nav"><a href="/admin">Tổng quan</a><a href="/admin/releases">Phiên bản</a><a href="/admin/settings/support">Cài đặt hỗ trợ</a><a href="/" target="_blank">Website</a></nav>
   <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Đăng xuất {{ user.username }}</button></form>
 </header>
 <main class="wrap">
@@ -40,6 +41,7 @@
     <div class="card"><span class="muted">Hết hạn ≤30 ngày</span><div class="metric">{{ expiring_count }}</div></div>
     <div class="card"><span class="muted">Thiết bị kích hoạt</span><div class="metric">{{ device_count }}</div></div>
     <div class="card"><span class="muted">Lỗi cập nhật</span><div class="metric{% if update_failure_count %} bad{% endif %}">{{ update_failure_count }}</div></div>
+    <div class="card"><span class="muted">Phiên bản hiện tại</span><div class="metric">{{ latest_release.version if latest_release else '-' }}</div></div>
   </section>
 
   {% if can_manage %}

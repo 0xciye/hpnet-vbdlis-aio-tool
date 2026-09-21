@@ -51,6 +51,12 @@ class AdminRole(StrEnum):
     READ_ONLY = "READ_ONLY"
 
 
+class ReleaseStatus(StrEnum):
+    DRAFT = "DRAFT"
+    PUBLISHED = "PUBLISHED"
+    DISABLED = "DISABLED"
+
+
 class Organization(Base):
     __tablename__ = "organizations"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
@@ -208,6 +214,7 @@ class UpdateRelease(Base):
     minimum_launcher_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
     minimum_supported_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
     package_url: Mapped[str] = mapped_column(Text)
+    package_filename: Mapped[str] = mapped_column(String(255), default="")
     package_size: Mapped[int] = mapped_column(BigInteger)
     required_disk_space: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))
@@ -215,8 +222,38 @@ class UpdateRelease(Base):
     minimum_os: Mapped[str] = mapped_column(String(80), default="Windows 10")
     required_runtime: Mapped[str] = mapped_column(String(120), default="")
     release_notes: Mapped[str] = mapped_column(Text, default="")
-    status: Mapped[str] = mapped_column(String(20), default="ACTIVE", index=True)
+    installer_url: Mapped[str] = mapped_column(Text, default="")
+    installer_filename: Mapped[str] = mapped_column(String(255), default="")
+    installer_size: Mapped[int] = mapped_column(BigInteger, default=0)
+    installer_sha256: Mapped[str] = mapped_column(String(64), default="")
+    status: Mapped[str] = mapped_column(String(20), default=ReleaseStatus.DRAFT, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"))
     released_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    product: Mapped[Product] = relationship()
+
+
+class SupportSetting(Base):
+    __tablename__ = "support_settings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    setting_key: Mapped[str] = mapped_column(String(40), unique=True, default="public")
+    display_name: Mapped[str] = mapped_column(String(160), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    zalo: Mapped[str] = mapped_column(String(500), default="")
+    email: Mapped[str] = mapped_column(String(255), default="")
+    facebook: Mapped[str] = mapped_column(String(500), default="")
+    support_hours: Mapped[str] = mapped_column(String(255), default="")
+    preferred_channel: Mapped[str] = mapped_column(String(20), default="")
+    show_name: Mapped[bool] = mapped_column(Boolean, default=False)
+    show_phone: Mapped[bool] = mapped_column(Boolean, default=False)
+    show_zalo: Mapped[bool] = mapped_column(Boolean, default=False)
+    show_email: Mapped[bool] = mapped_column(Boolean, default=False)
+    show_facebook: Mapped[bool] = mapped_column(Boolean, default=False)
+    show_support_hours: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+                                                  onupdate=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"))
 
 
 class DeviceUpdateStatus(Base):

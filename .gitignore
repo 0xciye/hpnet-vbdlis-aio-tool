@@ -14,6 +14,8 @@ htmlcov/
 build/
 dist/
 release/
+/artifacts/
+/.codex-qa/
 *.exe
 *.dll
 *.pyd

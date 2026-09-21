@@ -1,0 +1,21 @@
+{% extends "public/base.html" %}
+{% block title %}Tải xuống - HPNet VBDLIS{% endblock %}
+{% block content %}
+<main>
+  <section class="page-hero"><div class="container"><p class="eyebrow">Tải phần mềm</p><h1>HPNet VBDLIS cho Windows</h1><p class="lead">Cài đặt nhanh, không cần giải nén và không cần cài thêm Python.</p></div></section>
+  <section class="section"><div class="container">
+    <div class="notice mobile-notice">Phần mềm được cài đặt trên máy tính Windows. Bạn có thể mở trang này trên máy tính để tải và cài đặt.</div>
+    {% if latest and latest.installer_filename %}
+    <div class="download-card"><div><h2>Phiên bản {{ latest.version }}</h2><p>Phiên bản ổn định mới nhất dành cho người dùng.</p><dl><dt>Hệ điều hành</dt><dd>Windows 10/11 64-bit</dd><dt>Tên bộ cài</dt><dd>{{ latest.installer_filename }}</dd><dt>Dung lượng</dt><dd>{{ '%.1f'|format(latest.installer_size / 1048576) }} MB</dd></dl></div><div><a class="button" href="/download/latest">Tải xuống cho Windows</a><p class="fine">Một file .exe duy nhất</p></div></div>
+    {% else %}
+    <div class="empty"><h2>Bộ cài đang được chuẩn bị</h2><p>Chưa có phiên bản ổn định được phát hành công khai. Vui lòng quay lại sau hoặc liên hệ hỗ trợ.</p><a class="button secondary" href="/support">Liên hệ hỗ trợ</a></div>
+    {% endif %}
+    <div class="guide"><p class="eyebrow">Hướng dẫn cài đặt</p><h2>Chỉ mất vài phút</h2>
+      <div class="guide-item"><span class="guide-number">1</span><div><h3>Nhấn “Tải xuống cho Windows”</h3><p>Trình duyệt sẽ tải một file bộ cài có đuôi .exe.</p></div></div>
+      <div class="guide-item"><span class="guide-number">2</span><div><h3>Mở file vừa tải</h3><p>Nếu Windows hỏi xác nhận, chọn Có để cho phép cài đặt.</p></div></div>
+      <div class="guide-item"><span class="guide-number">3</span><div><h3>Chọn Cài đặt</h3><p>Giữ nguyên thư mục mặc định và chờ quá trình hoàn tất.</p></div></div>
+      <div class="guide-item"><span class="guide-number">4</span><div><h3>Mở biểu tượng ngoài Desktop</h3><p>Nhập mã bản quyền của đơn vị để bắt đầu sử dụng.</p></div></div>
+    </div>
+  </div></section>
+</main>
+{% endblock %}

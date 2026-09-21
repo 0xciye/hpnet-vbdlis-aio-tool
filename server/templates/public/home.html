@@ -1,0 +1,58 @@
+{% extends "public/base.html" %}
+{% block content %}
+<main>
+  <section class="hero">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Bộ công cụ hồ sơ đất đai</p>
+        <h1>Làm hồ sơ nhanh hơn, ít sai sót hơn.</h1>
+        <p class="lead">HPNet VBDLIS tập hợp các công cụ xử lý Excel, tạo thông báo Word, kiểm tra dữ liệu và hỗ trợ quy trình hồ sơ trong một ứng dụng dễ dùng.</p>
+        <div class="actions"><a class="button" href="/download/latest">Tải xuống cho Windows</a><a class="button secondary" href="#features">Xem tính năng</a></div>
+        <div class="meta-row"><span>Windows 10/11 64-bit</span><span>{% if latest %}Phiên bản {{ latest.version }}{% else %}Bản phát hành đang chuẩn bị{% endif %}</span><span>Cập nhật tự động</span></div>
+      </div>
+      <div class="product-window" aria-label="Giao diện bộ công cụ HPNet VBDLIS">
+        <div class="window-bar"><i></i><i></i><i></i></div>
+        <div class="window-body">
+          <div class="suite-title"><span class="brand-mark">H</span> HPNET &amp; VBDLIS Tools</div>
+          <div class="mock-grid">
+            <div class="mock-card"><span class="mock-icon">X</span><b>VBDLIS Excel Builder</b><small>Chuẩn hóa và tạo dữ liệu Excel theo biểu mẫu.</small></div>
+            <div class="mock-card"><span class="mock-icon">W</span><b>Tạo thông báo Word</b><small>Tạo hàng loạt thông báo từ dữ liệu nguồn.</small></div>
+            <div class="mock-card"><span class="mock-icon">✓</span><b>Kiểm tra dữ liệu</b><small>Phát hiện lỗi, trùng thửa và dữ liệu thiếu.</small></div>
+            <div class="mock-card"><span class="mock-icon">PDF</span><b>Công cụ văn bản</b><small>Hỗ trợ PDF và quy trình văn bản dự thảo.</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-head center"><p class="eyebrow">Tính năng chính</p><h2>Một nơi cho các công việc lặp lại</h2><p class="lead">Giao diện rõ ràng, phù hợp với cán bộ và nhân viên văn phòng; không cần cài Python hay thao tác dòng lệnh.</p></div>
+      <div class="cards">
+        <article class="card"><div class="feature-icon">X</div><h3>Chuẩn bị dữ liệu VBDLIS</h3><p>Đọc file Excel nguồn, tự nhận diện cột và tạo file theo biểu mẫu VBDLIS.</p></article>
+        <article class="card"><div class="feature-icon">W</div><h3>Tạo thông báo hàng loạt</h3><p>Điền dữ liệu vào mẫu Word, kiểm tra trước và xuất riêng từng hồ sơ.</p></article>
+        <article class="card"><div class="feature-icon">✓</div><h3>Kiểm tra hồ sơ</h3><p>Phát hiện dữ liệu thiếu, sai định dạng, trùng thửa và các dòng cần xem lại.</p></article>
+        <article class="card"><div class="feature-icon">A</div><h3>Chuẩn hóa dữ liệu</h3><p>Chuẩn hóa họ tên, ngày tháng và nội dung thường gặp trước khi xử lý.</p></article>
+        <article class="card"><div class="feature-icon">PDF</div><h3>Xử lý văn bản và PDF</h3><p>Hỗ trợ tải, làm sạch và chuẩn bị tài liệu trong quy trình công việc.</p></article>
+        <article class="card"><div class="feature-icon">↻</div><h3>Cập nhật tự động</h3><p>Nhận bản sửa lỗi và tính năng mới mà không phải tải, giải nén thủ công.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section soft"><div class="container"><div class="section-head center"><p class="eyebrow">Giao diện thực tế</p><h2>Rõ ràng từ lúc chọn dữ liệu đến khi xuất file</h2></div><figure class="screenshot"><img src="/product-assets/tab_1.png" alt="Màn hình chọn dữ liệu của VBDLIS Excel Builder"><figcaption>Màn hình làm việc của VBDLIS Excel Builder trong bộ công cụ.</figcaption></figure></div></section>
+
+  <section class="section soft">
+    <div class="container"><div class="section-head"><p class="eyebrow">Cách sử dụng</p><h2>Bắt đầu trong vài bước</h2></div>
+      <div class="steps">
+        <article class="step"><h3>Tải phần mềm</h3><p>Nhấn một nút để tải đúng bộ cài.</p></article>
+        <article class="step"><h3>Cài đặt</h3><p>Mở file vừa tải và chọn Cài đặt.</p></article>
+        <article class="step"><h3>Nhập mã bản quyền</h3><p>Dùng mã được cung cấp cho đơn vị.</p></article>
+        <article class="step"><h3>Bắt đầu sử dụng</h3><p>Chọn công cụ cần dùng từ màn hình chính.</p></article>
+        <article class="step"><h3>Tự động cập nhật</h3><p>Ứng dụng thông báo khi có bản mới.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section"><div class="container"><div class="cta"><div><h2>Sẵn sàng cài đặt?</h2><p>Một bộ cài duy nhất cho Windows 10 và Windows 11 64-bit.</p></div><a class="button" href="/download">Tải xuống cho Windows</a></div></div></section>
+</main>
+{% endblock %}
