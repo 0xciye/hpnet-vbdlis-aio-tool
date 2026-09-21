@@ -219,6 +219,13 @@ def license_create(payload: LicenseCreate, request: Request,
     except ValueError as error:
         session.rollback()
         raise HTTPException(409, detail={"code": "LICENSE_CREATE_FAILED", "message": str(error)}) from error
+    except RuntimeError as error:
+        session.rollback()
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "LICENSE_KEY_STORAGE_UNAVAILABLE",
+                    "message": "Máy chủ chưa cấu hình khóa mã hóa license hợp lệ."},
+        ) from error
 
 
 @router.get("/licenses")

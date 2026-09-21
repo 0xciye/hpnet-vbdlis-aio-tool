@@ -145,6 +145,24 @@ def test_read_only_dashboard_hides_controls_and_server_rejects_forged_form(tmp_p
         assert session.scalar(select(Organization)) is None
 
 
+def test_web_license_creation_reports_invalid_key_storage_without_500(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, csrf = web_login(client)
+    product_response = client.post("/admin/products", data={
+        "csrf": csrf, "code": "BAD-CIPHER", "name": "Bad cipher test",
+    }, follow_redirects=False)
+    assert product_response.status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+    monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    response = client.post("/admin/licenses", data={
+        "csrf": csrf, "organization_id": "", "product_id": product.id,
+        "duration_days": "30", "custom_key": "CIYE", "device_policy": "DEVICE_LOCKED",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    assert "kh%C3%B3a%20m%C3%A3%20h%C3%B3a" in response.headers["location"]
+
+
 def test_update_checks_are_not_counted_as_failures(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     with factory.begin() as session:

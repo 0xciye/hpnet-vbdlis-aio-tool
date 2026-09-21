@@ -512,6 +512,8 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                                           ip=request.client.host if request.client else "")
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")
+    except RuntimeError as error:
+        return redirect("/admin", "Không thể tạo license: máy chủ chưa cấu hình khóa mã hóa license hợp lệ.")
     return templates.TemplateResponse(request, "license_created.html", {
         "license_key": key,
         "key_hint": created.license_key_hint,

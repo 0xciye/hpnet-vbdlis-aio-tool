@@ -1,6 +1,6 @@
 # Commercial platform status
 
-Verified: 2026-09-21. This document records current evidence; it does not turn an
+Verified: 2026-09-22. This document records current evidence; it does not turn an
 untested item into a production claim. `COMMERCIAL_PLATFORM_PHASE0_AUDIT.md` remains
 the immutable baseline of the old architecture.
 
@@ -39,6 +39,10 @@ below are closed.
   recovery and signed repair mode.
 - Organization/license/seat/device server, signed leases and offline cache.
 - Admin dashboard, roles, audit log, CSV export, device and update-status views.
+- Full license keys are visible to authorized Admin/Super Admin users in the dashboard;
+  deleting a key hides it from active lists/CSV and revokes it while retaining audit history.
+- License creation now returns a controlled `LICENSE_KEY_STORAGE_UNAVAILABLE`/503 when the
+  Fernet configuration is invalid instead of leaking an Internal Server Error.
 - Public release portal, internal release upload, support settings and NSIS installer.
 - VPS HTTPS deployment, migrations, backup retention, restore procedure and monitoring.
 - Machine-bound Windows admin-account utility for creating administrators and resetting
@@ -79,6 +83,12 @@ GitHub-only distribution, generic proxy/TLS/network failures, no runtime/archite
 no repair/support bundle/error codes/telemetry, redundant startup requests and unbounded
 temporary artifacts. The old logging was insufficient to identify one specific failed customer
 machine; that diagnostic gap itself was a confirmed root cause.
+
+Production incident fixed on 2026-09-22: `LICENSE_KEY_ENCRYPTION_KEY` on the VPS contained a
+two-character invalid value, so the Admin create-license form raised a 500 while encrypting
+the new key. The value was backed up and replaced with the already-valid payment Fernet key
+to preserve compatibility with existing encrypted license records; the API container was
+recreated and `/health` remained healthy. A real `CIYE` create/read/delete smoke test passed.
 
 ## Database Schema
 
@@ -169,7 +179,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA suite: 500 passed, 4 skipped, 108 subtests passed (`--import-mode=importlib`).
+- Full desktop/QA/server suite: 548 passed, 4 skipped, 108 subtests passed
+  (`--import-mode=importlib --basetemp .pytest-full-current`).
+- Dashboard/API license-management regression: 15 passed, including web delete/revoke,
+  hidden-list behavior, audit retention and invalid key-storage handling.
 - Server regression: 45 passed; SePay recovery tests: 7 passed.
 - Production license E2E: PASS.
 - Production release-upload E2E: PASS.
@@ -236,10 +249,11 @@ The host monitor timer runs every five minutes.
 1. Run NSIS install/upgrade/uninstall on a disposable Windows VM with Program Files/UAC and
    verify shortcuts, Installed Apps and preservation of AppData/license.
 2. No Authenticode certificate exists; executables remain unsigned at the Windows trust layer.
-3. `ciyetools.me` and `www.ciyetools.me` still point away from the VPS. Browser automation was
-   unavailable (`Codex auth token is unavailable`); production release URLs therefore use the
-   working `license.ciyetools.me` origin.
-4. Public support contact fields are configured and live: phone `0325616882`, email
+3. No Authenticode certificate exists; executables remain unsigned at the Windows trust layer.
+4. DNS is now verified: `ciyetools.me` and `license.ciyetools.me` resolve to
+   `160.191.50.191`; `www.ciyetools.me` is a CNAME to the root domain. Public pages and
+   `/health` return HTTP 200 from the VPS.
+5. Public support contact fields are configured and live: phone `0325616882`, email
    `hoangv2917@gmail.com`, Zalo `0325616882`, Facebook link and support hours 07:00–24:00 ICT.
-5. Customer rollout remains disabled until the stable installer is accepted and a deliberate
+6. Customer rollout remains disabled until the stable installer is accepted and a deliberate
    stable release is published. Do not enable it from an internal preview.

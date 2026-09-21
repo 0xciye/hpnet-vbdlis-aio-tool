@@ -137,6 +137,22 @@ def test_admin_can_create_key_without_organization(tmp_path, monkeypatch):
     app.dependency_overrides.clear()
 
 
+def test_invalid_license_key_cipher_returns_service_unavailable_not_500(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "BAD-CIPHER", "name": "Bad cipher test",
+    }).json()
+    monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    response = client.post("/api/v1/admin/licenses", headers=headers, json={
+        "product_id": product["id"], "starts_at": datetime.now(timezone.utc).isoformat(),
+        "duration_days": 30, "custom_key": "CIYE",
+    })
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "LICENSE_KEY_STORAGE_UNAVAILABLE"
+    app.dependency_overrides.clear()
+
+
 def test_admin_can_hide_license_and_history_is_retained(tmp_path, monkeypatch):
     client, factory = setup_admin_api(tmp_path, monkeypatch)
     headers = login(client)
