@@ -42,6 +42,14 @@ def test_backup_waits_for_api_migrations_to_finish():
     assert "depends_on:\n      api:\n        condition: service_healthy" in backup
 
 
+def test_proxy_does_not_log_sensitive_query_strings():
+    caddy = (ROOT / "server" / "Caddyfile").read_text(encoding="utf-8")
+    observability = (ROOT / "server" / "app" / "observability.py").read_text(encoding="utf-8")
+    assert "log {" not in caddy
+    assert "path=request.url.path" in observability
+    assert "query_params" not in observability
+
+
 def setup_platform(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'platform.db'}",
                            connect_args={"check_same_thread": False})
