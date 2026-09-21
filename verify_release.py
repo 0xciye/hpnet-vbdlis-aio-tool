@@ -29,6 +29,8 @@ def assert_executable_icon(executable):
 def verify(folder, archive=None):
     executable = folder / "HPNET & VBDLIS Tools.exe"
     assert_executable_icon(executable)
+    updater = folder / "_internal/HPNet Updater.exe"
+    assert updater.is_file() and updater.stat().st_size > 0, "Missing external updater bootstrapper"
     source_nodes = ROOT / "src/nodes_tools"
     packaged_nodes = folder / "_internal/nodes_tools"
     launchers = [

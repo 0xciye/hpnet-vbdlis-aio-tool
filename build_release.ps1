@@ -82,10 +82,17 @@ try {
         ConvertTo-Json | Set-Content -LiteralPath $buildInfo -Encoding utf8
     $env:SUITE_BUILD_INFO = $buildInfo
     Set-Location -LiteralPath (Join-Path $projectRoot 'src')
+    $updaterDist = Join-Path $buildRoot 'updater-dist'
+    $updaterWork = Join-Path $buildRoot 'updater-work'
+    & $python -X utf8 -m PyInstaller HPNet_Updater.spec --noconfirm --distpath $updaterDist --workpath $updaterWork
+    if ($LASTEXITCODE -ne 0) { throw "Updater PyInstaller failed with exit code $LASTEXITCODE." }
     & $python -X utf8 -m PyInstaller HPNET_VBDLIS_Tools.spec --noconfirm --distpath $releaseRoot --workpath $buildRoot
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE." }
     $appFolder = Join-Path $releaseRoot 'HPNET & VBDLIS Tools'
     $executable = Join-Path $appFolder 'HPNET & VBDLIS Tools.exe'
+    $updaterExecutable = Join-Path $updaterDist 'HPNet Updater.exe'
+    if (-not (Test-Path -LiteralPath $updaterExecutable -PathType Leaf)) { throw 'Build thiếu HPNet Updater.exe.' }
+    Copy-Item -LiteralPath $updaterExecutable -Destination (Join-Path $appFolder '_internal\HPNet Updater.exe')
     $env:APPDATA = (New-Item -ItemType Directory -Path (Join-Path $buildRoot 'smoke-appdata')).FullName
     $env:QT_QPA_PLATFORM = 'offscreen'
     $smokeReport = Join-Path $releaseRoot 'frozen-smoke.json'

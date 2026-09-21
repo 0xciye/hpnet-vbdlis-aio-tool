@@ -205,3 +205,30 @@ def test_cleanup_legacy_previous_dirs_removes_only_known_backup_names(tmp_path):
     assert current.is_dir()
     assert (tmp_path / "Công cụ đang dùng.previous-keep-me").is_dir()
     assert (tmp_path / "other.previous").is_dir()
+
+
+def test_installer_prefers_external_bootstrapper_when_package_contains_it(tmp_path, monkeypatch):
+    current = tmp_path / "install" / APP_FOLDER
+    staged = tmp_path / "download" / APP_FOLDER
+    (current / "_internal").mkdir(parents=True)
+    (staged / "_internal").mkdir(parents=True)
+    shutil.copy2(os.environ["COMSPEC"], current / EXE_NAME)
+    shutil.copy2(os.environ["COMSPEC"], staged / EXE_NAME)
+    shutil.copy2(os.environ["COMSPEC"], staged / "_internal/HPNet Updater.exe")
+    captured = {}
+    fake_subprocess = SimpleNamespace(
+        CREATE_NO_WINDOW=1, CREATE_NEW_PROCESS_GROUP=2, DETACHED_PROCESS=4,
+        Popen=lambda args, **kwargs: captured.update(args=list(args), kwargs=kwargs),
+    )
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr(auto_update.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(auto_update.sys, "executable", str(current / EXE_NAME))
+    monkeypatch.setattr(auto_update, "subprocess", fake_subprocess)
+
+    auto_update.launch_installer(staged, "v1.1.0")
+
+    assert Path(captured["args"][0]).is_file()
+    assert captured["args"][1:3] == ["--wait-pid", str(os.getpid())]
+    assert captured["args"][captured["args"].index("--current") + 1] == str(current)
+    assert captured["args"][captured["args"].index("--staged") + 1] == str(staged)
+    assert captured["kwargs"]["creationflags"] == 7

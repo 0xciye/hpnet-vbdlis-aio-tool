@@ -1,0 +1,118 @@
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from update_diagnostics import UpdateErrorCode, UpdaterError
+from updater_bootstrapper import (
+    EXE_NAME,
+    TransactionState,
+    UpdateLock,
+    UpdateTransaction,
+    can_write_directory,
+    install_staged_update,
+    recover_incomplete_transaction,
+)
+
+
+def app(path: Path, version: str, marker: str) -> Path:
+    (path / "_internal").mkdir(parents=True)
+    (path / EXE_NAME).write_bytes(b"exe")
+    (path / "marker.txt").write_text(marker, encoding="ascii")
+    (path / "_internal/build_info.json").write_text(
+        json.dumps({"version": version, "repository": "0xciye/hpnet-vbdlis-aio-tool"}),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_transaction_installs_validated_copy_and_retains_working_backup(tmp_path):
+    current = app(tmp_path / "install" / "app", "v1.0.0", "old")
+    staged = app(tmp_path / "download" / "app", "v1.1.0", "new")
+    state = tmp_path / "state/transaction.json"
+
+    transaction = install_staged_update(
+        current, staged, "v1.1.0", current_version="v1.0.0", state_path=state,
+        health_check=lambda *_: True,
+    )
+
+    assert transaction.state == TransactionState.SUCCESS
+    assert (current / "marker.txt").read_text() == "new"
+    assert (Path(transaction.backup_path) / "marker.txt").read_text() == "old"
+    assert UpdateTransaction.load(state).state == TransactionState.SUCCESS
+
+
+def test_failed_health_check_rolls_back_previous_version(tmp_path):
+    current = app(tmp_path / "install" / "app", "v1.0.0", "old")
+    staged = app(tmp_path / "download" / "app", "v1.1.0", "new")
+    state = tmp_path / "state/transaction.json"
+
+    with pytest.raises(UpdaterError) as caught:
+        install_staged_update(current, staged, "v1.1.0", state_path=state,
+                              health_check=lambda *_: False)
+
+    assert caught.value.code == UpdateErrorCode.ROLLBACK_TRIGGERED
+    assert (current / "marker.txt").read_text() == "old"
+    assert UpdateTransaction.load(state).state == TransactionState.ROLLED_BACK
+
+
+def test_move_failure_after_backup_restores_previous_version(tmp_path):
+    current = app(tmp_path / "Cài đặt có dấu" / "Ứng Dụng", "v1.0.0", "old")
+    staged = app(tmp_path / "Tải xuống" / "Ứng Dụng", "v1.1.0", "new")
+    state = tmp_path / "state/transaction.json"
+    real_move = os.replace
+
+    def fail_prepared_move(source, destination):
+        if Path(source).name.startswith("Ứng Dụng.new-"):
+            raise PermissionError("simulated locked destination")
+        real_move(source, destination)
+
+    with pytest.raises(UpdaterError) as caught:
+        install_staged_update(current, staged, "v1.1.0", state_path=state,
+                              health_check=lambda *_: True, move=fail_prepared_move)
+
+    assert caught.value.code == UpdateErrorCode.ROLLBACK_TRIGGERED
+    assert (current / "marker.txt").read_text() == "old"
+    assert UpdateTransaction.load(state).state == TransactionState.ROLLED_BACK
+
+
+def test_startup_recovery_restores_backup_after_power_loss(tmp_path):
+    current = tmp_path / "install/app"
+    backup = app(tmp_path / "install/app.backup-tx", "v1.0.0", "old")
+    prepared = app(tmp_path / "install/app.new-tx", "v1.1.0", "new")
+    state = tmp_path / "state/transaction.json"
+    transaction = UpdateTransaction(
+        "tx", "v1.0.0", "v1.1.0", TransactionState.INSTALLING.value,
+        str(current), str(tmp_path / "download/app"), str(prepared), str(backup),
+        "2026-09-21T00:00:00+00:00", "current moved to backup",
+    )
+    transaction.save(state)
+
+    assert recover_incomplete_transaction(state)
+    assert (current / "marker.txt").read_text() == "old"
+    assert not backup.exists() and not prepared.exists()
+    assert UpdateTransaction.load(state).state == TransactionState.ROLLED_BACK
+
+
+def test_update_lock_rejects_second_installer(tmp_path):
+    lock = tmp_path / "state/update.lock"
+    with UpdateLock(lock):
+        with pytest.raises(UpdaterError, match="tiến trình khác"):
+            with UpdateLock(lock):
+                pass
+    assert not lock.exists()
+
+
+def test_update_lock_recovers_file_owned_by_dead_process(tmp_path):
+    lock = tmp_path / "state/update.lock"
+    lock.parent.mkdir()
+    lock.write_text("2147483647", encoding="ascii")
+    with UpdateLock(lock):
+        assert lock.read_text(encoding="ascii") == str(os.getpid())
+    assert not lock.exists()
+
+
+def test_write_permission_probe_cleans_up_after_itself(tmp_path):
+    assert can_write_directory(tmp_path)
+    assert not list(tmp_path.glob(".hpnet-updater-permission-*"))

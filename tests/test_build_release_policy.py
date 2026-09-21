@@ -21,6 +21,7 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     root = Path(__file__).parents[1]
     spec = (root / "src/HPNET_VBDLIS_Tools.spec").read_text(encoding="utf-8")
     workflow = (root / ".github/workflows/auto-release.yml").read_text(encoding="utf-8")
+    build_script = (root / "build_release.ps1").read_text(encoding="utf-8-sig")
     assert "'auto_update'" in spec and "SUITE_BUILD_INFO" in spec
     assert "branches: [main]" in workflow
     assert "contents: write" in workflow
@@ -32,3 +33,6 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert "auto-$env:GITHUB_RUN_NUMBER" not in workflow
     updater = (root / "src/auto_update.py").read_text(encoding="utf-8")
     assert 'REMOTE_ASSET_NAME = "HPNet.VBDLIS.AIO.Tool.zip"' in updater
+    assert "HPNet Updater.exe" in build_script
+    assert (root / "src/HPNet_Updater.spec").is_file()
+    assert "external_bootstrapper_started" in updater

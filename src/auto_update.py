@@ -14,7 +14,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from update_diagnostics import UpdaterDiagnostics
+from update_diagnostics import UpdaterDiagnostics, updater_data_dir
 
 
 REPOSITORY = "0xciye/hpnet-vbdlis-aio-tool"
@@ -332,6 +332,29 @@ def launch_installer(new_app, expected_version=None):
     parent = current.parent
     if current == parent or not (current / EXE_NAME).is_file() or not (current / "_internal").is_dir():
         raise RuntimeError("Thư mục ứng dụng thiếu file cần thiết. Hãy giải nén đầy đủ bản tải xuống rồi thử lại.")
+    bootstrapper_source = Path(new_app) / "_internal" / "HPNet Updater.exe"
+    if bootstrapper_source.is_file():
+        try:
+            bootstrapper_dir = updater_data_dir() / "bin" / str(expected_version or "unknown")
+            bootstrapper_dir.mkdir(parents=True, exist_ok=True)
+            bootstrapper = bootstrapper_dir / "HPNet Updater.exe"
+            temporary = bootstrapper.with_suffix(".copying")
+            shutil.copy2(bootstrapper_source, temporary)
+            os.replace(temporary, bootstrapper)
+            creationflags = (getattr(subprocess, "CREATE_NO_WINDOW", 0) |
+                             getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) |
+                             getattr(subprocess, "DETACHED_PROCESS", 0))
+            subprocess.Popen([
+                str(bootstrapper), "--wait-pid", str(os.getpid()),
+                "--current", str(current), "--staged", str(new_app),
+                "--current-version", str(build_info().get("version", "unknown")),
+                "--target-version", str(expected_version or ""),
+            ], cwd=str(parent), creationflags=creationflags, close_fds=True)
+            diagnostics.event("external_bootstrapper_started", target_version=expected_version,
+                              current_app=current, staged_app=new_app, updater=bootstrapper)
+            return
+        except OSError as error:
+            raise diagnostics.failure(error, phase="replace") from error
     probe = parent / f".hpnet-update-write-test-{os.getpid()}"
     try:
         probe.write_text("ok", encoding="ascii")

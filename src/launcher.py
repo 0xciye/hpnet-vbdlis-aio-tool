@@ -397,6 +397,20 @@ def main():
     app.setApplicationName("HPNET & VBDLIS Tools")
     app.setWindowIcon(QIcon(resource_path("tools/vbdlis_excel_builder/resources/app_icon.ico")))
     window = ToolLauncher()
+    if "--health-check" in sys.argv:
+        import json
+        info = build_info()
+        report = {
+            "status": "PASS" if info.get("version") and Path(resource_path("launcher_help/README.txt")).is_file() else "FAIL",
+            "version": info.get("version", "development"),
+            "commit": info.get("commit", ""),
+        }
+        if "--health-report" in sys.argv:
+            target = Path(sys.argv[sys.argv.index("--health-report") + 1])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        window.close()
+        return 0 if report["status"] == "PASS" else 1
     if "--smoke-test" in sys.argv:
         import json
         import traceback
