@@ -224,6 +224,11 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Production release-upload E2E: PASS.
 - Production signed network update E2E: PASS.
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
+- Live website browser smoke: PASS on Chrome at 1366×768 and 390×844. Home, download, buy and
+  support pages returned HTTP 200 without horizontal overflow; the mobile menu exposed Product,
+  Purchase, Download, Guide, Changelog, Support and Contact links.
+- Public purchase form smoke: PASS. Only monthly/perpetual plan radio buttons are exposed, required
+  customer fields are labeled, and the one-submit guard is present.
 - Dependency audit: `pip-audit` reports no known vulnerabilities for server or complete build
   requirements; `npm audit --omit=dev` reports zero production vulnerabilities.
 - PostgreSQL custom dump restore drill: PASS at Alembic `c7e2f1a9b3d5`; restored organization,
