@@ -150,6 +150,11 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
 - PostgreSQL custom dump restore drill: PASS at Alembic `4d7c68a56fd2`; restored organization,
   license, admin and release tables into a uniquely named temporary database, then removed it.
+- Offsite backup: PASS. The newest 47,488-byte dump was copied to the Windows support
+  workstation, encrypted with AES-256-CBC + HMAC-SHA256 using a DPAPI CurrentUser-protected
+  512-bit master key, decrypted in a drill, matched the source SHA-256 exactly, and the temporary
+  plaintext dump was deleted. The encrypted copy is retained under
+  `Documents\\HPNet License Backups`.
 
 ## Failed Tests Fixed
 
