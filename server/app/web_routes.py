@@ -236,6 +236,18 @@ def payments_page(request: Request, message: str = ""):
                 "EXPIRED": "Đã hết hạn", "CANCELLED": "Đã hủy",
                 "PROCESSED": "Đã ghi nhận", "REJECTED": "Từ chối",
                 "UNDERPAID": "Thiếu tiền", "OVERPAID": "Thừa tiền",
+                "UNMATCHED": "Không khớp đơn",
+            },
+            "payment_reason_labels": {
+                "PAYMENT_ORDER_NOT_FOUND": "Không tìm thấy mã đơn trong nội dung chuyển khoản",
+                "PAYMENT_ORDER_EXPIRED": "Tiền đến sau khi yêu cầu hết hạn",
+                "PAYMENT_UNDERPAID": "Số tiền nhận được thấp hơn số tiền cần thanh toán",
+                "PAYMENT_OVERPAID": "Số tiền nhận được cao hơn số tiền cần thanh toán",
+                "INVALID_AMOUNT": "Số tiền ngân hàng gửi về không hợp lệ",
+                "BANK_ACCOUNT_MISMATCH": "Giao dịch không vào đúng tài khoản nhận",
+                "CURRENCY_UNSUPPORTED": "Loại tiền tệ không được hỗ trợ",
+                "TRANSFER_NOT_INCOMING": "Giao dịch không phải tiền chuyển vào",
+                "LICENSE_PROCESSING_FAILED": "Đã nhận tiền nhưng chưa thể cập nhật license",
             },
             "organizations": list(session.scalars(
                 select(Organization).where(Organization.status == OrganizationStatus.ACTIVE)
@@ -398,15 +410,20 @@ def payment_transaction_reconcile_web(transaction_id: str, request: Request,
             PaymentTransaction.id == transaction_id).with_for_update())
         if not transaction:
             raise HTTPException(404)
-        if transaction.status not in {PaymentTransactionStatus.UNDERPAID,
-                                      PaymentTransactionStatus.OVERPAID} or not transaction.order_id:
+        amount_mismatch = transaction.status in {PaymentTransactionStatus.UNDERPAID,
+                                                  PaymentTransactionStatus.OVERPAID}
+        late_payment = (transaction.status == PaymentTransactionStatus.MANUAL_REVIEW and
+                        transaction.rejection_reason == "PAYMENT_ORDER_EXPIRED")
+        if not (amount_mismatch or late_payment) or not transaction.order_id:
             return redirect("/admin/payments", "Giao dịch này không đủ điều kiện đối soát thủ công.")
         note = note.strip()
         if len(note) < 5:
             return redirect("/admin/payments", "Cần nhập lý do đối soát tối thiểu 5 ký tự.")
         from .payments import process_sepay_transaction
-        result = process_sepay_transaction(session, transaction.raw_payload, retry=True,
-                                            allow_amount_mismatch=True)
+        result = process_sepay_transaction(
+            session, transaction.raw_payload, retry=True,
+            allow_amount_mismatch=amount_mismatch, allow_expired_order=late_payment,
+        )
         audit(session, actor_id=user.id, action="PAYMENT_RECONCILED",
               target_type="payment_transaction", target_id=transaction.id,
               new={"result": result.get("reason", "PROCESSED"), "note": note},
@@ -414,6 +431,41 @@ def payment_transaction_reconcile_web(transaction_id: str, request: Request,
     message = "Đã đối soát và kích hoạt license." if result.get("processed") else (
         "Giao dịch vẫn cần kiểm tra." if result.get("manual_review") else
         f"Đối soát chưa hoàn tất: {result.get('reason', 'UNKNOWN')}")
+    return redirect("/admin/payments", message)
+
+
+@router.post("/admin/payments/transactions/{transaction_id}/match")
+def payment_transaction_match_web(transaction_id: str, request: Request,
+                                  csrf: str = Form(...), order_id: str = Form(...),
+                                  note: str = Form(...)):
+    note = note.strip()
+    if len(note) < 5:
+        return redirect("/admin/payments", "Cần nhập lý do đối soát tối thiểu 5 ký tự.")
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        from .payments import match_payment_transaction
+        try:
+            transaction, result = match_payment_transaction(
+                session, transaction_id=transaction_id, order_id=order_id)
+        except ValueError as error:
+            session.rollback()
+            message = {
+                "PAYMENT_TRANSACTION_NOT_FOUND": "Không tìm thấy giao dịch ngân hàng.",
+                "PAYMENT_MATCH_NOT_ALLOWED": "Giao dịch này đã được xử lý hoặc không thể ghép lại.",
+                "PAYMENT_ORDER_NOT_AVAILABLE": "Đơn đã chọn không còn chờ thanh toán.",
+                "PAYMENT_ORDER_ALREADY_HAS_TRANSACTION": (
+                    "Đơn đã chọn đã có một giao dịch ngân hàng khác."
+                ),
+            }.get(str(error), "Không thể ghép giao dịch vào đơn đã chọn.")
+            return redirect("/admin/payments", message)
+        audit(session, actor_id=user.id, action="PAYMENT_MATCHED_MANUALLY",
+              target_type="payment_transaction", target_id=transaction.id,
+              new={"order_id": order_id, "result": result.get("reason", "PROCESSED")},
+              ip=request.client.host if request.client else "", notes=note)
+    message = "Đã ghép giao dịch và cập nhật license." if result.get("processed") else (
+        "Đã ghép giao dịch; cần kiểm tra thêm trước khi cập nhật license."
+    )
     return redirect("/admin/payments", message)
 
 

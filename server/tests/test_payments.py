@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from server.app import payments, web_routes
 from server.app.database import Base
 from server.app.main import app
-from server.app.models import (AdminRole, AdminUser, License, Organization, PaymentOrder,
+from server.app.models import (AdminRole, AdminUser, AuditLog, License, Organization, PaymentOrder,
                                PaymentPlan, PaymentTransaction, PaymentTransactionStatus, Product)
 from server.app.security import hash_password
 
@@ -184,6 +184,91 @@ def test_malformed_amount_is_recorded_without_activating(tmp_path, monkeypatch):
         transaction = session.scalar(select(PaymentTransaction))
         assert transaction.status == PaymentTransactionStatus.REJECTED
         assert transaction.rejection_reason == "INVALID_AMOUNT"
+
+
+def test_admin_matches_wrong_reference_to_order_exactly_once(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    token, order_id, _, amount = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("tx-unmatched", "HPNWRONGCODE0", amount),
+                     separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.status_code == 200
+    assert response.json()["reason"] == "PAYMENT_ORDER_NOT_FOUND"
+    with factory() as session:
+        transaction = session.scalar(select(PaymentTransaction))
+        assert transaction.status == PaymentTransactionStatus.UNMATCHED
+        assert transaction.order_id is None
+        transaction_id = transaction.id
+
+    csrf = admin_csrf(client)
+    page = client.get("/admin/payments")
+    assert "Không tìm thấy mã đơn trong nội dung chuyển khoản" in page.text
+    assert f'/admin/payments/transactions/{transaction_id}/match' in page.text
+    matched = client.post(
+        f"/admin/payments/transactions/{transaction_id}/match",
+        data={"csrf": csrf, "order_id": order_id,
+              "note": "Khách hàng xác nhận đã nhập sai nội dung."},
+        follow_redirects=False,
+    )
+    assert matched.status_code == 303
+    with factory() as session:
+        order = session.get(PaymentOrder, order_id)
+        assert order.status == "PAID"
+        assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.PROCESSED
+        assert session.scalar(select(func.count()).select_from(License)) == 1
+        assert session.scalar(select(AuditLog).where(
+            AuditLog.action == "PAYMENT_MATCHED_MANUALLY",
+            AuditLog.target_id == transaction_id,
+        ))
+    repeated = client.post(
+        f"/admin/payments/transactions/{transaction_id}/match",
+        data={"csrf": csrf, "order_id": order_id, "note": "Không được xử lý lần hai."},
+        follow_redirects=False,
+    )
+    assert repeated.status_code == 303
+    repeated_page = client.get(repeated.headers["location"])
+    assert "Giao dịch này đã được xử lý hoặc không thể ghép lại." in repeated_page.text
+    assert "PAYMENT_MATCH_NOT_ALLOWED" not in repeated_page.text
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(License)) == 1
+    with factory() as session:
+        key = payments.decrypt_license_key(session.get(PaymentOrder, order_id).encrypted_license_key)
+    assert key in client.get(f"/pay/{token}").text
+
+
+def test_late_payment_is_held_for_review_then_explicitly_approved(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    token, order_id, code, amount = create_public_order(client, factory)
+    with factory.begin() as session:
+        session.get(PaymentOrder, order_id).expires_at = datetime.now(timezone.utc).replace(
+            microsecond=0) - timedelta(minutes=1)
+    raw = json.dumps(webhook_payload("tx-late", code, amount),
+                     separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.status_code == 200
+    assert response.json()["reason"] == "PAYMENT_ORDER_EXPIRED"
+    assert response.json()["manual_review"] is True
+    with factory() as session:
+        transaction = session.scalar(select(PaymentTransaction))
+        assert transaction.status == PaymentTransactionStatus.MANUAL_REVIEW
+        assert session.get(PaymentOrder, order_id).status == "MANUAL_REVIEW"
+        assert session.scalar(select(func.count()).select_from(License)) == 0
+        transaction_id = transaction.id
+    assert "không chuyển khoản thêm lần nữa" in client.get(f"/pay/{token}").text
+
+    csrf = admin_csrf(client)
+    approved = client.post(
+        f"/admin/payments/transactions/{transaction_id}/reconcile",
+        data={"csrf": csrf, "note": "Duyệt giao dịch đến muộn đã kiểm tra."},
+        follow_redirects=False,
+    )
+    assert approved.status_code == 303
+    with factory() as session:
+        assert session.get(PaymentOrder, order_id).status == "PAID"
+        assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.PROCESSED
+        assert session.scalar(select(func.count()).select_from(License)) == 1
 
 
 def test_license_processing_failure_is_manual_review_and_retryable(tmp_path, monkeypatch):

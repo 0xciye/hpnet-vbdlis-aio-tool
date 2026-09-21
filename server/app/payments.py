@@ -230,7 +230,8 @@ def verify_sepay_signature(raw_body: bytes, signature: str, timestamp: str,
 
 def process_sepay_transaction(session: Session, payload: dict,
                               now: datetime | None = None, *, retry: bool = False,
-                              allow_amount_mismatch: bool = False) -> dict:
+                              allow_amount_mismatch: bool = False,
+                              allow_expired_order: bool = False) -> dict:
     """Persist every provider event and apply its license effect at most once.
 
     A provider retry must never silently repeat a credit. Failed fulfillment is
@@ -301,23 +302,30 @@ def process_sepay_transaction(session: Session, payload: dict,
         PaymentOrderStatus.PENDING, PaymentOrderStatus.MANUAL_REVIEW,
     }:
         reason = f"PAYMENT_ORDER_{order.status}"
-    elif not reason and order.expires_at.replace(tzinfo=order.expires_at.tzinfo or timezone.utc) < now:
-        order.status = PaymentOrderStatus.EXPIRED
+    elif (not reason and
+          order.expires_at.replace(tzinfo=order.expires_at.tzinfo or timezone.utc) < now and
+          not (retry and allow_expired_order)):
+        order.status = PaymentOrderStatus.MANUAL_REVIEW
         reason = "PAYMENT_ORDER_EXPIRED"
     elif (not reason and transaction.transfer_amount != order.amount and
           not (retry and allow_amount_mismatch)):
         reason = "PAYMENT_UNDERPAID" if transaction.transfer_amount < order.amount else "PAYMENT_OVERPAID"
 
     if reason:
+        if reason == "PAYMENT_ORDER_EXPIRED" and order:
+            order.status = PaymentOrderStatus.MANUAL_REVIEW
         transaction.status = {
             "PAYMENT_UNDERPAID": PaymentTransactionStatus.UNDERPAID,
             "PAYMENT_OVERPAID": PaymentTransactionStatus.OVERPAID,
+            "PAYMENT_ORDER_NOT_FOUND": PaymentTransactionStatus.UNMATCHED,
+            "PAYMENT_ORDER_EXPIRED": PaymentTransactionStatus.MANUAL_REVIEW,
         }.get(reason, PaymentTransactionStatus.REJECTED)
         transaction.rejection_reason = reason
         transaction.processed_at = now
         event("sepay_payment_rejected", transaction_id=transaction_id, code=reason,
               payment_order_id=order.id if order else "")
-        return {"processed": False, "reason": reason, "manual_review": False,
+        return {"processed": False, "reason": reason,
+                "manual_review": transaction.status == PaymentTransactionStatus.MANUAL_REVIEW,
                 "duplicate": False}
 
     transaction.rejection_reason = ""
@@ -386,6 +394,44 @@ def process_sepay_transaction(session: Session, payload: dict,
     event("sepay_payment_processed", transaction_id=transaction_id,
           payment_order_id=order.id, purpose=order.purpose)
     return {"processed": True, "duplicate": False, "manual_review": False}
+
+
+def match_payment_transaction(session: Session, *, transaction_id: str,
+                              order_id: str) -> tuple[PaymentTransaction, dict]:
+    """Attach one unmatched bank event to one order, then settle idempotently."""
+    transaction = session.scalar(select(PaymentTransaction).where(
+        PaymentTransaction.id == transaction_id).with_for_update())
+    if not transaction:
+        raise ValueError("PAYMENT_TRANSACTION_NOT_FOUND")
+    legacy_unmatched = (transaction.status == PaymentTransactionStatus.REJECTED and
+                        transaction.rejection_reason == "PAYMENT_ORDER_NOT_FOUND")
+    if transaction.order_id or not (
+        transaction.status == PaymentTransactionStatus.UNMATCHED or legacy_unmatched
+    ):
+        raise ValueError("PAYMENT_MATCH_NOT_ALLOWED")
+    order = session.scalar(select(PaymentOrder).where(
+        PaymentOrder.id == order_id).with_for_update())
+    if not order or order.status not in {
+        PaymentOrderStatus.PENDING, PaymentOrderStatus.EXPIRED,
+    }:
+        raise ValueError("PAYMENT_ORDER_NOT_AVAILABLE")
+    existing_payment = session.scalar(select(PaymentTransaction.id).where(
+        PaymentTransaction.order_id == order.id,
+        PaymentTransaction.id != transaction.id,
+        PaymentTransaction.status.in_({
+            PaymentTransactionStatus.PROCESSING,
+            PaymentTransactionStatus.PROCESSED,
+            PaymentTransactionStatus.MANUAL_REVIEW,
+            PaymentTransactionStatus.UNDERPAID,
+            PaymentTransactionStatus.OVERPAID,
+        }),
+    ))
+    if existing_payment:
+        raise ValueError("PAYMENT_ORDER_ALREADY_HAS_TRANSACTION")
+    transaction.order_id = order.id
+    transaction.payment_code = order.order_code
+    session.flush()
+    return transaction, process_sepay_transaction(session, transaction.raw_payload, retry=True)
 
 
 def payment_qr_url(order: PaymentOrder) -> str:

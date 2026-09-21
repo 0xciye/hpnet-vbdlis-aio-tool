@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from .admin_schemas import (AdminPasswordReset, AdminUserCreate, DeviceStatusRequest,
                             LicenseCreate, LoginRequest,
                             OrganizationCreate, OrganizationUpdate, ProductCreate,
-                            PaymentReconcileRequest, RenewalRequest, SeatRequest,
+                            PaymentMatchRequest, PaymentReconcileRequest, RenewalRequest, SeatRequest,
                             StatusRequest, UpdateReleaseCreate)
 from .admin_service import (audit, change_seats, create_license, create_organization,
                             renew_license, reset_device, set_device_status,
@@ -294,24 +294,50 @@ def payment_transaction_retry(transaction_id: str, request: Request,
 @router.post("/payment-transactions/{transaction_id}/reconcile")
 def payment_transaction_reconcile(transaction_id: str, payload: PaymentReconcileRequest,
                                   request: Request, session: DatabaseSession, admin: Admin):
-    """Explicitly approve an amount mismatch; never infer approval from amount alone."""
+    """Explicitly approve an amount mismatch or a verified late payment."""
     authorize(admin, AdminRole.ADMIN)
     item = session.scalar(select(PaymentTransaction).where(
         PaymentTransaction.id == transaction_id).with_for_update())
     if not item:
         raise HTTPException(status.HTTP_404_NOT_FOUND,
                             detail={"code": "PAYMENT_TRANSACTION_NOT_FOUND"})
-    if item.status not in {PaymentTransactionStatus.UNDERPAID,
-                           PaymentTransactionStatus.OVERPAID} or not item.order_id:
+    amount_mismatch = item.status in {PaymentTransactionStatus.UNDERPAID,
+                                      PaymentTransactionStatus.OVERPAID}
+    late_payment = (item.status == PaymentTransactionStatus.MANUAL_REVIEW and
+                    item.rejection_reason == "PAYMENT_ORDER_EXPIRED")
+    if not (amount_mismatch or late_payment) or not item.order_id:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             detail={"code": "PAYMENT_RECONCILE_NOT_ALLOWED",
-                                    "message": "Chỉ giao dịch thiếu/thừa tiền đã khớp đơn mới được duyệt."})
+                                    "message": "Chỉ giao dịch thiếu/thừa tiền hoặc thanh toán trễ đã khớp đơn mới được duyệt."})
     from .payments import process_sepay_transaction
-    result = process_sepay_transaction(session, item.raw_payload, retry=True,
-                                       allow_amount_mismatch=True)
+    result = process_sepay_transaction(
+        session, item.raw_payload, retry=True,
+        allow_amount_mismatch=amount_mismatch, allow_expired_order=late_payment,
+    )
     audit(session, actor_id=admin.id, action="PAYMENT_RECONCILED",
           target_type="payment_transaction", target_id=item.id,
           new={"result": result.get("reason", "PROCESSED"), "note": payload.note},
+          ip=client_ip(request), notes=payload.note)
+    session.commit()
+    return result
+
+
+@router.post("/payment-transactions/{transaction_id}/match")
+def payment_transaction_match(transaction_id: str, payload: PaymentMatchRequest,
+                              request: Request, session: DatabaseSession, admin: Admin):
+    """Explicitly attach an unmatched bank event to the selected order."""
+    authorize(admin, AdminRole.ADMIN)
+    from .payments import match_payment_transaction
+    try:
+        item, result = match_payment_transaction(
+            session, transaction_id=transaction_id, order_id=payload.order_id)
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            detail={"code": str(error)}) from error
+    audit(session, actor_id=admin.id, action="PAYMENT_MATCHED_MANUALLY",
+          target_type="payment_transaction", target_id=item.id,
+          new={"order_id": payload.order_id, "result": result.get("reason", "PROCESSED")},
           ip=client_ip(request), notes=payload.note)
     session.commit()
     return result

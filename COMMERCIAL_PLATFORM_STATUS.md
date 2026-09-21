@@ -174,6 +174,11 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   becoming an untraceable 500. A license-side failure is committed as `MANUAL_REVIEW`; Admin can
   retry it safely, or explicitly reconcile a linked amount mismatch with a required note and audit
   event. No amount mismatch is auto-credited.
+- Transactions with a wrong/missing transfer reference now remain visible as `UNMATCHED`. Admin can
+  select the correct open order, review customer/amount, enter a mandatory note and settle it once;
+  the server rejects repeat matching or an order that already has a financial transaction.
+- Payments received after the ten-minute order expiry become `MANUAL_REVIEW`, and the public page
+  says not to pay again. Admin has a separate audited approval for a verified late payment.
 - PostgreSQL concurrency E2E on 2026-09-22 passed against a disposable migrated database:
   simultaneous delivery of one provider transaction produced one transaction, one license and one
   activation audit event; two independent renewal transactions for the same license both completed
@@ -183,8 +188,8 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 548 passed, 4 skipped, 108 subtests passed
-  (`--import-mode=importlib --basetemp .pytest-full-current`).
+- Full desktop/QA/server suite: 551 passed, 4 skipped, 108 subtests passed
+  (`--import-mode=importlib --basetemp .pytest-full-reconcile`).
 - Dashboard/API license-management regression: 15 passed, including web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
 - PostgreSQL payment concurrency E2E: PASS (`duplicate=exactly-once`,

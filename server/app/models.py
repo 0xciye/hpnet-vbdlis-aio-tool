@@ -84,6 +84,7 @@ class PaymentTransactionStatus(StrEnum):
     MANUAL_REVIEW = "MANUAL_REVIEW"
     UNDERPAID = "UNDERPAID"
     OVERPAID = "OVERPAID"
+    UNMATCHED = "UNMATCHED"
     REJECTED = "REJECTED"
 
 

@@ -102,6 +102,11 @@ class PaymentReconcileRequest(BaseModel):
     note: str = Field(min_length=5, max_length=500)
 
 
+class PaymentMatchRequest(BaseModel):
+    order_id: str = Field(min_length=36, max_length=36)
+    note: str = Field(min_length=5, max_length=500)
+
+
 class DeviceStatusRequest(BaseModel):
     status: Literal["ACTIVE", "BLOCKED"]
 
