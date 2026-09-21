@@ -177,7 +177,7 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
 - Dependency audit: `pip-audit` reports no known vulnerabilities for server or complete build
   requirements; `npm audit --omit=dev` reports zero production vulnerabilities.
-- PostgreSQL custom dump restore drill: PASS at Alembic `4d7c68a56fd2`; restored organization,
+- PostgreSQL custom dump restore drill: PASS at Alembic `c7e2f1a9b3d5`; restored organization,
   license, admin and release tables into a uniquely named temporary database, then removed it.
 - Offsite backup: PASS. The newest 47,488-byte dump was copied to the Windows support
   workstation, encrypted with AES-256-CBC + HMAC-SHA256 using a DPAPI CurrentUser-protected
