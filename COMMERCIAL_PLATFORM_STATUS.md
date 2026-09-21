@@ -117,7 +117,9 @@ and Uvicorn. Backup startup waits for API health so it cannot race a migration.
 Private signing keys, database/session secrets and publish token stay in the VPS/GitHub secret
 environment and are not committed. License leases and update manifests use separate Ed25519
 keys. TLS verification is never disabled. Package paths and ZIP members are validated. Logs
-redact secrets and full license keys. Authenticode is not enabled because no commercial code-
+redact secrets and full license keys. License status accepts the key only in a POST JSON body,
+never in a query string; Caddy access logging is disabled so Admin search values cannot leak,
+while FastAPI retains structured path/status/latency logs. Authenticode is not enabled because no commercial code-
 signing certificate is available; SmartScreen reputation warnings therefore remain possible.
 
 ## Offline License Logic
@@ -134,6 +136,8 @@ The disposable admin was removed. Stable product version remained `1.0.0`; stabl
 public latest download remained unavailable, so no customer received the preview. The client
 then verified the production Ed25519 manifest, downloaded 124,922,369 bytes over HTTPS,
 verified SHA-256 `fbc76994...f6bb3`, staged the package and installed it successfully.
+The production file endpoint also returned HTTP `206` with the exact requested 1 MiB range and
+`Content-Range: bytes 1048576-2097151/124922369`, proving server-side resume compatibility.
 
 ## Rollback / Recovery
 
@@ -143,7 +147,7 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full repository: 526 passed, 4 skipped, 108 subtests passed.
+- Full repository: 530 passed, 4 skipped, 108 subtests passed.
 - Production license E2E: PASS.
 - Production release-upload E2E: PASS.
 - Production signed network update E2E: PASS.
