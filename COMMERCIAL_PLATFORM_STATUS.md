@@ -223,6 +223,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Production license E2E: PASS.
 - Production release-upload E2E: PASS.
 - Production signed network update E2E: PASS.
+- Stable-channel updater E2E against the live VPS `v2.0.15`: PASS for signed manifest,
+  HTTPS download, SHA-256, staging, install, rollback, locked-file diagnosis and frozen
+  bootstrapper recovery. The network harness now accepts an explicit stable/beta/internal channel
+  instead of silently forcing internal.
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
 - Live website browser smoke: PASS on Chrome at 1366×768 and 390×844. Home, download, buy and
   support pages returned HTTP 200 without horizontal overflow; the mobile menu exposed Product,

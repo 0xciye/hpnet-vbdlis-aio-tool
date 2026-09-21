@@ -20,5 +20,6 @@ def test_network_update_e2e_covers_signed_download_staging_install_and_rollback(
     for requirement in ("_check_signed_manifest", "download_update", "sha256(archive)",
                         '"manifest_signature": "VALID"', '"staging": "SUCCESS"',
                         'install["failed_health_check"]', 'install["locked_file"]',
-                        'install["frozen_bootstrapper"]'):
+                        'install["frozen_bootstrapper"]', '"--channel"',
+                        'channel: str = "internal"'):
         assert requirement in harness

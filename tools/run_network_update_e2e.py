@@ -26,20 +26,21 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def run(manifest_url: str, public_key: str, current_version: str) -> dict:
+def run(manifest_url: str, public_key: str, current_version: str,
+        channel: str = "internal") -> dict:
     previous_localappdata = os.environ.get("LOCALAPPDATA")
     with TemporaryDirectory(prefix="hpnet-network-update-e2e-") as temporary:
         root = Path(temporary)
         os.environ["LOCALAPPDATA"] = str(root / "local-app-data")
         try:
             config = {
-                "enabled": True, "product": "HPNET-VBDLIS", "channel": "internal",
+                "enabled": True, "product": "HPNET-VBDLIS", "channel": channel,
                 "manifest_urls": [manifest_url], "public_key": public_key,
                 "timeout_seconds": 30,
             }
             release = _check_signed_manifest(config, current_version)
             if not release:
-                raise RuntimeError("Production manifest did not offer the internal release.")
+                raise RuntimeError(f"Production manifest did not offer the {channel} release.")
             staged = download_update(release)
             archive = (root / "local-app-data" / "HPNet VBDLIS AIO Tool" / "Updater" /
                        "Downloads" / release["version"] / ASSET_NAME)
@@ -47,7 +48,7 @@ def run(manifest_url: str, public_key: str, current_version: str) -> dict:
                 raise AssertionError("Downloaded archive changed after updater verification.")
             install = run_installer(staged, work_root=root)
             return {
-                "status": "PASS", "version": release["version"], "channel": "internal",
+                "status": "PASS", "version": release["version"], "channel": channel,
                 "manifest_signature": "VALID", "https_download": "SUCCESS",
                 "download_sha256": "VALID", "staging": "SUCCESS",
                 "install": install["normal_install"],
@@ -68,9 +69,10 @@ def main() -> int:
         "https://license.ciyetools.me/api/v1/updates/HPNET-VBDLIS/internal/manifest"))
     parser.add_argument("--config", type=Path, default=ROOT / "src" / "update_config.json")
     parser.add_argument("--current-version", default="1.3.14")
+    parser.add_argument("--channel", choices=("stable", "beta", "internal"), default="internal")
     args = parser.parse_args()
     public_key = json.loads(args.config.read_text(encoding="utf-8-sig"))["public_key"]
-    print(json.dumps(run(args.manifest_url, public_key, args.current_version),
+    print(json.dumps(run(args.manifest_url, public_key, args.current_version, args.channel),
                      ensure_ascii=False, indent=2))
     return 0
 
