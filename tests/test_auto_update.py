@@ -159,6 +159,34 @@ def test_signed_manifest_uses_verified_fallback_and_enforces_minimum_version(mon
         "https://primary.test/manifest.json", "https://fallback.test/manifest.json"]
 
 
+def test_system_compatibility_rejects_old_windows_and_missing_runtime():
+    payload = {
+        "product": "HPNET-VBDLIS", "channel": "stable", "version": "1.1.0",
+        "minimum_launcher_version": "1.0.0", "minimum_supported_version": "1.0.0",
+        "mandatory": False, "release_date": "2026-09-21T03:00:00Z",
+        "package_url": "https://updates.test/app.zip", "package_size": 100,
+        "sha256": "a" * 64, "signature": base64.b64encode(b"0" * 64).decode(),
+        "release_notes": "Test", "required_disk_space": 400,
+        "architecture": "win-x64", "minimum_os": "Windows 11",
+        "required_runtime": "webview2;dotnet-desktop>=8.0",
+    }
+    manifest = UpdateManifest.from_dict(payload)
+
+    with pytest.raises(UpdaterError) as old_os:
+        auto_update._check_system_compatibility(
+            manifest, current_os=(10, 0, 19045), runtime_checker=lambda _item: True)
+    assert old_os.value.code == UpdateErrorCode.UNSUPPORTED_OS
+
+    with pytest.raises(UpdaterError) as missing_runtime:
+        auto_update._check_system_compatibility(
+            manifest, current_os=(10, 0, 22631),
+            runtime_checker=lambda item: item == "webview2")
+    assert missing_runtime.value.code == UpdateErrorCode.REQUIRED_RUNTIME_MISSING
+
+    auto_update._check_system_compatibility(
+        manifest, current_os=(10, 0, 22631), runtime_checker=lambda _item: True)
+
+
 def test_signed_package_uses_durable_download_and_manifest_hash(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     package = tmp_path / "signed.zip"
@@ -329,4 +357,23 @@ def test_installer_prefers_external_bootstrapper_when_package_contains_it(tmp_pa
     assert captured["args"][1:3] == ["--wait-pid", str(os.getpid())]
     assert captured["args"][captured["args"].index("--current") + 1] == str(current)
     assert captured["args"][captured["args"].index("--staged") + 1] == str(staged)
+    required = int(captured["args"][captured["args"].index("--required-disk-space") + 1])
+    assert required >= (staged / EXE_NAME).stat().st_size + auto_update.INSTALL_DISK_OVERHEAD
     assert captured["kwargs"]["creationflags"] == 7
+
+
+def test_installer_checks_free_space_on_install_volume(tmp_path, monkeypatch):
+    current = tmp_path / "install" / APP_FOLDER
+    staged = tmp_path / "download" / APP_FOLDER
+    (current / "_internal").mkdir(parents=True)
+    staged.mkdir(parents=True)
+    (current / EXE_NAME).write_bytes(b"old")
+    (staged / EXE_NAME).write_bytes(b"new")
+    monkeypatch.setattr(auto_update.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(auto_update.sys, "executable", str(current / EXE_NAME))
+    monkeypatch.setattr(auto_update.shutil, "disk_usage",
+                        lambda _path: SimpleNamespace(total=1_000, used=999, free=1))
+
+    with pytest.raises(UpdaterError) as caught:
+        auto_update.launch_installer(staged, "v1.1.0")
+    assert caught.value.code == UpdateErrorCode.DISK_FULL

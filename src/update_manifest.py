@@ -133,6 +133,10 @@ class UpdateManifest:
             raise ValueError("SHA-256 trong manifest không hợp lệ.")
         if self.architecture not in {"win-x64", "win-arm64"}:
             raise ValueError("Kiến trúc package không được hỗ trợ.")
+        if not isinstance(self.minimum_os, str) or not self.minimum_os.strip():
+            raise ValueError("Manifest thiếu phiên bản Windows tối thiểu.")
+        if not isinstance(self.required_runtime, str):
+            raise ValueError("Yêu cầu runtime trong manifest không hợp lệ.")
         try:
             signature = base64.b64decode(self.signature, validate=True)
         except (ValueError, TypeError) as error:

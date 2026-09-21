@@ -80,7 +80,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mandatory", action="store_true")
     parser.add_argument("--architecture", choices=("win-x64", "win-arm64"), default="win-x64")
     parser.add_argument("--minimum-os", default="Windows 10")
-    parser.add_argument("--required-runtime", default="")
+    parser.add_argument(
+        "--required-runtime", default="",
+        help="Danh sách phân tách bằng dấu chấm phẩy: webview2, vcredist-x64, "
+             "vcredist-arm64, dotnet-desktop>=8.0",
+    )
     parser.add_argument("--private-key-env", default="UPDATE_SIGNING_PRIVATE_KEY_B64")
     args = parser.parse_args(argv)
     payload = create_manifest(args)

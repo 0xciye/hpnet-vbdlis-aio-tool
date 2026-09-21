@@ -120,6 +120,19 @@ def test_write_permission_probe_cleans_up_after_itself(tmp_path):
     assert not list(tmp_path.glob(".hpnet-updater-permission-*"))
 
 
+def test_install_refuses_low_space_before_copying_files(tmp_path, monkeypatch):
+    current = app(tmp_path / "install/app", "v1.0.0", "old")
+    staged = app(tmp_path / "download/app", "v1.1.0", "new")
+    monkeypatch.setattr(updater_bootstrapper.shutil, "disk_usage",
+                        lambda _path: type("Disk", (), {"free": 10})())
+
+    with pytest.raises(UpdaterError) as caught:
+        install_staged_update(current, staged, "v1.1.0", required_disk_space=100,
+                              health_check=lambda *_: True)
+    assert caught.value.code == UpdateErrorCode.DISK_FULL
+    assert (current / "marker.txt").read_text() == "old"
+
+
 def test_bootstrapper_relaunches_restored_app_after_install_failure(tmp_path):
     current = app(tmp_path / "install/app", "v1.0.0", "old")
     staged = app(tmp_path / "download/app", "v1.1.0", "new")

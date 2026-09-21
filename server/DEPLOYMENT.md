@@ -34,11 +34,15 @@ Copy backups off the VPS. A backup remaining only on the same VPS is not disaste
 
 ## Restore drill
 
-1. Stop API traffic: `docker compose --env-file .env -f server/compose.yaml stop api`.
-2. Identify a validated dump in the backup volume.
-3. Run the restore script inside a temporary PostgreSQL client container with the same DB environment and backup volume.
-4. Apply migrations: `docker compose --env-file .env -f server/compose.yaml run --rm api python -m alembic -c server/alembic.ini upgrade head`.
-5. Start API and verify health, administrator login, one license lookup, and one test activation.
+Run the routine drill against a uniquely named temporary database while production stays online:
+
+1. Select the newest `*.dump` with `ls -1t /backups/daily/*.dump | head -n 1` inside the backup container. Do not use GNU-only `find -printf`; the container uses Alpine BusyBox.
+2. Validate it with `pg_restore --list`.
+3. Create `hpnet_restore_drill_YYYYMMDDHHMMSS`, restore the dump there with `--exit-on-error --no-owner --no-privileges`, and query at least `organizations`, `licenses`, `admin_users`, and `alembic_version`.
+4. Drop only that exact temporary database, including after a failed drill.
+5. Copy the validated dump off the VPS and compare SHA-256 at both ends.
+
+For a real disaster recovery, stop API traffic, restore with `ops/restore.sh`, apply migrations, then verify `/health`, administrator login, one license lookup, and one test activation before reopening traffic.
 
 The destructive `pg_restore --clean` operation is intentionally kept in `ops/restore.sh` and requires an explicit dump path. Test this procedure on a non-production VPS before relying on it.
 

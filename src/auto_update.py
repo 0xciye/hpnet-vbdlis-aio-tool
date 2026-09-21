@@ -32,6 +32,7 @@ MAX_EXTRACTED_BYTES = 2_000_000_000
 MAX_DOWNLOAD_SECONDS = 20 * 60
 MAX_DOWNLOAD_ATTEMPTS = 5
 MAX_RELEASE_NOTES_CHARS = 8_000
+INSTALL_DISK_OVERHEAD = 100 * 1024 * 1024
 UPDATE_CONFIG_NAME = "update_config.json"
 
 
@@ -87,6 +88,103 @@ def _windows_architecture():
     return "win-arm64" if machine in {"arm64", "aarch64"} else "win-x64"
 
 
+def _windows_version():
+    try:
+        value = sys.getwindowsversion()
+        return value.major, value.minor, value.build
+    except AttributeError:
+        numbers = [int(item) for item in re.findall(r"\d+", platform.version())[:3]]
+        return tuple((numbers + [0, 0, 0])[:3])
+
+
+def _minimum_windows_version(requirement):
+    value = str(requirement).strip()
+    named = re.fullmatch(r"Windows\s+(10|11)(?:\s+(?:build\s+)?(\d+))?", value,
+                         re.IGNORECASE)
+    if named:
+        family = int(named.group(1))
+        build = int(named.group(2) or (22_000 if family == 11 else 10_240))
+        return 10, 0, build
+    numeric = re.fullmatch(r"Windows\s+(\d+)\.(\d+)(?:\.(\d+))?", value,
+                           re.IGNORECASE)
+    if numeric:
+        return tuple(int(item or 0) for item in numeric.groups())
+    raise ValueError(f"minimum_os không được hỗ trợ: {requirement}")
+
+
+def _registry_value(path, name):
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+        views = (getattr(winreg, "KEY_WOW64_64KEY", 0),
+                 getattr(winreg, "KEY_WOW64_32KEY", 0))
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            for view in views:
+                try:
+                    with winreg.OpenKey(hive, path, 0, winreg.KEY_READ | view) as key:
+                        return winreg.QueryValueEx(key, name)[0]
+                except OSError:
+                    continue
+    except (ImportError, OSError):
+        pass
+    return None
+
+
+def _runtime_available(requirement):
+    requirement = str(requirement).strip().casefold()
+    if requirement == "webview2":
+        key = r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+        return bool(_registry_value(key, "pv"))
+    if requirement in {"vcredist-x64", "vcredist-arm64"}:
+        architecture = requirement.removeprefix("vcredist-")
+        key = rf"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\{architecture}"
+        return _registry_value(key, "Installed") == 1
+    dotnet = re.fullmatch(r"dotnet-desktop>=(\d+)\.(\d+)", requirement)
+    if dotnet:
+        root = Path(os.environ.get("ProgramFiles", "")) / "dotnet/shared/Microsoft.WindowsDesktop.App"
+        minimum = int(dotnet.group(1)), int(dotnet.group(2))
+        try:
+            versions = [tuple(map(int, match.groups())) for child in root.iterdir()
+                        if child.is_dir() and
+                        (match := re.match(r"^(\d+)\.(\d+)", child.name))]
+        except OSError:
+            versions = []
+        return any(version >= minimum for version in versions)
+    return False
+
+
+def _check_system_compatibility(manifest, diagnostics=None, *, current_os=None,
+                                runtime_checker=None):
+    diagnostics = diagnostics or UpdaterDiagnostics()
+    current = tuple(current_os or _windows_version())
+    minimum = _minimum_windows_version(manifest.minimum_os)
+    if current < minimum:
+        error = UpdaterError(
+            UpdateErrorCode.UNSUPPORTED_OS,
+            f"Cần {manifest.minimum_os}; máy hiện tại là Windows {current[0]}.{current[1]} build {current[2]}.",
+        )
+        diagnostics.event("compatibility_check_complete", minimum_os=manifest.minimum_os,
+                          current_os=f"{current[0]}.{current[1]}.{current[2]}",
+                          result="FAILED", code=error.code.value)
+        raise error
+    checker = runtime_checker or _runtime_available
+    requirements = [item.strip() for item in re.split(r"[;,]", manifest.required_runtime)
+                    if item.strip()]
+    missing = [item for item in requirements if not checker(item)]
+    if missing:
+        error = UpdaterError(UpdateErrorCode.REQUIRED_RUNTIME_MISSING,
+                             "Thiếu: " + ", ".join(missing))
+        diagnostics.event("compatibility_check_complete", minimum_os=manifest.minimum_os,
+                          current_os=f"{current[0]}.{current[1]}.{current[2]}",
+                          required_runtime=requirements, missing_runtime=missing,
+                          result="FAILED", code=error.code.value)
+        raise error
+    diagnostics.event("compatibility_check_complete", minimum_os=manifest.minimum_os,
+                      current_os=f"{current[0]}.{current[1]}.{current[2]}",
+                      required_runtime=requirements, result="PASS")
+
+
 def _check_signed_manifest(config, current_version, diagnostics=None):
     diagnostics = diagnostics or UpdaterDiagnostics()
     urls = config.get("manifest_urls")
@@ -115,6 +213,8 @@ def _check_signed_manifest(config, current_version, diagnostics=None):
             if manifest.architecture != _windows_architecture():
                 raise UpdaterError(UpdateErrorCode.ARCHITECTURE_MISMATCH,
                                    f"Cần {manifest.architecture}, máy hiện tại là {_windows_architecture()}.")
+            if sys.platform == "win32":
+                _check_system_compatibility(manifest, diagnostics)
             diagnostics.event("manifest_http_result", url=url, status=status,
                               source="signed", signature="VALID",
                               target_version=manifest.version)
@@ -138,6 +238,8 @@ def _check_signed_manifest(config, current_version, diagnostics=None):
                 "minimum_supported_version": manifest.minimum_supported_version,
                 "minimum_launcher_version": manifest.minimum_launcher_version,
                 "architecture": manifest.architecture,
+                "minimum_os": manifest.minimum_os,
+                "required_runtime": manifest.required_runtime,
                 "manifest_url": str(url),
             }
         except UpdaterError:
@@ -453,6 +555,10 @@ def download_update(release, progress=None):
         raise converted from error
 
 
+def _directory_size(path):
+    return sum(item.stat().st_size for item in Path(path).rglob("*") if item.is_file())
+
+
 def launch_installer(new_app, expected_version=None):
     diagnostics = UpdaterDiagnostics()
     if not getattr(sys, "frozen", False):
@@ -462,6 +568,17 @@ def launch_installer(new_app, expected_version=None):
     parent = current.parent
     if current == parent or not (current / EXE_NAME).is_file() or not (current / "_internal").is_dir():
         raise RuntimeError("Thư mục ứng dụng thiếu file cần thiết. Hãy giải nén đầy đủ bản tải xuống rồi thử lại.")
+    required_install_space = _directory_size(new_app) + INSTALL_DISK_OVERHEAD
+    available_install_space = shutil.disk_usage(parent).free
+    diagnostics.event("install_disk_space_check", install_directory=parent,
+                      required_disk_space=required_install_space,
+                      available_disk_space=available_install_space)
+    if available_install_space < required_install_space:
+        raise UpdaterError(
+            UpdateErrorCode.DISK_FULL,
+            f"Ổ cài đặt cần {required_install_space / 1024 / 1024:.0f} MB, "
+            f"hiện còn {available_install_space / 1024 / 1024:.0f} MB.",
+        )
     bootstrapper_source = Path(new_app) / "_internal" / "HPNet Updater.exe"
     if bootstrapper_source.is_file():
         try:
@@ -479,6 +596,7 @@ def launch_installer(new_app, expected_version=None):
                 "--current", str(current), "--staged", str(new_app),
                 "--current-version", str(build_info().get("version", "unknown")),
                 "--target-version", str(expected_version or ""),
+                "--required-disk-space", str(required_install_space),
             ], cwd=str(parent), creationflags=creationflags, close_fds=True)
             diagnostics.event("external_bootstrapper_started", target_version=expected_version,
                               current_app=current, staged_app=new_app, updater=bootstrapper)

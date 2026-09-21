@@ -213,9 +213,17 @@ def recover_incomplete_transaction(state_path: Path, diagnostics: UpdaterDiagnos
 
 def install_staged_update(current: Path, staged: Path, expected_version: str, *,
                           current_version: str = "unknown", state_path: Path | None = None,
-                          health_check=default_health_check, move=os.replace) -> UpdateTransaction:
+                          required_disk_space: int = 0, health_check=default_health_check,
+                          move=os.replace) -> UpdateTransaction:
     current = current.resolve()
     staged = staged.resolve()
+    available = shutil.disk_usage(current.parent).free
+    if required_disk_space and available < required_disk_space:
+        raise UpdaterError(
+            UpdateErrorCode.DISK_FULL,
+            f"Ổ cài đặt cần {required_disk_space / 1024 / 1024:.0f} MB, "
+            f"hiện còn {available / 1024 / 1024:.0f} MB.",
+        )
     state_path = state_path or updater_data_dir() / "state" / "transaction.json"
     transaction_id = uuid4().hex
     prepared = current.parent / f"{current.name}.new-{transaction_id}"
@@ -282,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--staged", type=Path, required=True)
     parser.add_argument("--current-version", default="unknown")
     parser.add_argument("--target-version", required=True)
+    parser.add_argument("--required-disk-space", type=int, default=0)
     parser.add_argument("--wait-pid", type=int, default=0)
     parser.add_argument("--elevated", action="store_true")
     args = parser.parse_args(argv)
@@ -305,7 +314,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         install_staged_update(args.current, args.staged, args.target_version,
-                              current_version=args.current_version)
+                              current_version=args.current_version,
+                              required_disk_space=args.required_disk_space)
         subprocess.Popen([str(args.current / EXE_NAME)], cwd=args.current)
         return 0
     except Exception as error:
