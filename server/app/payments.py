@@ -16,7 +16,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -314,9 +314,9 @@ def process_sepay_transaction(session: Session, payload: dict,
         reason = "CURRENCY_UNSUPPORTED"
     elif not reason and not order:
         reason = "PAYMENT_ORDER_NOT_FOUND"
-    elif not reason and order.status not in {
-        PaymentOrderStatus.PENDING, PaymentOrderStatus.MANUAL_REVIEW,
-    }:
+    elif (not reason and
+          order.status not in {PaymentOrderStatus.PENDING, PaymentOrderStatus.MANUAL_REVIEW} and
+          not (retry and order.status == PaymentOrderStatus.PROCESSING)):
         reason = f"PAYMENT_ORDER_{order.status}"
     elif (not reason and
           order.expires_at.replace(tzinfo=order.expires_at.tzinfo or timezone.utc) < now and
@@ -410,6 +410,45 @@ def process_sepay_transaction(session: Session, payload: dict,
     event("sepay_payment_processed", transaction_id=transaction_id,
           payment_order_id=order.id, purpose=order.purpose)
     return {"processed": True, "duplicate": False, "manual_review": False}
+
+
+def recover_stale_payments(session: Session, *, now: datetime | None = None,
+                           stale_minutes: int = 5, limit: int = 50) -> dict[str, int]:
+    """Retry abandoned settlement work without ever approving payment exceptions."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(minutes=max(1, stale_minutes))
+    transactions = list(session.scalars(select(PaymentTransaction).where(or_(
+        and_(PaymentTransaction.status == PaymentTransactionStatus.PROCESSING,
+             PaymentTransaction.created_at <= cutoff),
+        and_(PaymentTransaction.status == PaymentTransactionStatus.MANUAL_REVIEW,
+             PaymentTransaction.rejection_reason == "LICENSE_PROCESSING_FAILED",
+             PaymentTransaction.processing_attempts < 3,
+             PaymentTransaction.processed_at <= cutoff),
+    )).order_by(PaymentTransaction.created_at).limit(max(1, min(limit, 500)))
+        .with_for_update(skip_locked=True)))
+    summary = {"found": len(transactions), "recovered": 0, "review": 0}
+    for transaction in transactions:
+        try:
+            with session.begin_nested():
+                result = process_sepay_transaction(
+                    session, transaction.raw_payload, now=now, retry=True)
+        except Exception as error:
+            transaction.status = PaymentTransactionStatus.MANUAL_REVIEW
+            transaction.rejection_reason = "PAYMENT_RECOVERY_FAILED"
+            transaction.processing_attempts += 1
+            transaction.last_error = str(error)[:500]
+            transaction.processed_at = now
+            result = {"processed": False, "reason": "PAYMENT_RECOVERY_FAILED",
+                      "manual_review": True}
+        audit(session, actor_id=None, action="PAYMENT_RECOVERY",
+              target_type="payment_transaction", target_id=transaction.id,
+              new={"processed": bool(result.get("processed")),
+                   "reason": result.get("reason", "PROCESSED")})
+        if result.get("processed"):
+            summary["recovered"] += 1
+        else:
+            summary["review"] += 1
+    return summary
 
 
 def match_payment_transaction(session: Session, *, transaction_id: str,

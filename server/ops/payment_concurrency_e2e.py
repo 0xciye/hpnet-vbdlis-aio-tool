@@ -31,7 +31,8 @@ from server.app.models import (
     Product,
     Organization,
 )
-from server.app.payments import create_payment_order, create_public_payment_order, process_sepay_transaction
+from server.app.payments import (create_payment_order, create_public_payment_order,
+                                 process_sepay_transaction, recover_stale_payments)
 
 
 def payload(transaction_id: str, order: PaymentOrder) -> dict:
@@ -142,6 +143,50 @@ def main() -> int:
         )) == 1
 
     with SessionLocal.begin() as session:
+        recovery_order = create_public_payment_order(
+            session,
+            plan_id=plan_id,
+            organization_name=f"Recovery E2E {marker}",
+            customer_name="Recovery test",
+            customer_phone="0325616882",
+            customer_email="",
+            request_ip="127.0.0.1",
+            request_token=secrets.token_urlsafe(24),
+        )
+        recovery_order.status = PaymentOrderStatus.PROCESSING
+        recovery_payload = payload(f"RECOVER-{marker}", recovery_order)
+        recovery_transaction = PaymentTransaction(
+            sepay_transaction_id=recovery_payload["id"], order_id=recovery_order.id,
+            account_number=recovery_payload["accountNumber"],
+            payment_code=recovery_order.order_code,
+            transfer_amount=recovery_order.amount, raw_payload=recovery_payload,
+            status=PaymentTransactionStatus.PROCESSING,
+            created_at=now - timedelta(minutes=10),
+        )
+        session.add(recovery_transaction)
+        session.flush()
+        recovery_order_id, recovery_transaction_id = recovery_order.id, recovery_transaction.id
+
+    recovery_barrier = threading.Barrier(2)
+
+    def recover_once() -> dict[str, int]:
+        recovery_barrier.wait(timeout=15)
+        with SessionLocal.begin() as session:
+            return recover_stale_payments(session, now=now)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        recovery_results = list(pool.map(lambda _: recover_once(), range(2)))
+    assert sum(item["recovered"] for item in recovery_results) == 1
+    with SessionLocal() as session:
+        assert session.get(PaymentOrder, recovery_order_id).status == PaymentOrderStatus.PAID
+        assert (session.get(PaymentTransaction, recovery_transaction_id).status ==
+                PaymentTransactionStatus.PROCESSED)
+        assert session.scalar(select(func.count()).select_from(AuditLog).where(
+            AuditLog.action == "PAYMENT_RECOVERY",
+            AuditLog.target_id == recovery_transaction_id,
+        )) == 1
+
+    with SessionLocal.begin() as session:
         organization = Organization(
             organization_code=f"RENEW-{marker}",
             organization_name="Renewal concurrency E2E",
@@ -196,7 +241,8 @@ def main() -> int:
             LicenseEvent.action == "EXTENDED",
         )) == 2
 
-    print("PAYMENT_CONCURRENCY_E2E_PASS: order=one duplicate=exactly-once renewals=both-applied")
+    print("PAYMENT_CONCURRENCY_E2E_PASS: order=one duplicate=exactly-once "
+          "recovery=exactly-once renewals=both-applied")
     return 0
 
 

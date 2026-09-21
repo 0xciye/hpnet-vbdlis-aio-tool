@@ -329,6 +329,104 @@ def test_license_processing_failure_is_manual_review_and_retryable(tmp_path, mon
         assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.PROCESSED
 
 
+def test_recovery_completes_stale_processing_but_skips_recent_work(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    _, stale_order_id, stale_code, amount = create_public_order(client, factory)
+    _, recent_order_id, recent_code, _ = create_public_order(client, factory)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with factory.begin() as session:
+        session.get(PaymentOrder, stale_order_id).status = "PROCESSING"
+        session.get(PaymentOrder, recent_order_id).status = "PROCESSING"
+        stale = PaymentTransaction(
+            sepay_transaction_id="tx-stale-processing", order_id=stale_order_id,
+            account_number="0123456789", payment_code=stale_code,
+            transfer_amount=amount, raw_payload=webhook_payload(
+                "tx-stale-processing", stale_code, amount),
+            status=PaymentTransactionStatus.PROCESSING,
+            created_at=now - timedelta(minutes=10),
+        )
+        recent = PaymentTransaction(
+            sepay_transaction_id="tx-recent-processing", order_id=recent_order_id,
+            account_number="0123456789", payment_code=recent_code,
+            transfer_amount=amount, raw_payload=webhook_payload(
+                "tx-recent-processing", recent_code, amount),
+            status=PaymentTransactionStatus.PROCESSING, created_at=now,
+        )
+        session.add_all([stale, recent])
+        session.flush()
+        stale_id, recent_id = stale.id, recent.id
+    with factory.begin() as session:
+        summary = payments.recover_stale_payments(session, now=now)
+    assert summary == {"found": 1, "recovered": 1, "review": 0}
+    with factory() as session:
+        assert session.get(PaymentTransaction, stale_id).status == PaymentTransactionStatus.PROCESSED
+        assert session.get(PaymentTransaction, recent_id).status == PaymentTransactionStatus.PROCESSING
+        assert session.get(PaymentOrder, stale_order_id).status == "PAID"
+        assert session.scalar(select(AuditLog).where(
+            AuditLog.action == "PAYMENT_RECOVERY",
+            AuditLog.target_id == stale_id,
+        ))
+
+
+def test_recovery_retries_temporary_license_failure(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    _, order_id, code, amount = create_public_order(client, factory)
+    original_create_license = payments.create_license
+
+    def fail_temporarily(*args, **kwargs):
+        raise RuntimeError("temporary failure")
+    monkeypatch.setattr(payments, "create_license", fail_temporarily)
+    raw = json.dumps(webhook_payload("tx-auto-recovery", code, amount),
+                     separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.json()["manual_review"] is True
+    monkeypatch.setattr(payments, "create_license", original_create_license)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with factory.begin() as session:
+        transaction = session.scalar(select(PaymentTransaction))
+        transaction.processed_at = now - timedelta(minutes=10)
+        transaction_id = transaction.id
+    with factory.begin() as session:
+        summary = payments.recover_stale_payments(session, now=now)
+    assert summary == {"found": 1, "recovered": 1, "review": 0}
+    with factory() as session:
+        assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.PROCESSED
+        assert session.get(PaymentOrder, order_id).status == "PAID"
+        assert session.scalar(select(func.count()).select_from(License)) == 1
+
+
+def test_recovery_stops_after_three_failed_attempts(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    _, _, code, amount = create_public_order(client, factory)
+
+    def keep_failing(*args, **kwargs):
+        raise RuntimeError("persistent failure")
+    monkeypatch.setattr(payments, "create_license", keep_failing)
+    raw = json.dumps(webhook_payload("tx-recovery-limit", code, amount),
+                     separators=(",", ":")).encode()
+    assert client.post("/api/v1/payments/sepay/webhook", content=raw,
+                       headers=signed_headers(raw)).json()["manual_review"] is True
+    first_retry = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(minutes=10)
+    with factory.begin() as session:
+        transaction = session.scalar(select(PaymentTransaction))
+        transaction.processed_at = first_retry - timedelta(minutes=10)
+        transaction_id = transaction.id
+    with factory.begin() as session:
+        assert payments.recover_stale_payments(session, now=first_retry)["review"] == 1
+    with factory.begin() as session:
+        assert payments.recover_stale_payments(
+            session, now=first_retry + timedelta(minutes=10))["review"] == 1
+    with factory.begin() as session:
+        assert payments.recover_stale_payments(
+            session, now=first_retry + timedelta(minutes=20))["found"] == 0
+    with factory() as session:
+        transaction = session.get(PaymentTransaction, transaction_id)
+        assert transaction.status == PaymentTransactionStatus.MANUAL_REVIEW
+        assert transaction.processing_attempts == 3
+        assert session.scalar(select(func.count()).select_from(License)) == 0
+
+
 def test_public_payment_page_warns_not_to_pay_again_for_manual_review(tmp_path, monkeypatch):
     client, factory = setup_payments(tmp_path, monkeypatch)
     token, order_id, code, amount = create_public_order(client, factory)

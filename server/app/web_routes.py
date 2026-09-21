@@ -248,6 +248,7 @@ def payments_page(request: Request, message: str = ""):
                 "CURRENCY_UNSUPPORTED": "Loại tiền tệ không được hỗ trợ",
                 "TRANSFER_NOT_INCOMING": "Giao dịch không phải tiền chuyển vào",
                 "LICENSE_PROCESSING_FAILED": "Đã nhận tiền nhưng chưa thể cập nhật license",
+                "PAYMENT_RECOVERY_FAILED": "Không thể tự khôi phục; cần kiểm tra thủ công",
             },
             "organizations": list(session.scalars(
                 select(Organization).where(Organization.status == OrganizationStatus.ACTIVE)

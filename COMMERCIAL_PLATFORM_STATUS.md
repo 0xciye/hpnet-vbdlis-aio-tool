@@ -182,22 +182,27 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Public checkout uses a one-time form token as the order idempotency key. Rapid double-submit and
   simultaneous PostgreSQL requests return the same order, create one audit event and show one QR;
   the submit button is disabled while the first request is running.
+- The production monitor invokes an idempotent recovery command. It retries abandoned
+  `PROCESSING` work after five minutes and transient license-fulfillment failures at most three
+  times, records every attempt, and leaves persistent failures in `MANUAL_REVIEW` for Admin.
 - PostgreSQL concurrency E2E on 2026-09-22 passed against a disposable migrated database:
   simultaneous checkout produced one order, simultaneous delivery of one provider transaction
-  produced one transaction, one license and one activation audit event, and two independent renewal
-  transactions both completed and extended the original expiration by exactly 60 days. The
-  disposable database was dropped.
+  produced one transaction, one license and one activation audit event, two recovery workers
+  recovered one stuck transaction exactly once, and two independent renewal transactions both
+  completed and extended the original expiration by exactly 60 days. The disposable database was
+  dropped.
 - Live payment configuration remains environment-only. No bank details, HMAC secret or encryption
   key are stored in Git.
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 552 passed, 4 skipped, 108 subtests passed
-  (`--import-mode=importlib --basetemp .pytest-full-idempotency`).
+- Full desktop/QA/server suite: 555 passed, 4 skipped, 108 subtests passed
+  (`--import-mode=importlib --basetemp .pytest-full-auto-recovery`).
 - Dashboard/API license-management regression: 15 passed, including web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
 - PostgreSQL payment concurrency E2E: PASS (`order=one`, `duplicate=exactly-once`,
-  `renewals=both-applied`) via `server/ops/payment_concurrency_e2e.py`.
+  `recovery=exactly-once`, `renewals=both-applied`) via
+  `server/ops/payment_concurrency_e2e.py`.
 - Server regression: 45 passed; SePay recovery tests: 7 passed.
 - Production license E2E: PASS.
 - Production release-upload E2E: PASS.

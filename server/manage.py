@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import base64
 import getpass
+import json
 import os
 from pathlib import Path
 
@@ -48,6 +49,14 @@ def generate_keys(args) -> None:
     print("Store private keys in a password manager/VPS secret store; never add them to Git.")
 
 
+def recover_payments(args) -> None:
+    from server.app.payments import recover_stale_payments
+    with SessionLocal.begin() as session:
+        summary = recover_stale_payments(
+            session, stale_minutes=args.stale_minutes, limit=args.limit)
+    print(json.dumps({"payment_recovery": summary}, separators=(",", ":")))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(required=True)
@@ -58,6 +67,10 @@ def main() -> int:
     keys = commands.add_parser("generate-signing-keys")
     keys.add_argument("--output", required=True)
     keys.set_defaults(function=generate_keys)
+    recovery = commands.add_parser("recover-payments")
+    recovery.add_argument("--stale-minutes", type=int, default=5)
+    recovery.add_argument("--limit", type=int, default=50)
+    recovery.set_defaults(function=recover_payments)
     args = parser.parse_args()
     args.function(args)
     return 0
