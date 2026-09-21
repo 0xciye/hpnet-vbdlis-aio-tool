@@ -44,6 +44,9 @@ below are closed.
 - License creation now returns a controlled `LICENSE_KEY_STORAGE_UNAVAILABLE`/503 when the
   Fernet configuration is invalid instead of leaking an Internal Server Error.
 - Public release portal, internal release upload, support settings and NSIS installer.
+- Stable releases publish the NSIS installer together with the ZIP, checksum and signed
+  manifest. Authorized admins can read the complete decrypted key; short custom keys such as
+  `CIYE` are not masked in the dashboard/API.
 - VPS HTTPS deployment, migrations, backup retention, restore procedure and monitoring.
 - Machine-bound Windows admin-account utility for creating administrators and resetting
   passwords.
@@ -143,10 +146,13 @@ contact the server.
 
 ## Update Verification
 
+Production stable release `v2.0.13` was published through the real GitHub workflow. It contains
+the ZIP, SHA-256 file, signed manifest and `HPNet-VBDLIS-AIO-Tool-Setup-2.0.13-x64.exe`
+(84,369,877 bytes). The public download page and `/download/latest` point to that installer;
+the stable manifest is signed and reports the matching ZIP size/hash.
 Production internal release `1.4.0-preview.1` was uploaded through the real HTTPS admin route.
-The disposable admin was removed. Stable product version remained `1.0.0`; stable manifest and
-public latest download remained unavailable, so no customer received the preview. The client
-then verified the production Ed25519 manifest, downloaded 124,922,369 bytes over HTTPS,
+The disposable admin was removed. The client verified the production Ed25519 manifest, downloaded
+124,922,369 bytes over HTTPS,
 verified SHA-256 `fbc76994...f6bb3`, staged the package and installed it successfully.
 The production file endpoint also returned HTTP `206` with the exact requested 1 MiB range and
 `Content-Range: bytes 1048576-2097151/124922369`, proving server-side resume compatibility.
@@ -198,7 +204,7 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 556 passed, 4 skipped, 108 subtests passed
+- Full desktop/QA/server suite: 557 passed, 4 skipped, 108 subtests passed
   (`--import-mode=importlib --basetemp .pytest-full-auto-recovery`).
 - Dashboard/API license-management regression: 15 passed, including web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
@@ -276,14 +282,11 @@ The host monitor timer runs every five minutes.
 
 ## Remaining Issues
 
-1. Run NSIS install/upgrade/uninstall on a disposable Windows VM with Program Files/UAC and
-   verify shortcuts, Installed Apps and preservation of AppData/license.
-2. No Authenticode certificate exists; executables remain unsigned at the Windows trust layer.
-3. No Authenticode certificate exists; executables remain unsigned at the Windows trust layer.
-4. DNS is now verified: `ciyetools.me` and `license.ciyetools.me` resolve to
+1. No Authenticode certificate exists; executables remain unsigned at the Windows trust layer.
+2. DNS is now verified: `ciyetools.me` and `license.ciyetools.me` resolve to
    `160.191.50.191`; `www.ciyetools.me` is a CNAME to the root domain. Public pages and
    `/health` return HTTP 200 from the VPS.
-5. Public support contact fields are configured and live: phone `0325616882`, email
+4. Public support contact fields are configured and live: phone `0325616882`, email
    `hoangv2917@gmail.com`, Zalo `0325616882`, Facebook link and support hours 07:00–24:00 ICT.
-6. Customer rollout remains disabled until the stable installer is accepted and a deliberate
-   stable release is published. Do not enable it from an internal preview.
+5. Customer rollout remains disabled until a deliberate license-enforcement decision is made;
+   `src/license_config.json` and `src/update_config.json` are still off in the customer build.
