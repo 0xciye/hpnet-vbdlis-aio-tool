@@ -41,7 +41,7 @@ function New-Fixture([string]$Version) {
 $versions = @('9.9.0-ci.1', '9.9.0-ci.2')
 $installers = foreach ($version in $versions) {
     $fixture = New-Fixture $version
-    & (Join-Path $PSScriptRoot 'build-installer.ps1') -Version $version -AppFolder $fixture -MakensisPath $MakensisPath
+    $null = & (Join-Path $PSScriptRoot 'build-installer.ps1') -Version $version -AppFolder $fixture -MakensisPath $MakensisPath
     Join-Path $root "release\$version\HPNet-VBDLIS-AIO-Tool-Setup-$version-x64.exe"
 }
 if ($BuildOnly) {

@@ -2,7 +2,7 @@
 {% block title %}Mua license HPNet VBDLIS{% endblock %}
 {% block description %}Chọn gói license, tạo mã QR và thanh toán chuyển khoản tự động qua SePay.{% endblock %}
 {% block content %}
-<main>
+<main id="main-content" tabindex="-1">
   <section class="page-hero"><div class="container"><p class="eyebrow">Thanh toán tự động</p><h1>Chọn gói license</h1><p class="lead">Mỗi yêu cầu có mã chuyển khoản riêng và hiệu lực 10 phút. Hệ thống tự xác nhận ngay khi SePay báo giao dịch thành công.</p></div></section>
   <section class="section"><div class="container buy-layout">
     {% if error %}<div class="buy-error">{{ error }}</div>{% endif %}
@@ -12,10 +12,10 @@
       </div>
       <section class="buyer-panel"><div class="section-head"><p class="eyebrow">Thông tin nhận license</p><h2>Tạo yêu cầu thanh toán</h2><p>License mặc định khóa theo một máy. Thông tin này dùng để ghi nhận khách hàng và hỗ trợ sau mua.</p></div>
         <div class="buyer-grid">
-          <label>Tên đơn vị / khách hàng<input name="organization_name" maxlength="255" required></label>
-          <label>Người liên hệ<input name="customer_name" maxlength="160" required></label>
-          <label>Số điện thoại<input name="customer_phone" inputmode="tel" maxlength="16" required></label>
-          <label>Email (không bắt buộc)<input name="customer_email" type="email" maxlength="255"></label>
+          <label>Tên đơn vị / khách hàng<input name="organization_name" maxlength="255" autocomplete="organization" required></label>
+          <label>Người liên hệ<input name="customer_name" maxlength="160" autocomplete="name" required></label>
+          <label>Số điện thoại<input name="customer_phone" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" required></label>
+          <label>Email (không bắt buộc)<input name="customer_email" type="email" maxlength="255" autocomplete="email"></label>
           <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
         </div>
         <button class="button" type="submit">Tạo mã QR thanh toán</button>

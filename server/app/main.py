@@ -24,7 +24,7 @@ from .web_routes import router as web_router
 from .update_routes import router as update_router
 
 
-app = FastAPI(title="HPNet License API", version="1.0.0", docs_url=None, redoc_url=None)
+app = FastAPI(title="HPNet License API", version="2.0.0", docs_url=None, redoc_url=None)
 app.include_router(admin_router)
 app.include_router(public_router)
 app.include_router(web_router)

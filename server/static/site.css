@@ -18,6 +18,10 @@ html { scroll-behavior: smooth; }
 body { margin: 0; color: var(--ink); background: var(--surface); font: 16px/1.65 "Segoe UI", system-ui, sans-serif; }
 a { color: inherit; }
 img { max-width: 100%; display: block; }
+:focus-visible { outline: 3px solid #7aa7ff; outline-offset: 3px; }
+.skip-link { position: fixed; z-index: 100; top: 10px; left: 10px; padding: 10px 14px; color: white; background: var(--primary-dark); border-radius: 9px; text-decoration: none; transform: translateY(-150%); }
+.skip-link:focus { transform: translateY(0); }
+main:focus { outline: 0; }
 .container { width: min(1160px, calc(100% - 40px)); margin-inline: auto; }
 .utility-bar { padding: 7px 0; color: #dbe8ff; background: #0e1c34; font-size: 12px; }
 .utility-inner, .utility-links { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
@@ -29,6 +33,7 @@ img { max-width: 100%; display: block; }
 .nav { margin-left: auto; display: flex; align-items: center; gap: 22px; }
 .nav a { color: #42506a; text-decoration: none; font-weight: 650; font-size: 14px; }
 .nav a:hover { color: var(--primary); }
+.nav a[aria-current="page"] { color: var(--primary); }
 .nav-toggle { display: none; margin-left: auto; padding: 8px 12px; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 9px; font: inherit; font-weight: 750; }
 .button { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; border: 1px solid transparent; border-radius: 12px; background: var(--primary); color: #fff; font: inherit; font-weight: 750; text-decoration: none; cursor: pointer; box-shadow: 0 9px 22px rgba(21,94,239,.18); }
 .button:hover { background: var(--primary-dark); }
@@ -144,6 +149,7 @@ p { margin: 0 0 18px; }
 .price-card:hover { border-color: #99b9f7; transform: translateY(-2px); box-shadow: var(--shadow); }
 .price-card input { position: absolute; opacity: 0; }
 .price-card:has(input:checked) { border-color: var(--primary); box-shadow: 0 15px 35px rgba(21,94,239,.13); }
+.price-card:has(input:focus-visible) { outline: 3px solid #7aa7ff; outline-offset: 3px; }
 .price-check { position: absolute; right: 20px; top: 20px; width: 28px; height: 28px; display: grid; place-items: center; color: white; background: #c7d0de; border-radius: 50%; font-weight: 900; }
 .price-card:has(input:checked) .price-check { background: var(--primary); }
 .price-name { color: var(--primary); font-weight: 800; }
@@ -172,12 +178,17 @@ p { margin: 0 0 18px; }
 .copy-inline { margin-left: 8px; padding: 5px 8px; color: var(--primary); background: white; border: 1px solid #a9c1ef; border-radius: 7px; cursor: pointer; }
 .payment-wait { display: flex; align-items: center; gap: 10px; padding: 13px 15px; color: #0d5a51; background: #e9f8f5; border-radius: 10px; }
 .payment-wait i { width: 14px; height: 14px; border: 2px solid #95d9cf; border-top-color: #0e9384; border-radius: 50%; animation: spin .8s linear infinite; }
+.payment-wait.offline { color: #745100; background: #fff7df; }
 .payment-warning { margin: 14px 0 0; color: var(--danger); font-size: 13px; }
 .payment-success { max-width: 720px; margin: 0 auto; text-align: center; }
 .success-icon { width: 68px; height: 68px; margin: 0 auto 18px; display: grid; place-items: center; color: white; background: var(--success); border-radius: 50%; font-size: 34px; font-weight: 900; }
 .license-delivery { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin: 24px 0; }
 .license-delivery code { display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
 @keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms!important; animation-iteration-count: 1!important; transition-duration: .01ms!important; }
+}
 @media (max-width: 900px) {
   .utility-bar { display: none; }
   .nav-toggle { display: inline-flex; align-items: center; gap: 8px; }
@@ -195,7 +206,7 @@ p { margin: 0 0 18px; }
 @media (max-width: 640px) {
   .container { width: min(100% - 28px, 1160px); }
   .header-inner { min-height: 66px; }
-  .brand span:last-child { display: none; }
+  .brand-name { font-size: 14px; }
   .nav { gap: 2px; }
   .hero-grid { padding: 48px 0 58px; gap: 42px; }
   h1 { font-size: 38px; }

@@ -42,7 +42,7 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert "RELEASE_PUBLISH_TOKEN" in workflow
     assert "/api/v1/updates/releases/publish" in workflow
     assert "^v\\d+\\.\\d+\\.\\d+$" in workflow
-    assert "v1.3.0" in workflow
+    assert "v2.0.0" in workflow
     assert "gh release delete" not in workflow
     assert "fetch-depth: 0" in workflow and "--notes-file" in workflow
     assert "auto-$env:GITHUB_RUN_NUMBER" not in workflow

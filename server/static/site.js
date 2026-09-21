@@ -1,23 +1,38 @@
 document.querySelectorAll('[data-copy]').forEach((button) => {
   button.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(button.dataset.copy);
     const original = button.textContent;
-    button.textContent = 'Đã sao chép';
-    setTimeout(() => { button.textContent = original; }, 1400);
+    button.setAttribute('aria-live', 'polite');
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.textContent = 'Đã sao chép';
+    } catch {
+      button.textContent = 'Không thể sao chép';
+    }
+    setTimeout(() => { button.textContent = original; }, 1800);
   });
 });
 
 const menuButton = document.querySelector('.nav-toggle');
 const menu = document.querySelector('#primary-nav');
 if (menuButton && menu) {
+  const closeMenu = () => {
+    menu.classList.remove('open');
+    menuButton.setAttribute('aria-expanded', 'false');
+  };
   menuButton.addEventListener('click', () => {
     const open = menu.classList.toggle('open');
     menuButton.setAttribute('aria-expanded', String(open));
   });
-  menu.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => {
-    menu.classList.remove('open');
-    menuButton.setAttribute('aria-expanded', 'false');
-  }));
+  menu.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menu.classList.contains('open')) {
+      closeMenu();
+      menuButton.focus();
+    }
+  });
+  document.addEventListener('click', (event) => {
+    if (!menu.contains(event.target) && !menuButton.contains(event.target)) closeMenu();
+  });
 }
 
 const paymentPage = document.querySelector('[data-payment-page]');
@@ -34,7 +49,17 @@ if (paymentPage?.dataset.paymentStatus === 'PENDING') {
   updateCountdown();
   setInterval(updateCountdown, 1000);
   setInterval(async () => {
-    const response = await fetch(`/api/v1/payments/${paymentPage.dataset.paymentToken}/status`, { cache: 'no-store' });
-    if (response.ok && (await response.json()).status !== 'PENDING') location.reload();
+    const statusBox = paymentPage.querySelector('.payment-wait');
+    const statusText = paymentPage.querySelector('[data-payment-status-text]');
+    try {
+      const response = await fetch(`/api/v1/payments/${paymentPage.dataset.paymentToken}/status`, { cache: 'no-store' });
+      if (response.ok && (await response.json()).status !== 'PENDING') location.reload();
+      if (!response.ok) throw new Error('status request failed');
+      statusBox?.classList.remove('offline');
+      if (statusText) statusText.textContent = 'Đang chờ SePay xác nhận giao dịch…';
+    } catch {
+      statusBox?.classList.add('offline');
+      if (statusText) statusText.textContent = 'Mạng đang gián đoạn. Hệ thống sẽ tự thử lại…';
+    }
   }, 3000);
 }

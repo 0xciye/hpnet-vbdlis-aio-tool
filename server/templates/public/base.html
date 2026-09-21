@@ -3,12 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="HPNet VBDLIS AIO Tool - bộ công cụ hỗ trợ chuẩn bị, kiểm tra và xử lý hồ sơ đất đai trên Windows.">
+  <meta name="description" content="{% block description %}HPNet VBDLIS AIO Tool - bộ công cụ hỗ trợ chuẩn bị, kiểm tra và xử lý hồ sơ đất đai trên Windows.{% endblock %}">
+  <meta name="theme-color" content="#155eef">
   <title>{% block title %}HPNet VBDLIS AIO Tool{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
 <div class="utility-bar">
   <div class="container utility-inner">
     <span>Giải pháp xử lý hồ sơ đất đai trên Windows</span>
@@ -21,16 +23,16 @@
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="/" aria-label="Trang chủ HPNet VBDLIS">
-      <span class="brand-mark">H</span><span>HPNet VBDLIS</span>
+      <span class="brand-mark">H</span><span class="brand-name">HPNet VBDLIS</span>
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Danh mục <span aria-hidden="true">☰</span></button>
     <nav class="nav" id="primary-nav" aria-label="Điều hướng chính">
       <a href="/#features">Sản phẩm</a>
-      <a href="/buy">Mua license</a>
-      <a href="/download">Tải xuống</a>
-      <a href="/help">Hướng dẫn</a>
-      <a href="/changelog">Cập nhật</a>
-      <a href="/support">Hỗ trợ</a>
+      <a href="/buy"{% if request.url.path == '/buy' or request.url.path.startswith('/payment/') %} aria-current="page"{% endif %}>Mua license</a>
+      <a href="/download"{% if request.url.path.startswith('/download') %} aria-current="page"{% endif %}>Tải xuống</a>
+      <a href="/help"{% if request.url.path == '/help' %} aria-current="page"{% endif %}>Hướng dẫn</a>
+      <a href="/changelog"{% if request.url.path == '/changelog' %} aria-current="page"{% endif %}>Cập nhật</a>
+      <a href="/support"{% if request.url.path == '/support' %} aria-current="page"{% endif %}>Hỗ trợ</a>
       <a class="button small" href="/support#contact">Liên hệ</a>
     </nav>
   </div>

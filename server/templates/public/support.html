@@ -1,7 +1,7 @@
 {% extends "public/base.html" %}
 {% block title %}Hỗ trợ - HPNet VBDLIS{% endblock %}
 {% block content %}
-<main><section class="page-hero"><div class="container"><p class="eyebrow">Hỗ trợ</p><h1>Cần hỗ trợ hoặc có đề xuất?</h1><p class="lead">Nếu bạn gặp vấn đề trong quá trình sử dụng phần mềm, cần bổ sung tính năng hoặc muốn đề xuất một ứng dụng mới, hãy liên hệ trực tiếp với tôi theo thông tin bên dưới.</p></div></section>
+<main id="main-content" tabindex="-1"><section class="page-hero"><div class="container"><p class="eyebrow">Hỗ trợ</p><h1>Cần hỗ trợ hoặc có đề xuất?</h1><p class="lead">Nếu bạn gặp vấn đề trong quá trình sử dụng phần mềm, cần bổ sung tính năng hoặc muốn đề xuất một ứng dụng mới, hãy liên hệ trực tiếp với tôi theo thông tin bên dưới.</p></div></section>
 <section class="section" id="contact"><div class="container">
   {% if support and support.show_support_hours and support.support_hours %}<div class="availability"><span class="status-dot"></span><div><strong>Đang tiếp nhận hỗ trợ</strong><span>{{ support.support_hours }}</span></div></div>{% endif %}
   <div class="section-head center"><h2>Mô tả ngắn gọn nhu cầu</h2><p class="lead">Vui lòng đi thẳng vào vấn đề và mô tả ngắn gọn nhu cầu hoặc lỗi bạn đang gặp. Nếu yêu cầu đó khả thi và phù hợp, tôi sẽ xem xét và bổ sung trong các bản cập nhật tiếp theo.</p></div>

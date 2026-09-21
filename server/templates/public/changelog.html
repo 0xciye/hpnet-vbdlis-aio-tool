@@ -1,7 +1,7 @@
 {% extends "public/base.html" %}
 {% block title %}Lịch sử cập nhật - HPNet VBDLIS{% endblock %}
 {% block content %}
-<main><section class="page-hero"><div class="container"><p class="eyebrow">Cập nhật</p><h1>Những thay đổi mới nhất</h1><p class="lead">Theo dõi các tính năng mới, cải tiến và lỗi đã được sửa.</p></div></section>
+<main id="main-content" tabindex="-1"><section class="page-hero"><div class="container"><p class="eyebrow">Cập nhật</p><h1>Những thay đổi mới nhất</h1><p class="lead">Theo dõi các tính năng mới, cải tiến và lỗi đã được sửa.</p></div></section>
 <section class="section"><div class="container release-list">
 {% for release in releases %}<article class="release"><div class="release-head"><div><h2>Phiên bản {{ release.version }}</h2><span class="badge">Ổn định</span></div><time>{{ (release.published_at or release.released_at).strftime('%d/%m/%Y') }}</time></div><p class="notes">{{ release.release_notes or 'Cải thiện độ ổn định và trải nghiệm sử dụng.' }}</p></article>
 {% else %}<div class="empty"><h2>Chưa có lịch sử phát hành</h2><p>Các phiên bản ổn định sẽ xuất hiện tại đây sau khi được phát hành.</p></div>{% endfor %}
