@@ -204,6 +204,7 @@ def license_create(payload: LicenseCreate, request: Request,
             session, actor_id=admin.id, organization_id=payload.organization_id,
             product_id=payload.product_id, seats=payload.seats, starts_at=payload.starts_at,
             expires_at=expires, perpetual=payload.perpetual, custom_key=payload.custom_key,
+            key_prefix=payload.key_prefix, device_policy=payload.device_policy,
             offline_grace_seconds=payload.offline_grace_seconds, notes=payload.notes,
             ip=client_ip(request),
         )
@@ -211,7 +212,7 @@ def license_create(payload: LicenseCreate, request: Request,
         return {"id": item.id, "license_key": plaintext_key,
                 "license_key_hint": item.license_key_hint, "status": item.status,
                 "license_type": item.license_type, "expires_at": item.expires_at,
-                "seat_limit": item.seat_limit}
+                "seat_limit": item.seat_limit, "device_policy": item.device_policy}
     except ValueError as error:
         session.rollback()
         raise HTTPException(409, detail={"code": "LICENSE_CREATE_FAILED", "message": str(error)}) from error
@@ -230,7 +231,7 @@ def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter:
     return [{"id": item.id, "key_hint": item.license_key_hint,
              "organization": item.organization.organization_name, "status": item.status,
              "type": item.license_type, "expires_at": item.expires_at,
-             "seats": item.seat_limit,
+             "seats": item.seat_limit, "device_policy": item.device_policy,
              "active_devices": sum(a.status == "ACTIVE" for a in item.activations)}
             for item in session.scalars(statement).unique()]
 

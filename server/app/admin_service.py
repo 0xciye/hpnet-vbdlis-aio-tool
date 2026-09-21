@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from calendar import monthrange
 from datetime import datetime, timedelta, timezone
+import re
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .licensing import generate_license_key, license_key_hash, mask_license_key
-from .models import (AuditLog, Device, DeviceStatus, License, LicenseActivation, LicenseEvent,
+from .models import (AuditLog, Device, DevicePolicy, DeviceStatus, License, LicenseActivation, LicenseEvent,
                      LicenseStatus, LicenseType, Organization, Product)
 
 
@@ -42,16 +43,26 @@ def update_organization(session: Session, organization: Organization, *, actor_i
           old=old, new=changes, ip=ip)
 
 
-def create_license(session: Session, *, actor_id: str, organization_id: str,
+def create_license(session: Session, *, actor_id: str | None, organization_id: str,
                    product_id: str, seats: int, starts_at: datetime,
                    expires_at: datetime | None, perpetual: bool = False,
                    custom_key: str | None = None, offline_grace_seconds: int = 259200,
+                   key_prefix: str | None = None, device_policy: str | None = None,
                    notes: str = "", ip: str = "") -> tuple[License, str]:
     if not 1 <= seats <= 10_000:
         raise ValueError("Số seat phải từ 1 đến 10.000.")
     if not 300 <= offline_grace_seconds <= 30 * 86400:
         raise ValueError("Offline grace phải từ 5 phút đến 30 ngày.")
-    key = custom_key.strip().upper() if custom_key else generate_license_key()
+    if custom_key and key_prefix:
+        raise ValueError("Chỉ chọn custom key hoặc prefix tự sinh, không chọn đồng thời.")
+    policy = DevicePolicy(device_policy) if device_policy else (
+        DevicePolicy.SEAT_LIMITED if seats > 1 else DevicePolicy.DEVICE_LOCKED)
+    if policy == DevicePolicy.DEVICE_LOCKED and seats != 1:
+        raise ValueError("License khóa theo máy chỉ được phép có 1 thiết bị.")
+    prefix = (key_prefix or "HPNET").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", prefix) or not 2 <= len(prefix) <= 40:
+        raise ValueError("Prefix phải dài 2–40 ký tự, chỉ gồm A-Z, 0-9 và dấu gạch ngang.")
+    key = custom_key.strip().upper() if custom_key else generate_license_key(prefix)
     if len(key) < 3 or len(key) > 160:
         raise ValueError("License key phải dài từ 3 đến 160 ký tự.")
     if not session.get(Organization, organization_id) or not session.get(Product, product_id):
@@ -64,6 +75,7 @@ def create_license(session: Session, *, actor_id: str, organization_id: str,
         license_type=LicenseType.PERPETUAL if perpetual else LicenseType.TERM,
         status=LicenseStatus.ACTIVE, starts_at=starts_at,
         expires_at=None if perpetual else expires_at, seat_limit=seats,
+        device_policy=policy,
         offline_grace_seconds=offline_grace_seconds, notes=notes, created_by=actor_id,
     )
     session.add(license)
@@ -71,11 +83,13 @@ def create_license(session: Session, *, actor_id: str, organization_id: str,
         session.flush()
     except IntegrityError as error:
         raise ValueError("License key đã tồn tại.") from error
-    session.add(LicenseEvent(license_id=license.id, actor=actor_id, action="CREATED",
-                             new_value={"seats": seats, "expires_at": str(license.expires_at),
+    session.add(LicenseEvent(license_id=license.id, actor=actor_id or "system:sepay", action="CREATED",
+                             new_value={"seats": seats, "device_policy": policy,
+                                        "expires_at": str(license.expires_at),
                                         "license_type": license.license_type}, ip=ip))
     audit(session, actor_id=actor_id, action="LICENSE_CREATED", target_type="license",
-          target_id=license.id, new={"key_hint": license.license_key_hint}, ip=ip)
+          target_id=license.id, new={"key_hint": license.license_key_hint,
+                                     "device_policy": policy}, ip=ip)
     return license, key
 
 
@@ -86,7 +100,7 @@ def add_months(value: datetime, months: int) -> datetime:
     return value.replace(year=year, month=month, day=min(value.day, monthrange(year, month)[1]))
 
 
-def renew_license(session: Session, license: License, *, actor_id: str,
+def renew_license(session: Session, license: License, *, actor_id: str | None,
                   days: int = 0, months: int = 0, exact_expiration: datetime | None = None,
                   perpetual: bool = False, expired_from_now: bool = True,
                   now: datetime | None = None, ip: str = "") -> None:
@@ -112,7 +126,7 @@ def renew_license(session: Session, license: License, *, actor_id: str,
     if license.status == LicenseStatus.EXPIRED:
         license.status = LicenseStatus.ACTIVE
     new = {"type": license.license_type, "expires_at": str(license.expires_at)}
-    session.add(LicenseEvent(license_id=license.id, actor=actor_id, action="EXTENDED",
+    session.add(LicenseEvent(license_id=license.id, actor=actor_id or "system:sepay", action="EXTENDED",
                              old_value=old, new_value=new, ip=ip))
     audit(session, actor_id=actor_id, action="LICENSE_EXTENDED", target_type="license",
           target_id=license.id, old=old, new=new, ip=ip)
@@ -129,6 +143,8 @@ def set_license_status(session: Session, license: License, status: LicenseStatus
 
 
 def change_seats(session: Session, license: License, seats: int, *, actor_id: str, ip: str = "") -> None:
+    if license.device_policy != DevicePolicy.SEAT_LIMITED:
+        raise ValueError("Chỉ license kiểu seat cũ mới thay đổi được số seat.")
     active = sum(item.status == DeviceStatus.ACTIVE for item in license.activations)
     if seats < active or seats < 1:
         raise ValueError(f"Không thể đặt {seats} seat khi đang có {active} thiết bị hoạt động.")

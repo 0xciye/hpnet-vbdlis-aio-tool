@@ -19,6 +19,7 @@ from .schemas import (ActivationRequest, ActivationResponse, DeactivationRequest
 from .admin_routes import router as admin_router
 from .observability import event, request_logging
 from .public_routes import router as public_router
+from .payments import router as payment_router
 from .web_routes import router as web_router
 from .update_routes import router as update_router
 
@@ -28,6 +29,7 @@ app.include_router(admin_router)
 app.include_router(public_router)
 app.include_router(web_router)
 app.include_router(update_router)
+app.include_router(payment_router)
 app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parents[1] / "static")),
           name="static")
 app.mount("/product-assets", StaticFiles(directory=str(
@@ -117,5 +119,6 @@ def license_status(payload: LicenseStatusRequest, session: DatabaseSession):
         "expires_at": license.expires_at,
         "seat_used": active,
         "seat_limit": license.seat_limit,
+        "device_policy": license.device_policy,
         "license_key_hint": license.license_key_hint,
     }

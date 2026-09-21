@@ -147,9 +147,25 @@ Packaged E2E passed normal install, forced health-check failure -> `ROLLED_BACK`
 -> `UPDATE_FILE_LOCKED`, retry after unlock -> `SUCCESS`, frozen-bootstrapper install and
 Unicode/space-containing paths. Long-path support is intentionally excluded per user request.
 
+## SePay Automatic Payments
+
+- Public `/buy` flow exposes only monthly and perpetual plans configured by an administrator.
+- Each purchase creates a cryptographically random public token, a unique transfer code and a
+  VietQR valid for 10 minutes. Browser-supplied prices are ignored; the server reads the active
+  price from PostgreSQL.
+- `POST /api/v1/payments/sepay/webhook` verifies SePay HMAC-SHA256 over the raw request body,
+  rejects timestamps outside five minutes, validates incoming direction, destination account,
+  exact order code and exact amount, and stores the raw authenticated transaction for audit.
+- SePay transaction IDs and row locks make fulfillment idempotent. A successful public purchase
+  creates one organization and one device-locked license; duplicate webhook delivery cannot issue
+  a second license. The key is encrypted at rest with a dedicated Fernet key and is revealed only
+  through the unguessable paid-order URL.
+- Live payment configuration remains environment-only. No bank details, HMAC secret or encryption
+  key are stored in Git.
+
 ## Tests Executed
 
-- Full repository: 530 passed, 4 skipped, 108 subtests passed.
+- Full repository: 539 passed, 4 skipped, 108 subtests passed.
 - Production license E2E: PASS.
 - Production release-upload E2E: PASS.
 - Production signed network update E2E: PASS.

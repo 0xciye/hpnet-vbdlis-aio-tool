@@ -38,6 +38,12 @@ class LicenseType(StrEnum):
     PERPETUAL = "PERPETUAL"
 
 
+class DevicePolicy(StrEnum):
+    DEVICE_LOCKED = "DEVICE_LOCKED"
+    SEAT_LIMITED = "SEAT_LIMITED"
+    UNLIMITED = "UNLIMITED"
+
+
 class DeviceStatus(StrEnum):
     ACTIVE = "ACTIVE"
     REVOKED = "REVOKED"
@@ -55,6 +61,24 @@ class ReleaseStatus(StrEnum):
     DRAFT = "DRAFT"
     PUBLISHED = "PUBLISHED"
     DISABLED = "DISABLED"
+
+
+class PaymentPurpose(StrEnum):
+    NEW_LICENSE = "NEW_LICENSE"
+    RENEWAL = "RENEWAL"
+
+
+class PaymentOrderStatus(StrEnum):
+    PENDING = "PENDING"
+    PAID = "PAID"
+    EXPIRED = "EXPIRED"
+    CANCELLED = "CANCELLED"
+    FAILED = "FAILED"
+
+
+class PaymentTransactionStatus(StrEnum):
+    PROCESSED = "PROCESSED"
+    REJECTED = "REJECTED"
 
 
 class Organization(Base):
@@ -104,6 +128,8 @@ class License(Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     seat_limit: Mapped[int] = mapped_column(Integer, default=1)
+    device_policy: Mapped[str] = mapped_column(String(20), default=DevicePolicy.SEAT_LIMITED,
+                                                index=True)
     offline_grace_seconds: Mapped[int] = mapped_column(Integer, default=259200)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"))
@@ -254,6 +280,82 @@ class SupportSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
                                                   onupdate=utcnow)
     updated_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"))
+
+
+class PaymentPlan(Base):
+    __tablename__ = "payment_plans"
+    __table_args__ = (UniqueConstraint("product_id", "code", name="uq_payment_plan_product_code"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    product_id: Mapped[str] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(24), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    duration_days: Mapped[int] = mapped_column(Integer, default=0)
+    perpetual: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    display_order: Mapped[int] = mapped_column(Integer, default=0)
+    product: Mapped[Product] = relationship()
+
+
+class PaymentOrder(Base):
+    __tablename__ = "payment_orders"
+    __table_args__ = (Index("ix_payment_orders_status_created", "status", "created_at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    public_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    order_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    organization_id: Mapped[str | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), index=True)
+    product_id: Mapped[str] = mapped_column(
+        ForeignKey("products.id", ondelete="RESTRICT"), index=True)
+    license_id: Mapped[str | None] = mapped_column(
+        ForeignKey("licenses.id", ondelete="RESTRICT"), index=True)
+    plan_id: Mapped[str | None] = mapped_column(
+        ForeignKey("payment_plans.id", ondelete="SET NULL"), index=True)
+    purpose: Mapped[str] = mapped_column(String(24), index=True)
+    amount: Mapped[int] = mapped_column(BigInteger)
+    duration_days: Mapped[int] = mapped_column(Integer, default=0)
+    perpetual: Mapped[bool] = mapped_column(Boolean, default=False)
+    customer_organization_name: Mapped[str] = mapped_column(String(255), default="")
+    customer_name: Mapped[str] = mapped_column(String(160), default="")
+    customer_phone: Mapped[str] = mapped_column(String(40), default="")
+    customer_email: Mapped[str] = mapped_column(String(255), default="")
+    encrypted_license_key: Mapped[str] = mapped_column(Text, default="")
+    device_policy: Mapped[str] = mapped_column(String(20), default=DevicePolicy.DEVICE_LOCKED)
+    request_ip_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    status: Mapped[str] = mapped_column(
+        String(20), default=PaymentOrderStatus.PENDING, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"))
+    organization: Mapped[Organization | None] = relationship()
+    product: Mapped[Product] = relationship()
+    license: Mapped[License | None] = relationship()
+    plan: Mapped[PaymentPlan | None] = relationship()
+
+
+class PaymentTransaction(Base):
+    __tablename__ = "payment_transactions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    sepay_transaction_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    order_id: Mapped[str | None] = mapped_column(
+        ForeignKey("payment_orders.id", ondelete="SET NULL"), index=True)
+    reference_code: Mapped[str] = mapped_column(String(255), default="", index=True)
+    gateway: Mapped[str] = mapped_column(String(80), default="")
+    account_number: Mapped[str] = mapped_column(String(80), default="")
+    payment_code: Mapped[str] = mapped_column(String(80), default="", index=True)
+    transfer_amount: Mapped[int] = mapped_column(BigInteger, default=0)
+    transaction_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    content: Mapped[str] = mapped_column(Text, default="")
+    raw_payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    rejection_reason: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    order: Mapped[PaymentOrder | None] = relationship()
 
 
 class DeviceUpdateStatus(Base):

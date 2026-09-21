@@ -23,8 +23,10 @@ from .admin_service import (audit, change_seats, create_license, create_organiza
 from .database import SessionLocal
 from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
-                     Organization, OrganizationStatus, Product, ReleaseStatus,
-                     SupportSetting, UpdateRelease)
+                     Organization, OrganizationStatus, PaymentOrder, PaymentOrderStatus,
+                     PaymentPlan, PaymentPurpose, Product, ReleaseStatus, SupportSetting,
+                     UpdateRelease)
+from .payments import create_payment_order, sepay_enabled
 from .release_storage import delete_release_files, save_upload
 from .security import (DUMMY_PASSWORD_HASH, check_login_rate_limit, clear_login_failures,
                        create_admin_session, csrf_for_token, login_identity,
@@ -192,6 +194,154 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         return templates.TemplateResponse(request, "dashboard.html", context)
 
 
+@router.get("/admin/payments", response_class=HTMLResponse)
+def payments_page(request: Request, message: str = ""):
+    with SessionLocal() as session:
+        try:
+            user, token = web_session(request, session)
+        except HTTPException:
+            return redirect("/admin/login")
+        orders = list(session.scalars(
+            select(PaymentOrder).options(
+                selectinload(PaymentOrder.organization), selectinload(PaymentOrder.product),
+                selectinload(PaymentOrder.license))
+            .order_by(PaymentOrder.created_at.desc()).limit(100)
+        ))
+        licenses = list(session.scalars(
+            select(License).options(selectinload(License.organization), selectinload(License.product))
+            .where(License.status != LicenseStatus.PENDING)
+            .order_by(License.created_at.desc()).limit(200)
+        ))
+        return templates.TemplateResponse(request, "payments.html", {
+            "user": user, "csrf": csrf_for_token(token), "message": message,
+            "orders": orders, "licenses": licenses,
+            "organizations": list(session.scalars(
+                select(Organization).where(Organization.status == OrganizationStatus.ACTIVE)
+                .order_by(Organization.organization_name))),
+            "products": list(session.scalars(
+                select(Product).where(Product.active.is_(True)).order_by(Product.name))),
+            "can_manage": user.role in (AdminRole.ADMIN, AdminRole.SUPER_ADMIN),
+            "plan_prices": {item.code: item.amount for item in session.scalars(
+                select(PaymentPlan).order_by(PaymentPlan.display_order))},
+            "sepay_configured": sepay_enabled() and all(os.environ.get(name) for name in (
+                "SEPAY_WEBHOOK_SECRET", "SEPAY_BANK_ACCOUNT", "SEPAY_BANK_CODE")),
+        })
+
+
+@router.post("/admin/payments/plans")
+def payment_plans_update_web(
+    request: Request, csrf: str = Form(...), product_id: str = Form(...),
+    month_amount: int = Form(...), perpetual_amount: int = Form(...),
+):
+    definitions = (
+        ("MONTH", "Gói 1 tháng", 30, False, month_amount, 10),
+        ("PERPETUAL", "Gói vĩnh viễn", 0, True, perpetual_amount, 20),
+    )
+    if any(amount < 1_000 or amount > 10_000_000_000 for *_, amount, _ in definitions):
+        return redirect("/admin/payments", "Mỗi mức giá phải từ 1.000 đến 10 tỷ đồng.")
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        if not session.get(Product, product_id):
+            raise HTTPException(404)
+        for code, name, days, perpetual, amount, display_order in definitions:
+            plan = session.scalar(select(PaymentPlan).where(
+                PaymentPlan.product_id == product_id, PaymentPlan.code == code).with_for_update())
+            if not plan:
+                plan = PaymentPlan(product_id=product_id, code=code, name=name)
+                session.add(plan)
+            plan.duration_days = days
+            plan.perpetual = perpetual
+            plan.amount = amount
+            plan.active = True
+            plan.display_order = display_order
+        audit(session, actor_id=user.id, action="PAYMENT_PLANS_UPDATED",
+              target_type="product", target_id=product_id,
+              new={code: amount for code, _, _, _, amount, _ in definitions},
+              ip=request.client.host if request.client else "")
+    return redirect("/admin/payments", "Đã cập nhật bảng giá công khai.")
+
+
+@router.post("/admin/payments/new-license")
+def payment_new_license_web(
+    request: Request, csrf: str = Form(...), organization_id: str = Form(...),
+    product_id: str = Form(...), amount: int = Form(...), duration_days: int = Form(365),
+    custom_key: str = Form(""), key_prefix: str = Form("HPNET"),
+    device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
+    perpetual: bool = Form(False),
+):
+    try:
+        with SessionLocal.begin() as session:
+            user = mutation_session(request, session, csrf)
+            authorize_web(user, AdminRole.ADMIN)
+            order, key = create_payment_order(
+                session, actor_id=user.id, organization_id=organization_id,
+                product_id=product_id, amount=amount, duration_days=duration_days,
+                purpose=PaymentPurpose.NEW_LICENSE, perpetual=perpetual,
+                custom_key=custom_key or None, key_prefix=None if custom_key else key_prefix,
+                device_policy=device_policy,
+                ip=request.client.host if request.client else "",
+            )
+    except (ValueError, RuntimeError) as error:
+        return redirect("/admin/payments", f"Không thể tạo yêu cầu thanh toán: {error}")
+    return templates.TemplateResponse(request, "payment_created.html", {
+        "license_key": key, "order": order,
+        "payment_url": public_url(request, f"pay/{order.public_token}"),
+    })
+
+
+@router.post("/admin/payments/renewal")
+def payment_renewal_web(
+    request: Request, csrf: str = Form(...), license_id: str = Form(...),
+    amount: int = Form(...), duration_days: int = Form(365),
+    perpetual: bool = Form(False),
+):
+    try:
+        with SessionLocal.begin() as session:
+            user = mutation_session(request, session, csrf)
+            authorize_web(user, AdminRole.ADMIN)
+            license = session.get(License, license_id)
+            if not license:
+                raise ValueError("License không tồn tại.")
+            order, _ = create_payment_order(
+                session, actor_id=user.id, organization_id=license.organization_id,
+                product_id=license.product_id, license_id=license.id, amount=amount,
+                duration_days=duration_days, purpose=PaymentPurpose.RENEWAL,
+                perpetual=perpetual,
+                ip=request.client.host if request.client else "",
+            )
+    except (ValueError, RuntimeError) as error:
+        return redirect("/admin/payments", f"Không thể tạo yêu cầu gia hạn: {error}")
+    return templates.TemplateResponse(request, "payment_created.html", {
+        "license_key": None, "order": order,
+        "payment_url": public_url(request, f"pay/{order.public_token}"),
+    })
+
+
+@router.post("/admin/payments/{order_id}/cancel")
+def payment_cancel_web(order_id: str, request: Request, csrf: str = Form(...)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        order = session.scalar(select(PaymentOrder).where(
+            PaymentOrder.id == order_id).with_for_update())
+        if not order:
+            raise HTTPException(404)
+        if order.status != PaymentOrderStatus.PENDING:
+            return redirect("/admin/payments", "Chỉ có thể hủy đơn đang chờ thanh toán.")
+        order.status = PaymentOrderStatus.CANCELLED
+        if order.purpose == PaymentPurpose.NEW_LICENSE:
+            license = session.get(License, order.license_id)
+            if license and license.status == LicenseStatus.PENDING:
+                license.status = LicenseStatus.REVOKED
+        audit(session, actor_id=user.id, action="PAYMENT_ORDER_CANCELLED",
+              target_type="payment_order", target_id=order.id,
+              old={"status": PaymentOrderStatus.PENDING},
+              new={"status": PaymentOrderStatus.CANCELLED},
+              ip=request.client.host if request.client else "")
+    return redirect("/admin/payments", "Đã hủy yêu cầu thanh toán.")
+
+
 @router.post("/admin/logout")
 def logout(request: Request, csrf: str = Form(...)):
     with SessionLocal() as session:
@@ -270,7 +420,9 @@ def organization_update_web(organization_id: str, request: Request, csrf: str = 
 @router.post("/admin/licenses")
 def license_create_web(request: Request, csrf: str = Form(...), organization_id: str = Form(...),
                        product_id: str = Form(...), seats: int = Form(1), duration_days: int = Form(365),
-                       custom_key: str = Form(""), perpetual: bool = Form(False)):
+                       custom_key: str = Form(""), key_prefix: str = Form("HPNET"),
+                       device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
+                       perpetual: bool = Form(False)):
     now = datetime.now(timezone.utc)
     try:
         with SessionLocal.begin() as session:
@@ -280,6 +432,8 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                                           product_id=product_id, seats=seats, starts_at=now,
                                           expires_at=None if perpetual else now + timedelta(days=duration_days),
                                           perpetual=perpetual, custom_key=custom_key or None,
+                                          key_prefix=None if custom_key else key_prefix,
+                                          device_policy=device_policy,
                                           ip=request.client.host if request.client else "")
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")
@@ -374,12 +528,12 @@ def export_licenses(request: Request):
         output = io.StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow(("license", "organization", "status", "type", "expires_at",
-                         "active_devices", "seat_limit"))
+                         "active_devices", "seat_limit", "device_policy"))
         for item in items:
             writer.writerow((item.license_key_hint, item.organization.organization_name,
                              item.status, item.license_type, item.expires_at or "PERPETUAL",
                              sum(a.status == DeviceStatus.ACTIVE for a in item.activations),
-                             item.seat_limit))
+                             item.seat_limit, item.device_policy))
     payload = "\ufeff" + output.getvalue()
     return StreamingResponse(iter((payload,)), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition":

@@ -1,0 +1,32 @@
+{% extends "admin_base.html" %}
+{% block title %}Thanh toán SePay - HPNet{% endblock %}
+{% block content %}
+<div class="page-title"><div><h1>Thanh toán tự động</h1><p>Tạo link chuyển khoản riêng; SePay tự kích hoạt hoặc gia hạn license khi nhận đủ tiền.</p></div></div>
+{% if not sepay_configured %}<div class="privacy"><strong>Chưa bật giao dịch thật.</strong> Cần cấu hình tài khoản ngân hàng và HMAC SePay trên máy chủ trước khi gửi link cho khách hàng.</div>{% endif %}
+{% if can_manage %}<section class="panel" style="margin-top:22px"><h2>Bảng giá trên website</h2><form method="post" action="/admin/payments/plans"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
+<div><label for="price-product">Sản phẩm</label><select id="price-product" name="product_id" required>{% for item in products %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></div>
+<div><label for="month-amount">Gói 1 tháng</label><input id="month-amount" name="month_amount" type="number" min="1000" step="1000" value="{{ plan_prices.get('MONTH', '') }}" required></div>
+<div><label for="perpetual-amount">Gói vĩnh viễn</label><input id="perpetual-amount" name="perpetual_amount" type="number" min="1000" step="1000" value="{{ plan_prices.get('PERPETUAL', '') }}" required></div>
+</div><div class="actions"><button>Lưu và công khai bảng giá</button><a class="admin-button secondary" href="/buy" target="_blank">Xem trang mua</a></div></form></section>{% endif %}
+{% if can_manage %}<div class="payment-forms">
+<section class="panel"><h2>License mới</h2><form method="post" action="/admin/payments/new-license"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
+<div><label for="new-org">Tổ chức</label><select id="new-org" name="organization_id" required><option value="">Chọn tổ chức</option>{% for item in organizations %}<option value="{{ item.id }}">{{ item.organization_name }}</option>{% endfor %}</select></div>
+<div><label for="new-product">Sản phẩm</label><select id="new-product" name="product_id" required><option value="">Chọn sản phẩm</option>{% for item in products %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></div>
+<div><label for="new-amount">Số tiền (VND)</label><input id="new-amount" name="amount" type="number" min="1000" step="1000" required></div>
+<div><label for="new-days">Thời hạn (ngày)</label><input id="new-days" name="duration_days" type="number" min="1" max="3650" value="365" required></div>
+<div><label for="new-prefix">Prefix key</label><input id="new-prefix" name="key_prefix" value="HPNET" placeholder="Ví dụ MAODIEN"></div>
+<div><label for="new-custom">Hoặc custom key</label><input id="new-custom" name="custom_key" placeholder="Ví dụ CIYE"></div>
+<div><label for="new-policy">Thiết bị</label><select id="new-policy" name="device_policy"><option value="DEVICE_LOCKED">Khóa HWID · 1 máy</option><option value="UNLIMITED">Không khóa HWID</option></select></div>
+<div><label class="check"><input type="checkbox" name="perpetual" value="true"> Vĩnh viễn</label></div>
+</div><div class="actions"><button>Tạo link và key chờ thanh toán</button></div></form></section>
+<section class="panel"><h2>Gia hạn license</h2><form method="post" action="/admin/payments/renewal"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
+<div class="full"><label for="renew-license">License</label><select id="renew-license" name="license_id" required><option value="">Chọn license</option>{% for item in licenses %}<option value="{{ item.id }}">{{ item.license_key_hint }} · {{ item.organization.organization_name }} · {{ item.product.name }}</option>{% endfor %}</select></div>
+<div><label for="renew-amount">Số tiền (VND)</label><input id="renew-amount" name="amount" type="number" min="1000" step="1000" required></div>
+<div><label for="renew-days">Gia hạn (ngày)</label><input id="renew-days" name="duration_days" type="number" min="1" max="3650" value="365" required></div>
+<div><label class="check"><input type="checkbox" name="perpetual" value="true"> Chuyển thành vĩnh viễn</label></div>
+</div><div class="actions"><button>Tạo link gia hạn</button></div></form></section>
+</div>{% endif %}
+<section><h2>Yêu cầu gần đây</h2><div class="table-wrap"><table><thead><tr><th>Mã</th><th>Khách hàng</th><th>Mục đích</th><th>Số tiền</th><th>Trạng thái</th><th>Hết hạn</th><th>Thao tác</th></tr></thead><tbody>
+{% for order in orders %}<tr><td><strong>{{ order.order_code }}</strong></td><td>{{ order.organization.organization_name if order.organization else order.customer_organization_name }}<br><span class="file-meta">{{ order.license.license_key_hint if order.license else order.customer_phone }}</span></td><td>{{ 'License mới' if order.purpose == 'NEW_LICENSE' else 'Gia hạn' }}</td><td>{{ '{:,.0f}'.format(order.amount) }} đ</td><td><span class="badge {{ order.status|lower }}">{{ order.status }}</span></td><td>{{ order.expires_at.strftime('%d/%m/%Y %H:%M') }}</td><td><a class="admin-button secondary" href="/pay/{{ order.public_token }}" target="_blank">Mở link</a>{% if can_manage and order.status == 'PENDING' %}<form class="inline-form" method="post" action="/admin/payments/{{ order.id }}/cancel" data-confirm="Hủy yêu cầu thanh toán này?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Hủy</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="empty">Chưa có yêu cầu thanh toán.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

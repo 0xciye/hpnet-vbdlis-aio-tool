@@ -110,3 +110,4 @@ Desktop.ini
 
 # Local pytest work directories
 /.test-*/
+/.pytest-sepay-*/

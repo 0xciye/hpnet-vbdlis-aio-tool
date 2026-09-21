@@ -95,7 +95,15 @@ class LicenseDialog(QDialog):
         self.values["expiration"].setText("Vĩnh viễn" if not expiration else
                                            _time(expiration).astimezone().strftime("%d/%m/%Y %H:%M"))
         self.values["remaining"].setText(remaining_text(expiration))
-        self.values["seats"].setText(f"{claims.get('seat_used', '—')} / {claims.get('seat_limit', '—')}")
+        used = claims.get("seat_used", "—")
+        policy = claims.get("device_policy", "SEAT_LIMITED")
+        if policy == "UNLIMITED":
+            device_text = f"{used} máy · Không khóa HWID"
+        elif policy == "DEVICE_LOCKED":
+            device_text = f"{used} / 1 · Khóa HWID"
+        else:
+            device_text = f"{used} / {claims.get('seat_limit', '—')}"
+        self.values["seats"].setText(device_text)
         self.values["device"].setText(str(claims.get("device_id", ""))[-8:] or "—")
         issued = _time(claims.get("issued_at"))
         self.values["validation"].setText(issued.astimezone().strftime("%d/%m/%Y %H:%M") if issued else "—")

@@ -29,6 +29,23 @@ def test_uninstall_does_not_delete_per_user_data():
     assert "Dữ liệu, cấu hình và license trong AppData được giữ nguyên" in script
 
 
+def test_upgrade_uninstalls_old_version_and_refuses_locked_leftovers():
+    script = (ROOT / "installer/setup.nsi").read_text(encoding="utf-8")
+    assert 'ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "UninstallString"' in script
+    assert "ExecWait '$0 /S' $1" in script
+    assert 'IfFileExists "$INSTDIR\\*.*"' in script
+    assert "Function un.onInit" in script
+
+
+def test_installer_smoke_workflow_covers_upgrade_and_appdata_preservation():
+    smoke = (ROOT / "installer/smoke-test.ps1").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/installer-smoke.yml").read_text(encoding="utf-8")
+    assert "obsolete.bin" in smoke and "fixture-version.txt" in smoke
+    assert "LOCALAPPDATA" in smoke and "INSTALLER_SMOKE_PASS" in smoke
+    assert "Máy này đã có HPNet" in smoke
+    assert ".\\installer\\smoke-test.ps1" in workflow
+
+
 def test_installer_support_links_use_the_live_https_origin():
     script = (ROOT / "installer/setup.nsi").read_text(encoding="utf-8")
     assert '"URLInfoAbout" "https://license.ciyetools.me"' in script

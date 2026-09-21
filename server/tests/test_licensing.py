@@ -13,7 +13,7 @@ from server.app.licensing import (LicenseErrorCode, LicenseServiceError,
                                   activate_license, deactivate_device,
                                   generate_license_key, license_key_hash,
                                   mask_license_key)
-from server.app.models import (License, LicenseStatus, LicenseType, Organization,
+from server.app.models import (DevicePolicy, License, LicenseStatus, LicenseType, Organization,
                                Product)
 
 
@@ -36,7 +36,8 @@ def signer():
 
 
 def seed_license(session, *, seats=3, license_type=LicenseType.TERM,
-                 expires_at=None, status=LicenseStatus.ACTIVE):
+                 expires_at=None, status=LicenseStatus.ACTIVE,
+                 device_policy=DevicePolicy.SEAT_LIMITED):
     sequence = session.scalar(select(func.count()).select_from(Organization)) or 0
     organization = Organization(organization_code=f"TEST-XA-{sequence}", organization_name="TEST UBND Xã")
     product = session.scalar(select(Product).where(Product.code == "HPNET-VBDLIS"))
@@ -50,6 +51,7 @@ def seed_license(session, *, seats=3, license_type=LicenseType.TERM,
         license_type=license_type, starts_at=datetime.now(timezone.utc) - timedelta(minutes=1),
         expires_at=expires_at or datetime.now(timezone.utc) + timedelta(days=7),
         seat_limit=seats, offline_grace_seconds=72 * 3600,
+        device_policy=device_policy,
     )
     session.add(license)
     session.commit()
@@ -122,3 +124,26 @@ def test_generated_keys_use_unambiguous_secure_format():
     keys = {generate_license_key("APP") for _ in range(1000)}
     assert len(keys) == 1000
     assert all(key.startswith("APP-") and not set(key) & set("OIL01") for key in keys)
+    assert all(len(key.removeprefix("APP-")) == 9 for key in keys)
+
+
+def test_device_locked_key_rejects_another_machine_until_reset(database, signer):
+    license, key = seed_license(database, seats=1, device_policy=DevicePolicy.DEVICE_LOCKED)
+    activate(database, signer, key, "A")
+    database.commit()
+    with pytest.raises(LicenseServiceError) as caught:
+        activate(database, signer, key, "B")
+    assert caught.value.code == LicenseErrorCode.DEVICE_MISMATCH
+    database.rollback()
+    assert deactivate_device(database, license_id=license.id, device_identifier="A" * 64)
+    database.commit()
+    assert activate(database, signer, key, "B")["claims"]["device_policy"] == "DEVICE_LOCKED"
+
+
+def test_unlimited_key_tracks_but_does_not_limit_devices(database, signer):
+    _, key = seed_license(database, seats=1, device_policy=DevicePolicy.UNLIMITED)
+    for device in "ABCD":
+        claims = activate(database, signer, key, device)["claims"]
+        database.commit()
+    assert claims["seat_used"] == 4
+    assert claims["device_policy"] == "UNLIMITED"

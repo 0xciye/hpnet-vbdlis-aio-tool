@@ -1,0 +1,444 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+from urllib.parse import quote, urlencode
+from zoneinfo import ZoneInfo
+
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import APIRouter, Form, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from .admin_service import audit, create_license, renew_license
+from .database import SessionLocal
+from .licensing import generate_license_key
+from .models import (DevicePolicy, License, LicenseEvent, LicenseStatus, Organization,
+                     PaymentOrder, PaymentOrderStatus, PaymentPlan, PaymentPurpose,
+                     PaymentTransaction, PaymentTransactionStatus, Product, SupportSetting)
+from .observability import event
+
+
+router = APIRouter()
+templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))
+ORDER_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
+
+def sepay_enabled() -> bool:
+    return os.environ.get("SEPAY_ENABLED", "false").casefold() == "true"
+
+
+def required_setting(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} chưa được cấu hình")
+    return value
+
+
+def _key_cipher() -> Fernet:
+    try:
+        return Fernet(required_setting("PAYMENT_KEY_ENCRYPTION_KEY").encode())
+    except (ValueError, TypeError) as error:
+        raise RuntimeError("PAYMENT_KEY_ENCRYPTION_KEY không hợp lệ") from error
+
+
+def encrypt_license_key(value: str) -> str:
+    return _key_cipher().encrypt(value.encode()).decode()
+
+
+def decrypt_license_key(value: str) -> str:
+    try:
+        return _key_cipher().decrypt(value.encode()).decode()
+    except InvalidToken as error:
+        raise RuntimeError("Không thể giải mã license key của đơn thanh toán.") from error
+
+
+def _ip_hash(ip: str) -> str:
+    secret = required_setting("SESSION_SECRET")
+    return hmac.new(secret.encode(), ip.encode(), hashlib.sha256).hexdigest()
+
+
+def order_code(session: Session) -> str:
+    prefix = re.sub(r"[^A-Z0-9]", "", os.environ.get("SEPAY_PAYMENT_PREFIX", "HPN").upper())[:8]
+    if not prefix:
+        prefix = "HPN"
+    for _ in range(10):
+        candidate = prefix + "".join(secrets.choice(ORDER_ALPHABET) for _ in range(10))
+        if not session.scalar(select(PaymentOrder.id).where(PaymentOrder.order_code == candidate)):
+            return candidate
+    raise RuntimeError("Không thể sinh mã thanh toán duy nhất.")
+
+
+def create_payment_order(
+    session: Session, *, actor_id: str, organization_id: str, product_id: str,
+    amount: int, duration_days: int, purpose: str, license_id: str | None = None,
+    perpetual: bool = False, custom_key: str | None = None, key_prefix: str | None = None,
+    device_policy: str = DevicePolicy.DEVICE_LOCKED, ip: str = "",
+) -> tuple[PaymentOrder, str | None]:
+    if amount < 1_000 or amount > 10_000_000_000:
+        raise ValueError("Số tiền phải từ 1.000 đến 10 tỷ đồng.")
+    if not perpetual and not 1 <= duration_days <= 3650:
+        raise ValueError("Thời hạn phải từ 1 đến 3.650 ngày.")
+    purpose_value = PaymentPurpose(purpose)
+    organization = session.get(Organization, organization_id)
+    product = session.get(Product, product_id)
+    if not organization or not product:
+        raise ValueError("Tổ chức hoặc sản phẩm không tồn tại.")
+    now = datetime.now(timezone.utc)
+    key: str | None = None
+    if purpose_value == PaymentPurpose.NEW_LICENSE:
+        license, key = create_license(
+            session, actor_id=actor_id, organization_id=organization.id,
+            product_id=product.id, seats=1, starts_at=now,
+            expires_at=None if perpetual else now + timedelta(days=duration_days),
+            perpetual=perpetual, custom_key=custom_key,
+            key_prefix=None if custom_key else key_prefix,
+            device_policy=device_policy, ip=ip,
+        )
+        license.status = LicenseStatus.PENDING
+    else:
+        license = session.scalar(select(License).where(
+            License.id == license_id, License.organization_id == organization.id,
+            License.product_id == product.id,
+        ).with_for_update())
+        if not license:
+            raise ValueError("License cần gia hạn không tồn tại hoặc không thuộc tổ chức đã chọn.")
+    ttl_minutes = max(5, min(int(os.environ.get("PAYMENT_ORDER_TTL_MINUTES", "10")), 1440))
+    order = PaymentOrder(
+        public_token=secrets.token_urlsafe(24), order_code=order_code(session),
+        organization_id=organization.id, product_id=product.id, license_id=license.id,
+        purpose=purpose_value, amount=amount, duration_days=duration_days,
+        perpetual=perpetual, status=PaymentOrderStatus.PENDING,
+        encrypted_license_key=encrypt_license_key(key) if key else "",
+        device_policy=device_policy,
+        expires_at=now + timedelta(minutes=ttl_minutes), created_by=actor_id,
+    )
+    session.add(order)
+    session.flush()
+    audit(session, actor_id=actor_id, action="PAYMENT_ORDER_CREATED",
+          target_type="payment_order", target_id=order.id,
+          new={"order_code": order.order_code, "amount": amount,
+               "purpose": purpose_value, "license_id": license.id}, ip=ip)
+    return order, key
+
+
+def create_public_payment_order(
+    session: Session, *, plan_id: str, organization_name: str, customer_name: str,
+    customer_phone: str, customer_email: str, request_ip: str,
+) -> PaymentOrder:
+    organization_name = organization_name.strip()
+    customer_name = customer_name.strip()
+    customer_phone = re.sub(r"[^0-9+]", "", customer_phone)
+    customer_email = customer_email.strip().lower()
+    if not 2 <= len(organization_name) <= 255:
+        raise ValueError("Tên đơn vị phải dài từ 2 đến 255 ký tự.")
+    if not 2 <= len(customer_name) <= 160:
+        raise ValueError("Tên người liên hệ phải dài từ 2 đến 160 ký tự.")
+    if not 8 <= len(customer_phone) <= 16:
+        raise ValueError("Số điện thoại chưa hợp lệ.")
+    if customer_email and ("@" not in customer_email or len(customer_email) > 255):
+        raise ValueError("Email chưa hợp lệ.")
+    plan = session.scalar(select(PaymentPlan).where(
+        PaymentPlan.id == plan_id, PaymentPlan.active.is_(True)).with_for_update())
+    if not plan:
+        raise ValueError("Gói license không còn khả dụng.")
+    now = datetime.now(timezone.utc)
+    ip_digest = _ip_hash(request_ip)
+    recent = session.scalar(select(func.count()).select_from(PaymentOrder).where(
+        PaymentOrder.request_ip_hash == ip_digest,
+        PaymentOrder.created_at >= now - timedelta(hours=1),
+    )) or 0
+    if recent >= 5:
+        raise ValueError("Bạn đã tạo quá nhiều yêu cầu. Vui lòng thử lại sau.")
+    key = generate_license_key(os.environ.get("PUBLIC_LICENSE_KEY_PREFIX", "HPNET"))
+    order = PaymentOrder(
+        public_token=secrets.token_urlsafe(24), order_code=order_code(session),
+        product_id=plan.product_id, plan_id=plan.id, purpose=PaymentPurpose.NEW_LICENSE,
+        amount=plan.amount, duration_days=plan.duration_days, perpetual=plan.perpetual,
+        customer_organization_name=organization_name, customer_name=customer_name,
+        customer_phone=customer_phone, customer_email=customer_email,
+        encrypted_license_key=encrypt_license_key(key),
+        device_policy=DevicePolicy.DEVICE_LOCKED, request_ip_hash=ip_digest,
+        status=PaymentOrderStatus.PENDING, expires_at=now + timedelta(minutes=10),
+    )
+    session.add(order)
+    session.flush()
+    audit(session, actor_id=None, action="PUBLIC_PAYMENT_ORDER_CREATED",
+          target_type="payment_order", target_id=order.id,
+          new={"order_code": order.order_code, "amount": order.amount,
+               "plan_id": plan.id})
+    return order
+
+
+def _parse_amount(value) -> int:
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError) as error:
+        raise ValueError("INVALID_AMOUNT") from error
+    if amount != amount.to_integral_value() or amount < 0:
+        raise ValueError("INVALID_AMOUNT")
+    return int(amount)
+
+
+def _parse_transaction_time(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=ZoneInfo("Asia/Ho_Chi_Minh"))
+        return parsed.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _payment_code(payload: dict) -> str:
+    code = str(payload.get("code") or "").strip().upper()
+    if code:
+        return code
+    prefix = re.sub(r"[^A-Z0-9]", "", os.environ.get("SEPAY_PAYMENT_PREFIX", "HPN").upper())[:8]
+    content = str(payload.get("content") or "").upper()
+    match = re.search(rf"(?<![A-Z0-9]){re.escape(prefix)}[A-Z0-9]{{10}}(?![A-Z0-9])", content)
+    return match.group(0) if match else ""
+
+
+def verify_sepay_signature(raw_body: bytes, signature: str, timestamp: str,
+                           now: datetime | None = None) -> None:
+    secret = required_setting("SEPAY_WEBHOOK_SECRET")
+    try:
+        timestamp_value = int(timestamp)
+    except (TypeError, ValueError) as error:
+        raise ValueError("SEPAY_TIMESTAMP_INVALID") from error
+    current = int((now or datetime.now(timezone.utc)).timestamp())
+    if abs(current - timestamp_value) > 300:
+        raise ValueError("SEPAY_TIMESTAMP_EXPIRED")
+    message = str(timestamp_value).encode() + b"." + raw_body
+    expected = "sha256=" + hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature or ""):
+        raise ValueError("SEPAY_SIGNATURE_INVALID")
+
+
+def process_sepay_transaction(session: Session, payload: dict,
+                              now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    transaction_id = str(payload.get("id") or "").strip()
+    if not transaction_id:
+        raise ValueError("SEPAY_TRANSACTION_ID_MISSING")
+    existing = session.scalar(select(PaymentTransaction).where(
+        PaymentTransaction.sepay_transaction_id == transaction_id))
+    if existing:
+        return {"processed": existing.status == PaymentTransactionStatus.PROCESSED,
+                "duplicate": True}
+    code = _payment_code(payload)
+    order = session.scalar(select(PaymentOrder).where(
+        PaymentOrder.order_code == code).with_for_update()) if code else None
+    transaction = PaymentTransaction(
+        sepay_transaction_id=transaction_id, order_id=order.id if order else None,
+        reference_code=str(payload.get("referenceCode") or "")[:255],
+        gateway=str(payload.get("gateway") or "")[:80],
+        account_number=str(payload.get("accountNumber") or "")[:80],
+        payment_code=code[:80], transfer_amount=_parse_amount(payload.get("transferAmount", 0)),
+        transaction_at=_parse_transaction_time(payload.get("transactionDate")),
+        content=str(payload.get("content") or ""), raw_payload=payload,
+        status=PaymentTransactionStatus.REJECTED, processed_at=now,
+    )
+    session.add(transaction)
+
+    reason = ""
+    expected_account = required_setting("SEPAY_BANK_ACCOUNT").replace(" ", "")
+    if str(payload.get("transferType") or "").casefold() != "in":
+        reason = "TRANSFER_NOT_INCOMING"
+    elif transaction.account_number.replace(" ", "") != expected_account:
+        reason = "BANK_ACCOUNT_MISMATCH"
+    elif not order:
+        reason = "PAYMENT_ORDER_NOT_FOUND"
+    elif order.status != PaymentOrderStatus.PENDING:
+        reason = f"PAYMENT_ORDER_{order.status}"
+    elif order.expires_at.replace(tzinfo=order.expires_at.tzinfo or timezone.utc) < now:
+        order.status = PaymentOrderStatus.EXPIRED
+        reason = "PAYMENT_ORDER_EXPIRED"
+    elif transaction.transfer_amount != order.amount:
+        reason = "PAYMENT_AMOUNT_MISMATCH"
+
+    if reason:
+        transaction.rejection_reason = reason
+        event("sepay_payment_rejected", transaction_id=transaction_id, code=reason,
+              payment_order_id=order.id if order else "")
+        return {"processed": False, "reason": reason}
+
+    license = (session.scalar(select(License).where(
+        License.id == order.license_id).with_for_update()) if order.license_id else None)
+    if order.purpose == PaymentPurpose.NEW_LICENSE:
+        if license:
+            if license.status != LicenseStatus.PENDING:
+                raise RuntimeError("License mới không còn ở trạng thái chờ.")
+            license.status = LicenseStatus.ACTIVE
+            license.starts_at = now
+            license.expires_at = None if order.perpetual else now + timedelta(days=order.duration_days)
+            session.add(LicenseEvent(
+                license_id=license.id, actor="system:sepay", action="PAYMENT_ACTIVATED",
+                new_value={"order_id": order.id, "expires_at": str(license.expires_at)},
+            ))
+        else:
+            if not order.customer_organization_name or not order.encrypted_license_key:
+                raise RuntimeError("Đơn thanh toán thiếu dữ liệu cấp license.")
+            organization = Organization(
+                organization_code=f"WEB-{order.order_code}",
+                organization_name=order.customer_organization_name,
+                contact_name=order.customer_name, contact_phone=order.customer_phone,
+                contact_email=order.customer_email,
+            )
+            session.add(organization)
+            session.flush()
+            license, _ = create_license(
+                session, actor_id=None, organization_id=organization.id,
+                product_id=order.product_id, seats=1, starts_at=now,
+                expires_at=None if order.perpetual else now + timedelta(days=order.duration_days),
+                perpetual=order.perpetual,
+                custom_key=decrypt_license_key(order.encrypted_license_key),
+                device_policy=order.device_policy,
+            )
+            order.organization_id = organization.id
+            order.license_id = license.id
+        audit(session, actor_id=None, action="LICENSE_PAYMENT_ACTIVATED",
+              target_type="license", target_id=license.id,
+              new={"payment_order_id": order.id, "transaction_id": transaction_id})
+    else:
+        if not license:
+            raise RuntimeError("License của đơn gia hạn không tồn tại.")
+        renew_license(session, license, actor_id=None, days=order.duration_days,
+                      perpetual=order.perpetual, now=now)
+    order.status = PaymentOrderStatus.PAID
+    order.paid_at = now
+    order.fulfilled_at = now
+    transaction.status = PaymentTransactionStatus.PROCESSED
+    transaction.rejection_reason = ""
+    event("sepay_payment_processed", transaction_id=transaction_id,
+          payment_order_id=order.id, purpose=order.purpose)
+    return {"processed": True, "duplicate": False}
+
+
+def payment_qr_url(order: PaymentOrder) -> str:
+    params = {
+        "acc": required_setting("SEPAY_BANK_ACCOUNT"),
+        "bank": required_setting("SEPAY_BANK_CODE"),
+        "amount": str(order.amount),
+        "des": order.order_code,
+        "template": "compact",
+        "showinfo": "true",
+    }
+    holder = os.environ.get("SEPAY_ACCOUNT_HOLDER", "").strip()
+    if holder:
+        params["holder"] = holder
+    return "https://vietqr.app/img?" + urlencode(params)
+
+
+@router.get("/pay/{public_token}", response_class=HTMLResponse, include_in_schema=False)
+def payment_page(public_token: str, request: Request):
+    if not sepay_enabled():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Thanh toán tự động chưa được bật.")
+    with SessionLocal() as session:
+        order = session.scalar(select(PaymentOrder).where(
+            PaymentOrder.public_token == public_token).options(
+                selectinload(PaymentOrder.organization), selectinload(PaymentOrder.product)))
+        if not order:
+            raise HTTPException(status.HTTP_404_NOT_FOUND)
+        expires_at = order.expires_at.replace(tzinfo=order.expires_at.tzinfo or timezone.utc)
+        if order.status == PaymentOrderStatus.PENDING and expires_at < datetime.now(timezone.utc):
+            order.status = PaymentOrderStatus.EXPIRED
+            session.commit()
+        return templates.TemplateResponse(request, "public/payment.html", {
+            "order": order, "qr_url": payment_qr_url(order),
+            "bank_account": required_setting("SEPAY_BANK_ACCOUNT"),
+            "bank_code": required_setting("SEPAY_BANK_CODE"),
+            "account_holder": os.environ.get("SEPAY_ACCOUNT_HOLDER", ""),
+            "support": None, "latest": None,
+            "license_key": (decrypt_license_key(order.encrypted_license_key)
+                            if order.status == PaymentOrderStatus.PAID and
+                            order.encrypted_license_key else ""),
+        })
+
+
+@router.get("/api/v1/payments/{public_token}/status")
+def payment_status(public_token: str):
+    with SessionLocal() as session:
+        order = session.scalar(select(PaymentOrder).where(
+            PaymentOrder.public_token == public_token))
+        if not order:
+            raise HTTPException(status.HTTP_404_NOT_FOUND)
+        return {"status": order.status, "paid_at": order.paid_at}
+
+
+@router.get("/buy", response_class=HTMLResponse, include_in_schema=False)
+def buy_page(request: Request, error: str = ""):
+    with SessionLocal() as session:
+        plans = list(session.scalars(select(PaymentPlan).where(
+            PaymentPlan.active.is_(True)).options(selectinload(PaymentPlan.product))
+            .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
+        support = session.scalar(select(SupportSetting).where(
+            SupportSetting.setting_key == "public"))
+        return templates.TemplateResponse(request, "public/buy.html", {
+            "plans": plans, "error": error, "support": support, "latest": None,
+            "sepay_enabled": sepay_enabled(),
+        })
+
+
+@router.post("/buy", include_in_schema=False)
+def buy_submit(
+    request: Request, plan_id: str = Form(...), organization_name: str = Form(...),
+    customer_name: str = Form(...), customer_phone: str = Form(...),
+    customer_email: str = Form(""), website: str = Form(""),
+):
+    if website:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST)
+    if not sepay_enabled():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Thanh toán tự động chưa được bật.")
+    try:
+        with SessionLocal.begin() as session:
+            order = create_public_payment_order(
+                session, plan_id=plan_id, organization_name=organization_name,
+                customer_name=customer_name, customer_phone=customer_phone,
+                customer_email=customer_email,
+                request_ip=request.client.host if request.client else "unknown",
+            )
+            token = order.public_token
+    except (ValueError, RuntimeError) as error:
+        return RedirectResponse("/buy?error=" + quote(str(error)),
+                                status_code=303)
+    return RedirectResponse(f"/pay/{token}", status_code=303)
+
+
+@router.post("/api/v1/payments/sepay/webhook")
+async def sepay_webhook(request: Request):
+    if not sepay_enabled():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail={"code": "SEPAY_DISABLED"})
+    raw_body = await request.body()
+    try:
+        verify_sepay_signature(raw_body, request.headers.get("x-sepay-signature", ""),
+                               request.headers.get("x-sepay-timestamp", ""))
+        payload = json.loads(raw_body)
+        if not isinstance(payload, dict):
+            raise ValueError("SEPAY_PAYLOAD_INVALID")
+    except (ValueError, json.JSONDecodeError) as error:
+        event("sepay_webhook_rejected", code=str(error))
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED,
+                            detail={"code": str(error)}) from error
+    try:
+        with SessionLocal.begin() as session:
+            result = process_sepay_transaction(session, payload)
+    except IntegrityError:
+        result = {"processed": True, "duplicate": True}
+    return {"success": True, **result}

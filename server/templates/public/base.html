@@ -9,25 +9,37 @@
   <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
+<div class="utility-bar">
+  <div class="container utility-inner">
+    <span>Giải pháp xử lý hồ sơ đất đai trên Windows</span>
+    <div class="utility-links">
+      {% if support and support.show_support_hours and support.support_hours %}<span>{{ support.support_hours }}</span>{% endif %}
+      {% if support and support.show_phone and support.phone %}<a href="tel:{{ support.phone }}">Hotline {{ support.phone }}</a>{% endif %}
+    </div>
+  </div>
+</div>
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="/" aria-label="Trang chủ HPNet VBDLIS">
       <span class="brand-mark">H</span><span>HPNet VBDLIS</span>
     </a>
-    <nav class="nav" aria-label="Điều hướng chính">
-      <a href="/#features">Tính năng</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Danh mục <span aria-hidden="true">☰</span></button>
+    <nav class="nav" id="primary-nav" aria-label="Điều hướng chính">
+      <a href="/#features">Sản phẩm</a>
+      <a href="/buy">Mua license</a>
+      <a href="/download">Tải xuống</a>
       <a href="/help">Hướng dẫn</a>
       <a href="/changelog">Cập nhật</a>
       <a href="/support">Hỗ trợ</a>
-      <a class="button small" href="/download">Tải xuống</a>
+      <a class="button small" href="/support#contact">Liên hệ</a>
     </nav>
   </div>
 </header>
 {% block content %}{% endblock %}
 <footer class="site-footer">
   <div class="container footer-inner">
-    <div><strong>HPNet VBDLIS AIO Tool</strong><br><span class="fine">Công cụ hỗ trợ nghiệp vụ hồ sơ đất đai trên Windows.</span></div>
-    <div class="footer-links"><a href="/download">Tải xuống</a><a href="/help">Hướng dẫn</a><a href="/support">Hỗ trợ</a><a href="/admin/login">Quản trị</a></div>
+    <div><strong>HPNet VBDLIS AIO Tool</strong><br><span class="fine">Tự động hóa công việc lặp lại, kiểm tra dữ liệu và tạo hồ sơ nhất quán.</span></div>
+    <div class="footer-links"><a href="/#features">Sản phẩm</a><a href="/buy">Mua license</a><a href="/download">Tải xuống</a><a href="/help">Hướng dẫn</a><a href="/changelog">Cập nhật</a><a href="/support">Hỗ trợ &amp; liên hệ</a></div>
   </div>
 </footer>
 <script src="/static/site.js" defer></script>

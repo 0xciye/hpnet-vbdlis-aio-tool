@@ -1,0 +1,27 @@
+{% extends "public/base.html" %}
+{% block title %}Mua license HPNet VBDLIS{% endblock %}
+{% block description %}Chọn gói license, tạo mã QR và thanh toán chuyển khoản tự động qua SePay.{% endblock %}
+{% block content %}
+<main>
+  <section class="page-hero"><div class="container"><p class="eyebrow">Thanh toán tự động</p><h1>Chọn gói license</h1><p class="lead">Mỗi yêu cầu có mã chuyển khoản riêng và hiệu lực 10 phút. Hệ thống tự xác nhận ngay khi SePay báo giao dịch thành công.</p></div></section>
+  <section class="section"><div class="container buy-layout">
+    {% if error %}<div class="buy-error">{{ error }}</div>{% endif %}
+    {% if plans and sepay_enabled %}<form method="post" action="/buy" class="buy-form">
+      <div class="pricing-grid">
+        {% for plan in plans %}<label class="price-card"><input type="radio" name="plan_id" value="{{ plan.id }}" {% if loop.first %}checked{% endif %} required><span class="price-check">✓</span><span class="price-name">{{ plan.name }}</span><strong>{{ '{:,.0f}'.format(plan.amount) }} đ</strong><span>{{ 'Sử dụng vĩnh viễn' if plan.perpetual else ('Hiệu lực ' ~ plan.duration_days ~ ' ngày') }}</span><small>{{ plan.product.name }}</small></label>{% endfor %}
+      </div>
+      <section class="buyer-panel"><div class="section-head"><p class="eyebrow">Thông tin nhận license</p><h2>Tạo yêu cầu thanh toán</h2><p>License mặc định khóa theo một máy. Thông tin này dùng để ghi nhận khách hàng và hỗ trợ sau mua.</p></div>
+        <div class="buyer-grid">
+          <label>Tên đơn vị / khách hàng<input name="organization_name" maxlength="255" required></label>
+          <label>Người liên hệ<input name="customer_name" maxlength="160" required></label>
+          <label>Số điện thoại<input name="customer_phone" inputmode="tel" maxlength="16" required></label>
+          <label>Email (không bắt buộc)<input name="customer_email" type="email" maxlength="255"></label>
+          <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+        </div>
+        <button class="button" type="submit">Tạo mã QR thanh toán</button>
+        <p class="payment-note">Không đóng trình duyệt sau khi tạo QR. Hệ thống sẽ tự cập nhật trạng thái và hiển thị license key.</p>
+      </section>
+    </form>{% else %}<div class="empty"><h2>Chưa có gói đang mở bán</h2><p>Bảng giá đang được cập nhật. Vui lòng quay lại sau hoặc liên hệ hỗ trợ.</p><a class="button" href="/support">Liên hệ hỗ trợ</a></div>{% endif %}
+  </div></section>
+</main>
+{% endblock %}

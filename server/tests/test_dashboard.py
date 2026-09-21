@@ -50,6 +50,8 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     page, csrf = web_login(client)
     assert "HPNet License Manager" in page.text
+    assert "Khóa HWID · 1 key / 1 máy" in page.text
+    assert "Prefix, ví dụ MAODIEN" in page.text
     assert page.headers["Cache-Control"] == "no-store"
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
 
@@ -71,7 +73,8 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
         product = session.scalar(select(Product))
     created = client.post("/admin/licenses", data={
         "csrf": csrf, "organization_id": organization.id, "product_id": product.id,
-        "seats": "3", "duration_days": "7", "custom_key": "CUSTOM-COMMERCIAL-KEY",
+        "seats": "1", "duration_days": "7", "custom_key": "CUSTOM-COMMERCIAL-KEY",
+        "device_policy": "UNLIMITED",
     })
     assert created.status_code == 200
     assert "CUSTOM-COMMERCIAL-KEY" in created.text

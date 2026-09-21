@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .leases import LeaseSigner
-from .models import (Device, DeviceStatus, License, LicenseActivation, LicenseEvent,
+from .models import (Device, DevicePolicy, DeviceStatus, License, LicenseActivation, LicenseEvent,
                      LicenseStatus, LicenseType, OrganizationStatus)
 
 
@@ -26,6 +26,7 @@ class LicenseErrorCode:
     ORGANIZATION_DISABLED = "ORGANIZATION_DISABLED"
     SEAT_LIMIT_REACHED = "SEAT_LIMIT_REACHED"
     DEVICE_BLOCKED = "DEVICE_BLOCKED"
+    DEVICE_MISMATCH = "LICENSE_DEVICE_MISMATCH"
     PRODUCT_MISMATCH = "LICENSE_PRODUCT_MISMATCH"
 
 
@@ -51,9 +52,9 @@ def mask_license_key(value: str) -> str:
     return f"••••-{normalized[-4:]}" if len(normalized) >= 4 else "••••"
 
 
-def generate_license_key(prefix: str = "HPNET", groups: int = 4, characters: int = 4,
+def generate_license_key(prefix: str = "HPNET", groups: int = 1, characters: int = 9,
                          separator: str = "-") -> str:
-    if not prefix or not 1 <= groups <= 8 or not 3 <= characters <= 8 or len(separator) > 1:
+    if not prefix or not 1 <= groups <= 8 or not 3 <= characters <= 16 or len(separator) > 1:
         raise ValueError("Cấu hình định dạng license key không hợp lệ.")
     parts = ["".join(secrets.choice(KEY_ALPHABET) for _ in range(characters)) for _ in range(groups)]
     return separator.join([prefix.upper(), *parts])
@@ -120,7 +121,10 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
             LicenseActivation.license_id == license.id,
             LicenseActivation.status == DeviceStatus.ACTIVE,
         )) or 0
-        if used >= license.seat_limit:
+        if license.device_policy == DevicePolicy.DEVICE_LOCKED and used:
+            raise LicenseServiceError(LicenseErrorCode.DEVICE_MISMATCH,
+                                      "License đã được khóa với một máy khác. Hãy giải phóng máy cũ trước.")
+        if license.device_policy == DevicePolicy.SEAT_LIMITED and used >= license.seat_limit:
             raise LicenseServiceError(LicenseErrorCode.SEAT_LIMIT_REACHED,
                                       f"License đã dùng đủ {license.seat_limit} thiết bị.")
         if activation:
@@ -159,6 +163,7 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
         "activation_id": activation.id,
         "seat_used": used,
         "seat_limit": license.seat_limit,
+        "device_policy": license.device_policy,
         "issued_at": now.isoformat(),
         "server_time": now.isoformat(),
         "expires_at": lease_expires.isoformat(),

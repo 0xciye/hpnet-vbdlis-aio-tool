@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+import hmac
+import json
+import re
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import sessionmaker
+
+from server.app import payments, web_routes
+from server.app.database import Base
+from server.app.main import app
+from server.app.models import (AdminRole, AdminUser, License, Organization, PaymentOrder,
+                               PaymentPlan, PaymentTransaction, Product)
+from server.app.security import hash_password
+
+
+SECRET = "sepay-test-secret"
+
+
+def setup_payments(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'payments.db'}",
+                           connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(payments, "SessionLocal", factory)
+    monkeypatch.setattr(web_routes, "SessionLocal", factory)
+    monkeypatch.setenv("SEPAY_ENABLED", "true")
+    monkeypatch.setenv("SEPAY_WEBHOOK_SECRET", SECRET)
+    monkeypatch.setenv("SEPAY_BANK_ACCOUNT", "0123456789")
+    monkeypatch.setenv("SEPAY_BANK_CODE", "MBBank")
+    monkeypatch.setenv("SEPAY_ACCOUNT_HOLDER", "HPNET TEST")
+    monkeypatch.setenv("SEPAY_PAYMENT_PREFIX", "HPN")
+    monkeypatch.setenv("PAYMENT_KEY_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("SESSION_SECRET", "test-session-secret-that-is-longer-than-32-bytes")
+    with factory.begin() as session:
+        product = Product(code="HPNET-VBDLIS", name="HPNet VBDLIS")
+        session.add(product)
+        session.flush()
+        session.add_all([
+            AdminUser(username="payment-admin", password_hash=hash_password("StrongPass!123"),
+                      role=AdminRole.SUPER_ADMIN),
+            PaymentPlan(product_id=product.id, code="MONTH", name="Gói 1 tháng",
+                        amount=120_000, duration_days=30, display_order=10),
+            PaymentPlan(product_id=product.id, code="PERPETUAL", name="Gói vĩnh viễn",
+                        amount=2_000_000, perpetual=True, display_order=20),
+        ])
+    return TestClient(app, base_url="https://testserver"), factory
+
+
+def admin_csrf(client):
+    response = client.post("/admin/login", data={
+        "username": "payment-admin", "password": "StrongPass!123",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    page = client.get("/admin/payments")
+    return re.search(r'name="csrf" value="([a-f0-9]+)"', page.text).group(1)
+
+
+def signed_headers(raw: bytes, timestamp: int | None = None):
+    timestamp = timestamp or int(datetime.now(timezone.utc).timestamp())
+    signature = hmac.new(SECRET.encode(), str(timestamp).encode() + b"." + raw,
+                         hashlib.sha256).hexdigest()
+    return {"X-SePay-Timestamp": str(timestamp),
+            "X-SePay-Signature": f"sha256={signature}",
+            "Content-Type": "application/json"}
+
+
+def create_public_order(client, factory):
+    with factory() as session:
+        plan = session.scalar(select(PaymentPlan).where(PaymentPlan.code == "MONTH"))
+    response = client.post("/buy", data={
+        "plan_id": plan.id, "organization_name": "UBND Xã kiểm thử",
+        "customer_name": "Nguyễn Văn A", "customer_phone": "0325616882",
+        "customer_email": "customer@example.test", "website": "",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    token = response.headers["location"].rsplit("/", 1)[-1]
+    with factory() as session:
+        order = session.scalar(select(PaymentOrder).where(PaymentOrder.public_token == token))
+        return token, order.id, order.order_code, order.amount
+
+
+def webhook_payload(transaction_id, order_code, amount):
+    return {
+        "id": transaction_id, "gateway": "MBBank",
+        "transactionDate": "2026-09-21 15:30:00", "accountNumber": "0123456789",
+        "code": order_code, "content": order_code, "transferType": "in",
+        "transferAmount": amount, "referenceCode": f"REF-{transaction_id}",
+    }
+
+
+def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    buy = client.get("/buy")
+    assert buy.status_code == 200
+    assert "Gói 1 tháng" in buy.text and "Gói vĩnh viễn" in buy.text
+    assert "Gói 1 ngày" not in buy.text and "Gói 1 tuần" not in buy.text
+
+    token, order_id, code, amount = create_public_order(client, factory)
+    checkout = client.get(f"/pay/{token}")
+    assert checkout.status_code == 200
+    assert code in checkout.text and "10:00" in checkout.text
+    with factory() as session:
+        order = session.get(PaymentOrder, order_id)
+        assert order.status == "PENDING"
+        assert order.organization_id is None and order.license_id is None
+
+    raw = json.dumps(webhook_payload("tx-001", code, amount),
+                     separators=(",", ":")).encode()
+    paid = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                       headers=signed_headers(raw))
+    assert paid.status_code == 200
+    assert paid.json() == {"success": True, "processed": True, "duplicate": False}
+    with factory() as session:
+        order = session.get(PaymentOrder, order_id)
+        assert order.status == "PAID"
+        assert session.get(License, order.license_id).status == "ACTIVE"
+        assert session.get(Organization, order.organization_id).contact_phone == "0325616882"
+        assert session.scalar(select(func.count()).select_from(PaymentTransaction)) == 1
+        assert session.scalar(select(func.count()).select_from(License)) == 1
+
+    duplicate = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                            headers=signed_headers(raw))
+    assert duplicate.status_code == 200 and duplicate.json()["duplicate"] is True
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(License)) == 1
+        key = payments.decrypt_license_key(session.get(PaymentOrder, order_id).encrypted_license_key)
+    assert key in client.get(f"/pay/{token}").text
+
+
+def test_webhook_rejects_bad_signature_and_wrong_amount_without_activating(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    _, order_id, code, amount = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("tx-bad-signature", code, amount),
+                     separators=(",", ":")).encode()
+    denied = client.post("/api/v1/payments/sepay/webhook", content=raw, headers={
+        "X-SePay-Timestamp": str(int(datetime.now(timezone.utc).timestamp())),
+        "X-SePay-Signature": "sha256=invalid", "Content-Type": "application/json",
+    })
+    assert denied.status_code == 401
+
+    wrong = json.dumps(webhook_payload("tx-wrong-amount", code, amount - 1_000),
+                       separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=wrong,
+                           headers=signed_headers(wrong))
+    assert response.status_code == 200
+    assert response.json()["reason"] == "PAYMENT_AMOUNT_MISMATCH"
+    with factory() as session:
+        assert session.get(PaymentOrder, order_id).status == "PENDING"
+        assert session.scalar(select(func.count()).select_from(License)) == 0
+        transaction = session.scalar(select(PaymentTransaction))
+        assert transaction.status == "REJECTED"
+
+
+def test_webhook_rejects_replayed_timestamp(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    _, _, code, amount = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("tx-old", code, amount), separators=(",", ":")).encode()
+    old = int(datetime.now(timezone.utc).timestamp()) - 301
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw, old))
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "SEPAY_TIMESTAMP_EXPIRED"
+
+
+def test_admin_can_price_only_monthly_and_perpetual_plans(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    csrf = admin_csrf(client)
+    with factory() as session:
+        product = session.scalar(select(Product))
+    response = client.post("/admin/payments/plans", data={
+        "csrf": csrf, "product_id": product.id,
+        "month_amount": "199000", "perpetual_amount": "2999000",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    with factory() as session:
+        prices = {item.code: item.amount for item in session.scalars(select(PaymentPlan))}
+    assert prices == {"MONTH": 199000, "PERPETUAL": 2999000}
+    page = client.get("/admin/payments")
+    assert "Gói 1 tháng" in page.text and "Gói vĩnh viễn" in page.text
+    assert "Gói 1 ngày" not in page.text and "Gói 1 tuần" not in page.text

@@ -89,7 +89,12 @@ def login(client):
 def test_release_publish_drives_website_download_manifest_and_changelog(tmp_path, monkeypatch):
     client, factory = setup_platform(tmp_path, monkeypatch)
     assert client.get("/").status_code == 200
-    assert "Làm hồ sơ nhanh hơn" in client.get("/").text
+    home = client.get("/").text
+    assert "Biến dữ liệu rời rạc thành hồ sơ hoàn chỉnh" in home
+    assert 'href="/buy"' in home
+    assert 'href="/download"' in home
+    assert 'href="/support"' in home
+    assert "/admin/login" not in home
     assert client.get("/download/latest").status_code == 404
     csrf = login(client)
     with factory() as session:

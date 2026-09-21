@@ -63,6 +63,7 @@ def test_admin_end_to_end_create_custom_license_and_manage_it(tmp_path, monkeypa
     })
     assert created.status_code == 201
     assert created.json()["license_key"] == "XA-TANPHU-2026"
+    assert created.json()["device_policy"] == "SEAT_LIMITED"
     license_id = created.json()["id"]
 
     listing = client.get("/api/v1/admin/licenses", headers=headers).json()
@@ -85,6 +86,35 @@ def test_admin_end_to_end_create_custom_license_and_manage_it(tmp_path, monkeypa
         license = session.get(License, license_id)
         assert license.license_key_hash != "XA-TANPHU-2026"
         assert session.scalars(select(AuditLog).where(AuditLog.target_id == license_id)).all()
+    app.dependency_overrides.clear()
+
+
+def test_admin_creates_prefixed_locked_and_unlimited_custom_keys(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    organization = client.post("/api/v1/admin/organizations", headers=headers, json={
+        "organization_code": "MAODIEN", "organization_name": "Mao Điền",
+    }).json()
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "HPNET", "name": "HPNet",
+    }).json()
+    base = {
+        "organization_id": organization["id"], "product_id": product["id"],
+        "seats": 1, "starts_at": datetime.now(timezone.utc).isoformat(), "duration_days": 30,
+    }
+    locked = client.post("/api/v1/admin/licenses", headers=headers, json={
+        **base, "key_prefix": "MAODIEN", "device_policy": "DEVICE_LOCKED",
+    })
+    assert locked.status_code == 201
+    assert locked.json()["device_policy"] == "DEVICE_LOCKED"
+    assert locked.json()["license_key"].startswith("MAODIEN-")
+    assert len(locked.json()["license_key"].removeprefix("MAODIEN-")) == 9
+    unlimited = client.post("/api/v1/admin/licenses", headers=headers, json={
+        **base, "custom_key": "CIYE", "device_policy": "UNLIMITED",
+    })
+    assert unlimited.status_code == 201
+    assert unlimited.json()["license_key"] == "CIYE"
+    assert unlimited.json()["device_policy"] == "UNLIMITED"
     app.dependency_overrides.clear()
 
 

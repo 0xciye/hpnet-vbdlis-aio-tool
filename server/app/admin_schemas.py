@@ -60,6 +60,9 @@ class LicenseCreate(BaseModel):
     duration_days: int | None = Field(default=None, ge=1, le=36500)
     perpetual: bool = False
     custom_key: str | None = Field(default=None, min_length=3, max_length=160)
+    key_prefix: str | None = Field(default=None, min_length=2, max_length=40,
+                                   pattern=r"^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$")
+    device_policy: Literal["DEVICE_LOCKED", "SEAT_LIMITED", "UNLIMITED"] | None = None
     offline_grace_seconds: int = Field(default=259200, ge=300, le=2592000)
     notes: str = Field(default="", max_length=4000)
 
@@ -68,6 +71,10 @@ class LicenseCreate(BaseModel):
         selected = int(self.expires_at is not None) + int(self.duration_days is not None) + int(self.perpetual)
         if selected != 1:
             raise ValueError("Chọn đúng một: expires_at, duration_days hoặc perpetual.")
+        if self.custom_key and self.key_prefix:
+            raise ValueError("Chỉ chọn custom_key hoặc key_prefix.")
+        if self.device_policy == "DEVICE_LOCKED" and self.seats != 1:
+            raise ValueError("License khóa theo máy chỉ có 1 thiết bị.")
         return self
 
 
