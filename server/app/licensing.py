@@ -51,12 +51,24 @@ def license_key_hash(value: str) -> str:
 
 
 def _license_key_cipher() -> Fernet:
-    configured = os.environ.get("LICENSE_KEY_ENCRYPTION_KEY") or os.environ.get("PAYMENT_KEY_ENCRYPTION_KEY")
-    if configured:
+    configured = [
+        os.environ.get("LICENSE_KEY_ENCRYPTION_KEY"),
+        os.environ.get("PAYMENT_KEY_ENCRYPTION_KEY"),
+    ]
+    had_configured_key = False
+    for value in configured:
+        if not value:
+            continue
+        had_configured_key = True
         try:
-            return Fernet(configured.encode())
-        except (ValueError, TypeError) as error:
-            raise RuntimeError("LICENSE_KEY_ENCRYPTION_KEY không hợp lệ") from error
+            return Fernet(value.encode())
+        except (ValueError, TypeError):
+            # A legacy deployment may have an invalid/empty license-specific
+            # setting while the payment Fernet key is still valid.  Try the
+            # compatible fallback before failing the request.
+            continue
+    if had_configured_key:
+        raise RuntimeError("LICENSE_KEY_ENCRYPTION_KEY không hợp lệ")
     seed = os.environ.get("SESSION_SECRET", "hpnet-local-development").encode()
     return Fernet(base64.urlsafe_b64encode(hashlib.sha256(seed).digest()))
 
