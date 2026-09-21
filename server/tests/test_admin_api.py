@@ -6,7 +6,8 @@ from sqlalchemy.orm import sessionmaker
 
 from server.app.database import Base, session_dependency
 from server.app.main import app
-from server.app.models import AdminRole, AdminUser, AuditLog, License
+from server.app.models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
+                               License, LicenseActivation, Organization)
 from server.app.security import hash_password
 
 
@@ -150,4 +151,64 @@ def test_admin_login_is_rate_limited_by_hashed_identity(tmp_path, monkeypatch):
                           json={"username": "root-admin", "password": PASSWORD})
     assert blocked.status_code == 429
     assert blocked.json()["detail"]["code"] == "ADMIN_LOGIN_RATE_LIMITED"
+    app.dependency_overrides.clear()
+
+
+def test_admin_manages_organization_device_blocking_and_audit_history(tmp_path, monkeypatch):
+    client, factory = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    organization = client.post("/api/v1/admin/organizations", headers=headers, json={
+        "organization_code": "ORG-MANAGED", "organization_name": "Tổ chức quản lý",
+    }).json()
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "MANAGED-APP", "name": "Managed App",
+    }).json()
+    created = client.post("/api/v1/admin/licenses", headers=headers, json={
+        "organization_id": organization["id"], "product_id": product["id"],
+        "seats": 1, "starts_at": datetime.now(timezone.utc).isoformat(),
+        "duration_days": 7,
+    }).json()
+    with factory.begin() as session:
+        device = Device(device_id="hashed-device-01", device_name="PC Kế toán",
+                        app_version="1.2.3", launcher_version="1.1.0")
+        session.add(device)
+        session.flush()
+        activation = LicenseActivation(license_id=created["id"], device_id=device.id,
+                                       status=DeviceStatus.ACTIVE)
+        session.add(activation)
+        session.flush()
+        device_id = device.id
+        activation_id = activation.id
+
+    updated = client.patch(f"/api/v1/admin/organizations/{organization['id']}", headers=headers,
+                           json={"contact_phone": "0900000000", "status": "DISABLED"})
+    assert updated.status_code == 200 and updated.json()["status"] == "DISABLED"
+    assert client.get("/api/v1/admin/organizations", headers=headers,
+                      params={"q": "0900000000"}).json()[0]["id"] == organization["id"]
+
+    listed = client.get("/api/v1/admin/devices", headers=headers,
+                        params={"q": "1.2.3"}).json()
+    assert listed[0]["id"] == device_id and listed[0]["active_licenses"] == 1
+    blocked = client.post(f"/api/v1/admin/devices/{device_id}/status", headers=headers,
+                          json={"status": "BLOCKED"})
+    assert blocked.status_code == 200 and blocked.json()["status"] == "BLOCKED"
+    with factory() as session:
+        assert session.get(Device, device_id).status == DeviceStatus.BLOCKED
+        assert session.get(LicenseActivation, activation_id).status == DeviceStatus.BLOCKED
+        assert session.get(Organization, organization["id"]).status == "DISABLED"
+
+    unblocked = client.post(f"/api/v1/admin/devices/{device_id}/status", headers=headers,
+                            json={"status": "ACTIVE"})
+    assert unblocked.status_code == 200
+    with factory() as session:
+        assert session.get(Device, device_id).status == DeviceStatus.ACTIVE
+        assert session.get(LicenseActivation, activation_id).status == DeviceStatus.BLOCKED
+
+    events = client.get("/api/v1/admin/audit-logs", headers=headers).json()
+    assert {event["action"] for event in events} >= {
+        "ORGANIZATION_UPDATED", "DEVICE_STATUS_BLOCKED", "DEVICE_STATUS_ACTIVE",
+    }
+    viewer = login(client, "viewer")
+    assert client.post(f"/api/v1/admin/devices/{device_id}/status", headers=viewer,
+                       json={"status": "BLOCKED"}).status_code == 403
     app.dependency_overrides.clear()

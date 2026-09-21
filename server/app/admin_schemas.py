@@ -23,6 +23,25 @@ class OrganizationCreate(BaseModel):
     notes: str = Field(default="", max_length=4000)
 
 
+class OrganizationUpdate(BaseModel):
+    organization_code: str | None = Field(default=None, min_length=2, max_length=80)
+    organization_name: str | None = Field(default=None, min_length=2, max_length=255)
+    province: str | None = Field(default=None, max_length=120)
+    district: str | None = Field(default=None, max_length=120)
+    commune: str | None = Field(default=None, max_length=120)
+    contact_name: str | None = Field(default=None, max_length=160)
+    contact_phone: str | None = Field(default=None, max_length=40)
+    contact_email: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None, max_length=4000)
+    status: Literal["ACTIVE", "DISABLED"] | None = None
+
+    @model_validator(mode="after")
+    def require_change(self):
+        if not self.model_fields_set:
+            raise ValueError("Cần ít nhất một trường để cập nhật tổ chức.")
+        return self
+
+
 class ProductCreate(BaseModel):
     code: str = Field(min_length=2, max_length=80)
     name: str = Field(min_length=2, max_length=255)
@@ -69,6 +88,10 @@ class RenewalRequest(BaseModel):
 
 class StatusRequest(BaseModel):
     status: Literal["ACTIVE", "SUSPENDED", "REVOKED", "BLOCKED"]
+
+
+class DeviceStatusRequest(BaseModel):
+    status: Literal["ACTIVE", "BLOCKED"]
 
 
 class SeatRequest(BaseModel):

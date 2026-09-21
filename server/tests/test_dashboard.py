@@ -6,8 +6,9 @@ from sqlalchemy.orm import sessionmaker
 
 from server.app.database import Base
 from server.app.main import app
-from server.app.models import (AdminRole, AdminUser, AuditLog, DeviceUpdateStatus,
-                               License, Organization, Product)
+from server.app.models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
+                               DeviceUpdateStatus, License, LicenseActivation,
+                               Organization, Product)
 from server.app.security import hash_password
 from server.app import web_routes
 
@@ -84,6 +85,33 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
         item = session.scalar(select(License))
         assert item.license_key_hash != "CUSTOM-COMMERCIAL-KEY"
         assert session.scalars(select(AuditLog)).all()
+        license_id = item.id
+    with factory.begin() as session:
+        device = Device(device_id="dashboard-device", device_name="PC Dashboard")
+        session.add(device)
+        session.flush()
+        session.add(LicenseActivation(license_id=license_id, device_id=device.id,
+                                      status=DeviceStatus.ACTIVE))
+        device_id = device.id
+
+    page = client.get("/admin")
+    assert "Tổ chức / khách hàng" in page.text
+    assert "Nhật ký quản trị gần đây" in page.text
+    assert "PC Dashboard" in page.text
+    updated = client.post(f"/admin/organizations/{organization.id}", data={
+        "csrf": csrf, "organization_name": "TEST UBND Xã cập nhật",
+        "province": "Hải Phòng", "district": "", "commune": "Xã kiểm thử",
+        "contact_name": "Hỗ trợ", "contact_phone": "0900000000",
+        "contact_email": "support@example.test", "status_value": "DISABLED",
+    }, follow_redirects=False)
+    assert updated.status_code == 303
+    blocked = client.post(f"/admin/devices/{device_id}/status", data={
+        "csrf": csrf, "new_status": "BLOCKED",
+    }, follow_redirects=False)
+    assert blocked.status_code == 303
+    with factory() as session:
+        assert session.get(Organization, organization.id).status == "DISABLED"
+        assert session.get(Device, device_id).status == DeviceStatus.BLOCKED
 
 
 def test_read_only_dashboard_hides_controls_and_server_rejects_forged_form(tmp_path, monkeypatch):

@@ -21,6 +21,7 @@
     th{color:var(--muted);font-size:12px;text-transform:uppercase}.actions form{display:inline-flex;margin:2px}.actions input{width:70px}
     .search{display:flex;gap:8px;margin:18px 0}.search input{flex:1}.section-title{display:flex;align-items:center;justify-content:space-between;margin-top:24px}
     .section-title h2{margin:0}.pill{display:inline-block;border-radius:20px;background:#eef3fa;padding:3px 8px;font-size:12px}
+    .org-form{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:6px}.org-form button{grid-column:span 1}
     @media(max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}.table-wrap{overflow:auto}}
     @media(max-width:600px){.cards{grid-template-columns:repeat(2,1fr)}}
   </style>
@@ -75,8 +76,30 @@
   </section>
   {% endif %}
 
+  <div class="section-title"><h2>Tổ chức / khách hàng</h2></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Mã</th><th>Thông tin</th><th>Trạng thái</th><th>Quản lý</th></tr></thead>
+    <tbody>{% for o in organizations %}<tr>
+      <td>{{ o.organization_code }}</td>
+      <td>{{ o.organization_name }}<br><span class="muted">{{ o.commune }}{% if o.district %}, {{ o.district }}{% endif %}{% if o.province %}, {{ o.province }}{% endif %}</span><br><span class="muted">{{ o.contact_name }} {{ o.contact_phone }} {{ o.contact_email }}</span></td>
+      <td><span class="pill">{{ o.status }}</span></td>
+      <td>{% if can_manage %}<form class="org-form" method="post" action="/admin/organizations/{{ o.id }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="organization_name" value="{{ o.organization_name }}" aria-label="Tên tổ chức" required>
+        <input name="province" value="{{ o.province }}" placeholder="Tỉnh/TP" aria-label="Tỉnh thành">
+        <input name="district" value="{{ o.district }}" placeholder="Quận/huyện" aria-label="Quận huyện">
+        <input name="commune" value="{{ o.commune }}" placeholder="Xã/phường" aria-label="Xã phường">
+        <input name="contact_name" value="{{ o.contact_name }}" placeholder="Người liên hệ" aria-label="Người liên hệ">
+        <input name="contact_phone" value="{{ o.contact_phone }}" placeholder="Điện thoại" aria-label="Điện thoại">
+        <input name="contact_email" value="{{ o.contact_email }}" placeholder="Email" aria-label="Email">
+        <select name="status_value" aria-label="Trạng thái tổ chức"><option value="ACTIVE"{% if o.status == 'ACTIVE' %} selected{% endif %}>ACTIVE</option><option value="DISABLED"{% if o.status == 'DISABLED' %} selected{% endif %}>DISABLED</option></select>
+        <button>Lưu tổ chức</button>
+      </form>{% else %}<span class="muted">Chỉ đọc</span>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="4">Chưa có tổ chức.</td></tr>{% endfor %}</tbody>
+  </table></div>
+
   <form class="search">
-    <input name="q" value="{{ q }}" placeholder="Tìm tổ chức, mã tổ chức hoặc license">
+    <input name="q" value="{{ q }}" placeholder="Tìm tổ chức, liên hệ, license, thiết bị hoặc phiên bản">
     <select name="status_filter"><option value="">Mọi trạng thái</option>{% for s in ['ACTIVE','PENDING','EXPIRED','SUSPENDED','REVOKED','BLOCKED'] %}<option value="{{ s }}"{% if status_filter == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
     <select name="expiry"><option value="">Mọi thời hạn</option><option value="7"{% if expiry == '7' %} selected{% endif %}>Hết hạn trong 7 ngày</option><option value="30"{% if expiry == '30' %} selected{% endif %}>Hết hạn trong 30 ngày</option><option value="expired"{% if expiry == 'expired' %} selected{% endif %}>Đã hết hạn</option><option value="perpetual"{% if expiry == 'perpetual' %} selected{% endif %}>Vĩnh viễn</option></select>
     <button>Tìm</button><a class="button" href="/admin/export/licenses.csv">Xuất CSV</a>
@@ -93,14 +116,20 @@
 
   <div class="section-title"><h2>Thiết bị và trạng thái cập nhật</h2></div>
   <div class="table-wrap"><table>
-    <thead><tr><th>Thiết bị</th><th>Phiên bản</th><th>Lần cuối</th><th>Cập nhật</th><th>Lỗi</th><th>Seat</th></tr></thead>
+    <thead><tr><th>Thiết bị</th><th>Phiên bản</th><th>Lần cuối</th><th>Cập nhật</th><th>Lỗi</th><th>Quản lý</th></tr></thead>
     <tbody>{% for a in activations %}{% set u = updates.get(a.device_id) %}<tr>
-      <td>{{ a.device.device_name or a.device.device_id }}<br><span class="muted">{{ a.device.os_version }} · {{ a.device.architecture }}</span></td>
+      <td>{{ a.device.device_name or a.device.device_id }}<br><span class="muted">{{ a.device.os_version }} · {{ a.device.architecture }} · {{ a.device.status }}</span></td>
       <td>App {{ a.device.app_version or '-' }}<br>Launcher {{ a.device.launcher_version or '-' }}</td><td>{{ a.last_seen }}</td>
       <td>{{ u.result if u else 'Chưa báo cáo' }}{% if u %}<br><span class="muted">{{ u.old_version }} → {{ u.target_version }}</span>{% endif %}</td>
       <td{% if u and u.error_code %} class="bad"{% endif %}>{{ u.error_code if u else '-' }}</td>
-      <td>{% if a.status == 'ACTIVE' and can_support %}<form method="post" action="/admin/activations/{{ a.id }}/reset"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Giải phóng</button></form>{% else %}{{ a.status }}{% endif %}</td>
+      <td class="actions">{% if can_support %}{% if a.status == 'ACTIVE' %}<form method="post" action="/admin/activations/{{ a.id }}/reset"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Giải phóng</button></form>{% endif %}<form method="post" action="/admin/devices/{{ a.device.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="new_status" value="{% if a.device.status == 'BLOCKED' %}ACTIVE{% else %}BLOCKED{% endif %}"><button>{% if a.device.status == 'BLOCKED' %}Mở khóa{% else %}Khóa{% endif %}</button></form>{% else %}{{ a.status }}{% endif %}</td>
     </tr>{% else %}<tr><td colspan="6">Chưa có thiết bị kích hoạt.</td></tr>{% endfor %}</tbody>
+  </table></div>
+
+  <div class="section-title"><h2>Nhật ký quản trị gần đây</h2></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Thời gian</th><th>Hành động</th><th>Đối tượng</th><th>Quản trị viên</th><th>IP</th></tr></thead>
+    <tbody>{% for event in audit_logs %}<tr><td>{{ event.timestamp }}</td><td>{{ event.action }}</td><td>{{ event.target_type }} · {{ event.target_id }}</td><td>{{ event.actor_id or 'system' }}</td><td>{{ event.ip or '-' }}</td></tr>{% else %}<tr><td colspan="5">Chưa có nhật ký quản trị.</td></tr>{% endfor %}</tbody>
   </table></div>
 </main>
 </body>

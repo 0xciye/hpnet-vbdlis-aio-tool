@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .licensing import generate_license_key, license_key_hash, mask_license_key
-from .models import (AuditLog, DeviceStatus, License, LicenseActivation, LicenseEvent,
+from .models import (AuditLog, Device, DeviceStatus, License, LicenseActivation, LicenseEvent,
                      LicenseStatus, LicenseType, Organization, Product)
 
 
@@ -28,6 +28,18 @@ def create_organization(session: Session, *, actor_id: str, data: dict, ip: str 
           target_type="organization", target_id=organization.id,
           new={"code": organization.organization_code, "name": organization.organization_name}, ip=ip)
     return organization
+
+
+def update_organization(session: Session, organization: Organization, *, actor_id: str,
+                        data: dict, ip: str = "") -> None:
+    changes = {key: value.strip() if isinstance(value, str) else value
+               for key, value in data.items() if value is not None}
+    old = {key: getattr(organization, key) for key in changes}
+    for key, value in changes.items():
+        setattr(organization, key, value)
+    audit(session, actor_id=actor_id, action="ORGANIZATION_UPDATED",
+          target_type="organization", target_id=organization.id,
+          old=old, new=changes, ip=ip)
 
 
 def create_license(session: Session, *, actor_id: str, organization_id: str,
@@ -137,3 +149,28 @@ def reset_device(session: Session, activation: LicenseActivation, *, actor_id: s
                              new_value={"status": DeviceStatus.REVOKED}, ip=ip))
     audit(session, actor_id=actor_id, action="DEVICE_RESET", target_type="activation",
           target_id=activation.id, old={"status": old}, new={"status": DeviceStatus.REVOKED}, ip=ip)
+
+
+def set_device_status(session: Session, device: Device, status: DeviceStatus,
+                      *, actor_id: str, ip: str = "") -> None:
+    old = device.status
+    device.status = status
+    blocked_activations = 0
+    if status == DeviceStatus.BLOCKED:
+        now = datetime.now(timezone.utc)
+        activations = session.scalars(select(LicenseActivation).where(
+            LicenseActivation.device_id == device.id,
+            LicenseActivation.status == DeviceStatus.ACTIVE,
+        ).with_for_update()).all()
+        for activation in activations:
+            activation.status = DeviceStatus.BLOCKED
+            activation.revoked_at = now
+            blocked_activations += 1
+            session.add(LicenseEvent(
+                license_id=activation.license_id, actor=actor_id, action="DEVICE_BLOCKED",
+                old_value={"activation_id": activation.id, "status": DeviceStatus.ACTIVE},
+                new_value={"status": DeviceStatus.BLOCKED}, ip=ip,
+            ))
+    audit(session, actor_id=actor_id, action=f"DEVICE_STATUS_{status}",
+          target_type="device", target_id=device.id,
+          old={"status": old}, new={"status": status, "released_seats": blocked_activations}, ip=ip)

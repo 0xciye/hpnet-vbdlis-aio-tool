@@ -5,17 +5,19 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .admin_schemas import (LicenseCreate, LoginRequest, OrganizationCreate,
-                            ProductCreate, RenewalRequest, SeatRequest, StatusRequest,
-                            UpdateReleaseCreate)
+from .admin_schemas import (DeviceStatusRequest, LicenseCreate, LoginRequest,
+                            OrganizationCreate, OrganizationUpdate, ProductCreate,
+                            RenewalRequest, SeatRequest, StatusRequest, UpdateReleaseCreate)
 from .admin_service import (audit, change_seats, create_license, create_organization,
-                            renew_license, reset_device, set_license_status)
+                            renew_license, reset_device, set_device_status,
+                            set_license_status, update_organization)
 from .database import session_dependency
-from .models import (AdminRole, AdminUser, License, LicenseActivation, LicenseStatus,
+from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
+                     DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
                      Organization, Product, UpdateRelease)
 from .update_routes import store_update_release
 from .security import (create_admin_session, require_role, resolve_admin_session,
@@ -109,10 +111,33 @@ def organizations(session: DatabaseSession, admin: Admin, q: str = ""):
         term = f"%{q.strip()}%"
         statement = statement.where(or_(Organization.organization_name.ilike(term),
                                         Organization.organization_code.ilike(term),
-                                        Organization.commune.ilike(term)))
+                                        Organization.commune.ilike(term),
+                                        Organization.contact_phone.ilike(term),
+                                        Organization.contact_email.ilike(term)))
     return [{"id": item.id, "code": item.organization_code, "name": item.organization_name,
              "province": item.province, "district": item.district, "commune": item.commune,
+             "contact_name": item.contact_name, "contact_phone": item.contact_phone,
+             "contact_email": item.contact_email, "notes": item.notes,
              "status": item.status} for item in session.scalars(statement)]
+
+
+@router.patch("/organizations/{organization_id}")
+def organization_update(organization_id: str, payload: OrganizationUpdate, request: Request,
+                        session: DatabaseSession, admin: Admin):
+    authorize(admin, AdminRole.ADMIN)
+    item = session.scalar(select(Organization).where(
+        Organization.id == organization_id).with_for_update())
+    if not item:
+        raise HTTPException(404, detail={"code": "ORGANIZATION_NOT_FOUND"})
+    update_organization(session, item, actor_id=admin.id,
+                        data=payload.model_dump(exclude_unset=True), ip=client_ip(request))
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(409, detail={"code": "ORGANIZATION_CODE_EXISTS"}) from error
+    return {"id": item.id, "code": item.organization_code,
+            "name": item.organization_name, "status": item.status}
 
 
 @router.post("/products", status_code=201)
@@ -220,6 +245,60 @@ def activation_reset(activation_id: str, request: Request,
     reset_device(session, activation, actor_id=admin.id, ip=client_ip(request))
     session.commit()
     return {"id": activation.id, "status": activation.status}
+
+
+@router.get("/devices")
+def devices(session: DatabaseSession, admin: Admin, q: str = "", status_filter: str = ""):
+    statement = select(Device).order_by(Device.last_seen.desc()).limit(200)
+    if q.strip():
+        term = f"%{q.strip()}%"
+        statement = statement.where(or_(Device.device_id.ilike(term), Device.device_name.ilike(term),
+                                        Device.os_version.ilike(term), Device.app_version.ilike(term),
+                                        Device.launcher_version.ilike(term)))
+    if status_filter:
+        statement = statement.where(Device.status == status_filter)
+    result = []
+    for item in session.scalars(statement):
+        active = session.scalar(select(func.count()).select_from(LicenseActivation).where(
+            LicenseActivation.device_id == item.id,
+            LicenseActivation.status == DeviceStatus.ACTIVE,
+        )) or 0
+        update = session.get(DeviceUpdateStatus, item.id)
+        result.append({
+            "id": item.id, "device_id": item.device_id, "device_name": item.device_name,
+            "status": item.status, "os_version": item.os_version,
+            "architecture": item.architecture, "app_version": item.app_version,
+            "launcher_version": item.launcher_version, "last_seen": item.last_seen,
+            "active_licenses": active,
+            "update_result": update.result if update else "",
+            "update_error_code": update.error_code if update else "",
+        })
+    return result
+
+
+@router.post("/devices/{device_id}/status")
+def device_status_change(device_id: str, payload: DeviceStatusRequest, request: Request,
+                         session: DatabaseSession, admin: Admin):
+    authorize(admin, AdminRole.SUPPORT)
+    item = session.scalar(select(Device).where(Device.id == device_id).with_for_update())
+    if not item:
+        raise HTTPException(404, detail={"code": "DEVICE_NOT_FOUND"})
+    set_device_status(session, item, DeviceStatus(payload.status), actor_id=admin.id,
+                      ip=client_ip(request))
+    session.commit()
+    return {"id": item.id, "status": item.status}
+
+
+@router.get("/audit-logs")
+def audit_logs(session: DatabaseSession, admin: Admin, action: str = "", limit: int = 100):
+    statement = select(AuditLog).order_by(AuditLog.timestamp.desc()).limit(max(1, min(limit, 200)))
+    if action.strip():
+        statement = statement.where(AuditLog.action == action.strip())
+    return [{"id": item.id, "actor_id": item.actor_id, "action": item.action,
+             "target_type": item.target_type, "target_id": item.target_id,
+             "old_value": item.old_value, "new_value": item.new_value,
+             "timestamp": item.timestamp, "ip": item.ip, "notes": item.notes}
+            for item in session.scalars(statement)]
 
 
 @router.post("/update-releases", status_code=201)

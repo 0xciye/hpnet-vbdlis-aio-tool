@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import io
 import os
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Form, HTTPException, Request, status
@@ -16,10 +17,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm import selectinload
 
 from .admin_service import (audit, change_seats, create_license, create_organization,
-                            renew_license, reset_device, set_license_status)
+                            renew_license, reset_device, set_device_status,
+                            set_license_status, update_organization)
 from .database import SessionLocal
-from .models import (AdminRole, AdminUser, DeviceStatus, DeviceUpdateStatus,
-                     License, LicenseActivation, LicenseStatus, Organization, Product)
+from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
+                     DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
+                     Organization, OrganizationStatus, Product)
 from .security import (DUMMY_PASSWORD_HASH, check_login_rate_limit, clear_login_failures,
                        create_admin_session, csrf_for_token, login_identity,
                        record_login_failure, require_role, resolve_admin_session,
@@ -111,6 +114,8 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             term = f"%{q.strip()}%"
             licenses = licenses.where(or_(Organization.organization_name.ilike(term),
                                           Organization.organization_code.ilike(term),
+                                          Organization.contact_phone.ilike(term),
+                                          Organization.contact_email.ilike(term),
                                           License.license_key_hint.ilike(term)))
         if status_filter:
             licenses = licenses.where(License.status == status_filter)
@@ -122,11 +127,21 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         elif expiry == "perpetual":
             licenses = licenses.where(License.expires_at.is_(None))
         rows = list(session.scalars(licenses).unique())
-        activations = list(session.scalars(
-            select(LicenseActivation)
-            .options(selectinload(LicenseActivation.device), selectinload(LicenseActivation.license))
-            .order_by(LicenseActivation.last_seen.desc()).limit(100)
-        ))
+        activation_query = (select(LicenseActivation)
+                            .join(LicenseActivation.device)
+                            .join(LicenseActivation.license)
+                            .join(License.organization)
+                            .options(selectinload(LicenseActivation.device),
+                                     selectinload(LicenseActivation.license))
+                            .order_by(LicenseActivation.last_seen.desc()).limit(100))
+        if q.strip():
+            term = f"%{q.strip()}%"
+            activation_query = activation_query.where(or_(
+                Device.device_id.ilike(term), Device.device_name.ilike(term),
+                Device.app_version.ilike(term), Device.launcher_version.ilike(term),
+                Organization.organization_name.ilike(term),
+            ))
+        activations = list(session.scalars(activation_query))
         device_ids = [item.device_id for item in activations]
         updates = {
             item.device_id: item for item in session.scalars(
@@ -156,6 +171,8 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "updates": updates,
             "organizations": list(session.scalars(select(Organization).order_by(Organization.organization_name))),
             "products": list(session.scalars(select(Product).order_by(Product.name))),
+            "audit_logs": list(session.scalars(
+                select(AuditLog).order_by(AuditLog.timestamp.desc()).limit(50))),
         }
         return templates.TemplateResponse(request, "dashboard.html", context)
 
@@ -207,6 +224,32 @@ def organization_create_web(request: Request, csrf: str = Form(...),
     except IntegrityError:
         return redirect("/admin", "Không thể tạo: mã tổ chức đã tồn tại.")
     return redirect("/admin", "Đã tạo tổ chức.")
+
+
+@router.post("/admin/organizations/{organization_id}")
+def organization_update_web(organization_id: str, request: Request, csrf: str = Form(...),
+                            organization_name: str = Form(...), province: str = Form(""),
+                            district: str = Form(""), commune: str = Form(""),
+                            contact_name: str = Form(""), contact_phone: str = Form(""),
+                            contact_email: str = Form(""),
+                            status_value: Literal["ACTIVE", "DISABLED"] = Form(...)):
+    try:
+        with SessionLocal.begin() as session:
+            user = mutation_session(request, session, csrf)
+            authorize_web(user, AdminRole.ADMIN)
+            organization = session.scalar(select(Organization).where(
+                Organization.id == organization_id).with_for_update())
+            if not organization:
+                raise HTTPException(404)
+            update_organization(session, organization, actor_id=user.id, data={
+                "organization_name": organization_name, "province": province,
+                "district": district, "commune": commune, "contact_name": contact_name,
+                "contact_phone": contact_phone, "contact_email": contact_email,
+                "status": OrganizationStatus(status_value),
+            }, ip=request.client.host if request.client else "")
+    except IntegrityError:
+        return redirect("/admin", "Không thể cập nhật tổ chức.")
+    return redirect("/admin", "Đã cập nhật tổ chức.")
 
 
 @router.post("/admin/licenses")
@@ -288,6 +331,20 @@ def activation_reset_web(activation_id: str, request: Request, csrf: str = Form(
         reset_device(session, activation, actor_id=user.id,
                      ip=request.client.host if request.client else "")
     return redirect("/admin", "Đã giải phóng seat của thiết bị.")
+
+
+@router.post("/admin/devices/{device_id}/status")
+def device_status_web(device_id: str, request: Request, csrf: str = Form(...),
+                      new_status: Literal["ACTIVE", "BLOCKED"] = Form(...)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.SUPPORT)
+        device = session.scalar(select(Device).where(Device.id == device_id).with_for_update())
+        if not device:
+            raise HTTPException(404)
+        set_device_status(session, device, DeviceStatus(new_status), actor_id=user.id,
+                          ip=request.client.host if request.client else "")
+    return redirect("/admin", "Đã cập nhật trạng thái thiết bị.")
 
 
 @router.get("/admin/export/licenses.csv")
