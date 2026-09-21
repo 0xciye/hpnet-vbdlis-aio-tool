@@ -204,6 +204,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   the server rejects repeat matching or an order that already has a financial transaction.
 - Admin payment history can be searched by order, customer/contact, full license key, transfer
   content/reference or provider transaction and filtered by business status without SQL.
+- Each first-seen provider event now creates an audit entry for receipt; rejected amount/account/
+  reference events, manual-review fulfillment failures, and successful transaction processing
+  each have separate audit actions. Duplicate deliveries do not create duplicate receipt or
+  processing audit entries.
 - Payments received after the ten-minute order expiry become `MANUAL_REVIEW`, and the public page
   says not to pay again. Admin has a separate audited approval for a verified late payment.
 - Public checkout uses a one-time form token as the order idempotency key. Rapid double-submit and
