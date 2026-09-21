@@ -2,6 +2,8 @@
 import subprocess
 import sys
 import os
+import json
+import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QSettings
@@ -48,6 +50,7 @@ class ToolLauncher(QMainWindow):
         self.latest_worker = None
         self.current_version = str(build_info().get("version", "development"))
         self.license_worker = None
+        self.telemetry_workers = set()
         self.license_status = None
         self.license_error = ""
         self.license_client = None
@@ -140,6 +143,51 @@ class ToolLauncher(QMainWindow):
         self.license_status = status
         self.license_error = ""
         self._update_license_label()
+        self._report_pending_update_transaction()
+
+    def _send_update_telemetry(self, result, *, old_version=None, target_version="",
+                               error_code="", marker=None):
+        client = getattr(self, "license_client", None)
+        if not client or not client.enabled:
+            return
+        from tools.qt_worker import Worker
+        worker = Worker(lambda: client.report_update_status(
+            result, old_version=old_version or self.current_version, target_version=target_version,
+            error_code=error_code), self)
+        self.telemetry_workers.add(worker)
+        if marker is not None:
+            def mark_sent(sent):
+                if sent:
+                    marker.parent.mkdir(parents=True, exist_ok=True)
+                    marker.write_text("sent", encoding="ascii")
+            worker.succeeded.connect(mark_sent)
+        worker.finished.connect(lambda: self.telemetry_workers.discard(worker))
+        worker.start()
+
+    def _report_pending_update_transaction(self):
+        try:
+            from update_diagnostics import updater_data_dir
+            state = json.loads((updater_data_dir() / "state" / "transaction.json")
+                               .read_text(encoding="utf-8-sig"))
+            transaction_id = str(state.get("transaction_id", ""))
+            if not re.fullmatch(r"[0-9a-f]{32}", transaction_id):
+                return
+            result = {"SUCCESS": "SUCCESS", "ROLLED_BACK": "ROLLED_BACK",
+                      "FAILED": "FAILED_INSTALL"}.get(str(state.get("state", "")))
+            if not result:
+                return
+            marker = updater_data_dir() / "state" / f"telemetry-{transaction_id}.sent"
+            if marker.exists():
+                return
+            error_code = "" if result == "SUCCESS" else (
+                "UPDATE_ROLLBACK_TRIGGERED" if result == "ROLLED_BACK"
+                else "UPDATE_REPLACEMENT_FAILED")
+            self._send_update_telemetry(
+                result, old_version=str(state.get("current_version", "")),
+                target_version=str(state.get("target_version", "")),
+                error_code=error_code, marker=marker)
+        except (OSError, ValueError, TypeError):
+            pass
 
     def show_license_dialog(self):
         if not getattr(self, "license_client", None):
@@ -333,6 +381,7 @@ class ToolLauncher(QMainWindow):
             return
         from auto_update import check_for_update
         from tools.qt_worker import Worker
+        self.update_phase = "check"
         self.update_now_button.setEnabled(False)
         self.update_worker = Worker(check_for_update, self)
         self.update_worker.succeeded.connect(self._offer_update)
@@ -340,6 +389,8 @@ class ToolLauncher(QMainWindow):
         self.update_worker.start()
 
     def _offer_update(self, release):
+        self._send_update_telemetry(
+            "CHECK", target_version=(release or {}).get("version", self.current_version))
         if not release:
             self.set_latest_version(self.current_version)
             self.update_now_button.setEnabled(True)
@@ -378,6 +429,7 @@ class ToolLauncher(QMainWindow):
         from auto_update import download_update
         from tools.qt_worker import Worker
         self.pending_update_version = release.get("version", "")
+        self.update_phase = "download"
         self.statusBar().showMessage("Đang tải xuống và kiểm tra bản cập nhật…")
         self.update_progress = QProgressDialog("Đang kết nối để tải bản cập nhật…", "", 0, 0, self)
         self.update_progress.setWindowTitle("Đang cập nhật")
@@ -423,6 +475,13 @@ class ToolLauncher(QMainWindow):
         if "Mã lỗi:" not in details:
             from update_diagnostics import classify_update_error
             details = str(classify_update_error(RuntimeError(details)))
+        code_match = re.search(r"Mã lỗi:\s*([A-Z0-9_]+)", details)
+        phase = getattr(self, "update_phase", "check")
+        result = {"check": "FAILED_CHECK", "download": "FAILED_DOWNLOAD",
+                  "install": "FAILED_INSTALL"}.get(phase, "FAILED_CHECK")
+        self._send_update_telemetry(
+            result, target_version=getattr(self, "pending_update_version", ""),
+            error_code=code_match.group(1) if code_match else "UPDATE_UNKNOWN_ERROR")
         dialog = QMessageBox(self)
         dialog.setIcon(QMessageBox.Warning)
         dialog.setWindowTitle("Không thể cập nhật")
@@ -452,6 +511,7 @@ class ToolLauncher(QMainWindow):
             QTimer.singleShot(0, lambda: self.check_for_updates(manual=True))
 
     def _install_update(self, new_app):
+        self.update_phase = "install"
         if getattr(self, "update_progress", None):
             self.update_progress.setLabelText("Đã tải xong. Đang chuẩn bị cài đặt…")
         try:

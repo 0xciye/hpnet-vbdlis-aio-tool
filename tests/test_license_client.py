@@ -140,3 +140,23 @@ def test_disabled_config_preserves_existing_unlicensed_development_build(tmp_pat
                            protect=protected, unprotect=unprotected)
     assert client.activate().source == "DISABLED"
     assert not client.cache_path.exists()
+
+
+def test_update_telemetry_uses_verified_cached_lease(tmp_path):
+    private, public = signer()
+    clock = [datetime(2026, 9, 21, 10, tzinfo=timezone.utc)]
+    client = make_client(tmp_path, private, public, clock)
+    client.transport = lambda url, payload, timeout: signed_response(
+        private, payload["device_id"], clock[0])
+    client.activate("KEY")
+    sent = []
+    client.transport = lambda url, payload, timeout: sent.append((url, payload, timeout)) or {}
+
+    assert client.report_update_status(
+        "FAILED_DOWNLOAD", old_version="1.0.0", target_version="1.1.0",
+        error_code="UPDATE_NETWORK_ERROR")
+    assert sent[0][0].endswith("/api/v1/updates/status")
+    assert sent[0][1]["lease"] == client._read_cache()["lease"]
+    assert sent[0][1]["error_code"] == "UPDATE_NETWORK_ERROR"
+    with pytest.raises(ValueError):
+        client.report_update_status("not valid!")

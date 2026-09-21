@@ -10,6 +10,7 @@ import json
 import os
 import platform
 from pathlib import Path
+import re
 import secrets
 import socket
 import sys
@@ -270,6 +271,30 @@ class LicenseClient:
 
     def stored_key(self) -> str:
         return str(self._read_cache().get("license_key", ""))
+
+    def report_update_status(self, result: str, *, old_version: str = "",
+                             target_version: str = "", error_code: str = "") -> bool:
+        """Send best-effort updater telemetry using the cached signed lease."""
+        if not self.enabled:
+            return False
+        result = str(result).strip().upper()
+        error_code = str(error_code).strip().upper()
+        if not re.fullmatch(r"[A-Z0-9_]{2,40}", result) or not re.fullmatch(
+                r"[A-Z0-9_]{0,80}", error_code):
+            raise ValueError("Trạng thái cập nhật không hợp lệ.")
+        record = self._read_cache()
+        token = str(record.get("lease", ""))
+        if not token:
+            return False
+        self._verify_lease(token, record=record)
+        self.transport(
+            urljoin(self.config["server_url"].rstrip("/") + "/", "api/v1/updates/status"),
+            {"lease": token, "old_version": str(old_version)[:40],
+             "target_version": str(target_version)[:40], "result": result,
+             "error_code": error_code},
+            float(self.config.get("timeout_seconds", 12)),
+        )
+        return True
 
     def activate(self, license_key: str | None = None) -> LicenseStatus:
         if not self.enabled:

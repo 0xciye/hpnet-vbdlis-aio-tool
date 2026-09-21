@@ -6,7 +6,8 @@ from sqlalchemy.orm import sessionmaker
 
 from server.app.database import Base
 from server.app.main import app
-from server.app.models import AdminRole, AdminUser, AuditLog, License, Organization, Product
+from server.app.models import (AdminRole, AdminUser, AuditLog, DeviceUpdateStatus,
+                               License, Organization, Product)
 from server.app.security import hash_password
 from server.app import web_routes
 
@@ -95,3 +96,15 @@ def test_read_only_dashboard_hides_controls_and_server_rejects_forged_form(tmp_p
     assert forged.status_code == 403
     with factory() as session:
         assert session.scalar(select(Organization)) is None
+
+
+def test_update_checks_are_not_counted_as_failures(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    with factory.begin() as session:
+        session.add(DeviceUpdateStatus(device_id="device-check", result="CHECK"))
+    page, _ = web_login(client)
+    assert re.search(r"Lỗi cập nhật</span><div class=\"metric\">0</div>", page.text)
+    with factory.begin() as session:
+        session.get(DeviceUpdateStatus, "device-check").result = "FAILED_DOWNLOAD"
+    page = client.get("/admin")
+    assert re.search(r"Lỗi cập nhật</span><div class=\"metric bad\">1</div>", page.text)

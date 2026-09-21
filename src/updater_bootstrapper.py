@@ -311,6 +311,11 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as error:
         converted = error if isinstance(error, UpdaterError) else diagnostics.failure(error, phase="replace")
         _show_error(converted)
+        if (args.current / EXE_NAME).is_file():
+            try:
+                subprocess.Popen([str(args.current / EXE_NAME)], cwd=args.current)
+            except OSError as restart_error:
+                diagnostics.event("rollback_restart_failed", detail=str(restart_error))
         return 1
 
 

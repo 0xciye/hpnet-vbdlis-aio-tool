@@ -25,7 +25,12 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert "'auto_update'" in spec and "SUITE_BUILD_INFO" in spec
     assert "branches: [main]" in workflow
     assert "contents: write" in workflow
-    assert "HPNet VBDLIS AIO Tool.zip.sha256" in workflow
+    assert "HPNet.VBDLIS.AIO.Tool.zip.sha256" in workflow
+    assert "UPDATE_SIGNING_PRIVATE_KEY_B64" in workflow
+    assert "sign_update_manifest.py" in workflow
+    assert workflow.index("Publish package before manifest") < workflow.index("gh release upload")
+    assert workflow.index("gh release upload") < workflow.index("--draft=false --latest")
+    assert "update-manifest.json" in workflow
     assert "^v\\d+\\.\\d+\\.\\d+$" in workflow
     assert "v1.3.0" in workflow
     assert "gh release delete" not in workflow

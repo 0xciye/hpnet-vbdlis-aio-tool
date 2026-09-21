@@ -3,7 +3,9 @@ import os
 from pathlib import Path
 
 import pytest
+from unittest.mock import patch
 
+import updater_bootstrapper
 from update_diagnostics import UpdateErrorCode, UpdaterError
 from updater_bootstrapper import (
     EXE_NAME,
@@ -116,3 +118,18 @@ def test_update_lock_recovers_file_owned_by_dead_process(tmp_path):
 def test_write_permission_probe_cleans_up_after_itself(tmp_path):
     assert can_write_directory(tmp_path)
     assert not list(tmp_path.glob(".hpnet-updater-permission-*"))
+
+
+def test_bootstrapper_relaunches_restored_app_after_install_failure(tmp_path):
+    current = app(tmp_path / "install/app", "v1.0.0", "old")
+    staged = app(tmp_path / "download/app", "v1.1.0", "new")
+    error = UpdaterError(UpdateErrorCode.ROLLBACK_TRIGGERED, "restored")
+    with (patch.object(updater_bootstrapper, "install_staged_update", side_effect=error),
+          patch.object(updater_bootstrapper, "_show_error"),
+          patch.object(updater_bootstrapper.subprocess, "Popen") as popen):
+        result = updater_bootstrapper.main([
+            "--current", str(current), "--staged", str(staged),
+            "--current-version", "v1.0.0", "--target-version", "v1.1.0",
+        ])
+    assert result == 1
+    popen.assert_called_once_with([str(current / EXE_NAME)], cwd=current)

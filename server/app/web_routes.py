@@ -134,7 +134,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             )
         } if device_ids else {}
         update_failures = session.scalar(select(func.count()).select_from(DeviceUpdateStatus).where(
-            DeviceUpdateStatus.result.not_in(("", "SUCCESS")))) or 0
+            DeviceUpdateStatus.result.not_in(("", "CHECK", "SUCCESS")))) or 0
         context = {
             "user": user, "csrf": csrf_for_token(token), "message": message, "q": q,
             "status_filter": status_filter, "expiry": expiry,

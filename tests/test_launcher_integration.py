@@ -4,6 +4,7 @@ import os
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -227,6 +228,33 @@ def test_successful_update_handoff_uses_pending_version_without_crashing(hub, tm
     show_version.assert_called_once_with("1.10.0")
     quit_app.assert_called_once_with()
     delayed_exit.assert_called_once()
+
+
+def test_terminal_update_transaction_is_reported_only_once(hub, app, tmp_path, monkeypatch):
+    state_dir = tmp_path / "updater/state"
+    state_dir.mkdir(parents=True)
+    (state_dir / "transaction.json").write_text(json.dumps({
+        "transaction_id": "a" * 32, "state": "ROLLED_BACK",
+        "current_version": "1.9.0", "target_version": "1.10.0",
+    }), encoding="utf-8")
+    monkeypatch.setattr("update_diagnostics.updater_data_dir", lambda: tmp_path / "updater")
+    sent = []
+    hub.license_client = SimpleNamespace(
+        enabled=True,
+        report_update_status=lambda *args, **kwargs: sent.append((args, kwargs)) or True,
+    )
+    hub._report_pending_update_transaction()
+    deadline = time.monotonic() + 2
+    marker = state_dir / f"telemetry-{'a' * 32}.sent"
+    while not marker.exists() and time.monotonic() < deadline:
+        app.processEvents(); time.sleep(.01)
+    assert marker.is_file()
+    assert sent == [(("ROLLED_BACK",), {
+        "old_version": "1.9.0", "target_version": "1.10.0",
+        "error_code": "UPDATE_ROLLBACK_TRIGGERED",
+    })]
+    hub._report_pending_update_transaction()
+    assert len(sent) == 1
 
 
 def test_invalid_license_configuration_blocks_tools_instead_of_bypassing(hub):
