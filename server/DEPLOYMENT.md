@@ -64,3 +64,9 @@ systemctl start hpnet-monitor.service
 ```
 
 It checks all four containers, API HTTPS health, latest backup age (maximum 26 hours), root disk usage (maximum 85%), and at least 14 days of TLS validity. Results are structured JSON in `journalctl -u hpnet-monitor.service`. To receive transition-only alerts, store `HPNET_MONITOR_WEBHOOK_URL=...` in `/etc/hpnet-monitor.env` with mode `0600`; the webhook receives status and error codes only, never application secrets.
+
+## Production license validation
+
+After a server or launcher release, run the disposable Windows E2E flow. Generate a random test key locally, send it to `python -m server.ops.license_e2e_fixture prepare` through standard input, set the same value only in the temporary `HPNET_E2E_LICENSE_KEY` process environment, and run `tools/run_license_e2e.py`. Always pipe the key to `license_e2e_fixture finalize` in a `finally` block and then remove the environment variable.
+
+The validation uses HTTPS and the production Ed25519 public key, allocates three seats, rejects PC04, deactivates PC02, activates PC04, verifies the DPAPI-protected offline lease, exercises the real Qt launcher license gate, and reports update telemetry. The fixture output always redacts the key; finalization tests renewal and suspend/resume before revoking the disposable license. The revoked record and its audit history intentionally remain available for support evidence.
