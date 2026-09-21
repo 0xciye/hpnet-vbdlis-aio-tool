@@ -15,7 +15,8 @@ from server.app import payments, web_routes
 from server.app.database import Base
 from server.app.main import app
 from server.app.models import (AdminRole, AdminUser, AuditLog, License, Organization, PaymentOrder,
-                               PaymentPlan, PaymentTransaction, PaymentTransactionStatus, Product)
+                               PaymentPlan, PaymentTransaction, PaymentTransactionStatus, Product,
+                               SupportSetting)
 from server.app.security import hash_password
 
 
@@ -137,6 +138,21 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
         assert session.scalar(select(func.count()).select_from(License)) == 1
         key = payments.decrypt_license_key(session.get(PaymentOrder, order_id).encrypted_license_key)
     assert key in client.get(f"/pay/{token}").text
+
+
+def test_payment_page_includes_configured_support_and_disabled_buy_is_explained(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    with factory.begin() as session:
+        session.add(SupportSetting(setting_key="public", phone="0901234567",
+                                   show_phone=True))
+    monkeypatch.setenv("SEPAY_ENABLED", "false")
+    buy = client.get("/buy")
+    assert "Thanh toán tự động đang tạm đóng" in buy.text
+    assert "Chưa có gói đang mở bán" not in buy.text
+    monkeypatch.setenv("SEPAY_ENABLED", "true")
+    token, _, _, _ = create_public_order(client, factory)
+    checkout = client.get(f"/pay/{token}")
+    assert "0901234567" in checkout.text
 
 
 def test_double_submit_reuses_one_public_payment_order(tmp_path, monkeypatch):

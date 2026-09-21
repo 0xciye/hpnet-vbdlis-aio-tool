@@ -520,12 +520,14 @@ def payment_page(public_token: str, request: Request):
         if order.status == PaymentOrderStatus.PENDING and expires_at < datetime.now(timezone.utc):
             order.status = PaymentOrderStatus.EXPIRED
             session.commit()
+        support = session.scalar(select(SupportSetting).where(
+            SupportSetting.setting_key == "public"))
         return templates.TemplateResponse(request, "public/payment.html", {
             "order": order, "qr_url": payment_qr_url(order),
             "bank_account": required_setting("SEPAY_BANK_ACCOUNT"),
             "bank_code": required_setting("SEPAY_BANK_CODE"),
             "account_holder": os.environ.get("SEPAY_ACCOUNT_HOLDER", ""),
-            "support": None, "latest": None,
+            "support": support, "latest": None,
             "license_key": (decrypt_license_key(order.encrypted_license_key)
                             if order.status == PaymentOrderStatus.PAID and
                             order.encrypted_license_key else ""),

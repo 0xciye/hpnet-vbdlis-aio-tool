@@ -201,3 +201,19 @@ def test_support_stays_empty_until_admin_explicitly_publishes_channel(tmp_path, 
         setting = session.scalar(select(SupportSetting))
         assert setting.show_phone and not setting.show_email
     app.dependency_overrides.clear()
+
+
+def test_public_support_uses_configured_zalo_contact(tmp_path, monkeypatch):
+    client, _ = setup_platform(tmp_path, monkeypatch)
+    csrf = login(client)
+    updated = client.post("/admin/settings/support", data={
+        "csrf": csrf, "display_name": "Người hỗ trợ", "phone": "0901234567",
+        "zalo": "https://zalo.me/0901234567", "email": "", "facebook": "",
+        "support_hours": "", "preferred_channel": "zalo", "show_phone": "true",
+        "show_zalo": "true",
+    }, follow_redirects=False)
+    assert updated.status_code == 303
+    page = client.get("/support")
+    assert "0901234567" in page.text
+    assert "0325616882" not in page.text
+    app.dependency_overrides.clear()
