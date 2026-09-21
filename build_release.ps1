@@ -101,7 +101,7 @@ try {
         & (Join-Path $projectRoot 'tools\sign_windows_binaries.ps1') `
             -AppFolder $appFolder -Require:$RequireAuthenticode
     } elseif ($ValidationOnly) {
-        Write-Warning 'Validation build chưa ký Authenticode; production workflow bắt buộc phải ký.'
+        Write-Warning 'Validation build chưa ký Authenticode; SmartScreen có thể cảnh báo. Ed25519 manifest và SHA-256 vẫn bắt buộc.'
     }
     $env:APPDATA = (New-Item -ItemType Directory -Path (Join-Path $buildRoot 'smoke-appdata')).FullName
     $env:QT_QPA_PLATFORM = 'offscreen'

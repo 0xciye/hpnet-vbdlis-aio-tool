@@ -79,6 +79,50 @@ def test_move_failure_after_backup_restores_previous_version(tmp_path):
     assert UpdateTransaction.load(state).state == TransactionState.ROLLED_BACK
 
 
+def test_locked_file_before_swap_keeps_current_and_preserves_specific_error(tmp_path):
+    current = app(tmp_path / "install/app", "v1.0.0", "old")
+    staged = app(tmp_path / "download/app", "v1.1.0", "new")
+    state = tmp_path / "state/transaction.json"
+
+    def locked_move(_source, _destination):
+        error = PermissionError("The process cannot access the file because it is being used")
+        error.winerror = 32
+        raise error
+
+    with pytest.raises(UpdaterError) as caught:
+        install_staged_update(current, staged, "v1.1.0", state_path=state,
+                              health_check=lambda *_: True, move=locked_move)
+
+    assert caught.value.code == UpdateErrorCode.FILE_LOCKED
+    assert (current / "marker.txt").read_text() == "old"
+    transaction = UpdateTransaction.load(state)
+    assert transaction.state == TransactionState.ROLLED_BACK
+    assert not Path(transaction.prepared_path).exists()
+
+
+def test_access_denied_with_detected_locked_file_reports_file_and_process(tmp_path, monkeypatch):
+    current = app(tmp_path / "install/app", "v1.0.0", "old")
+    staged = app(tmp_path / "download/app", "v1.1.0", "new")
+    locked = current / "marker.txt"
+    monkeypatch.setattr(updater_bootstrapper, "find_locked_files", lambda _root: [locked])
+    monkeypatch.setattr(updater_bootstrapper, "locking_processes",
+                        lambda _paths: ["Example.exe PID 42"])
+
+    def denied(_source, _destination):
+        error = PermissionError("Access denied")
+        error.winerror = 5
+        raise error
+
+    with pytest.raises(UpdaterError) as caught:
+        install_staged_update(current, staged, "v1.1.0",
+                              state_path=tmp_path / "state/transaction.json",
+                              health_check=lambda *_: True, move=denied)
+
+    assert caught.value.code == UpdateErrorCode.FILE_LOCKED
+    assert str(locked) in caught.value.detail
+    assert "Example.exe PID 42" in caught.value.detail
+
+
 def test_startup_recovery_restores_backup_after_power_loss(tmp_path):
     current = tmp_path / "install/app"
     backup = app(tmp_path / "install/app.backup-tx", "v1.0.0", "old")

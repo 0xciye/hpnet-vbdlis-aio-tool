@@ -186,10 +186,10 @@ def classify_update_error(error: BaseException, *, phase: str = "") -> UpdaterEr
         code = UpdateErrorCode.PROXY_ERROR
     elif isinstance(error, (TimeoutError,)) or "timed out" in lowered or "quá 20 phút" in lowered:
         code = UpdateErrorCode.TIMEOUT
-    elif isinstance(error, PermissionError) or getattr(error, "winerror", None) == 5:
-        code = UpdateErrorCode.PERMISSION_DENIED
     elif getattr(error, "winerror", None) in {32, 33} or "being used by another process" in lowered:
         code = UpdateErrorCode.FILE_LOCKED
+    elif isinstance(error, PermissionError) or getattr(error, "winerror", None) == 5:
+        code = UpdateErrorCode.PERMISSION_DENIED
     elif getattr(error, "winerror", None) == 112 or "no space left" in lowered or "disk full" in lowered:
         code = UpdateErrorCode.DISK_FULL
     elif "sha-256" in lowered or "checksum" in lowered:

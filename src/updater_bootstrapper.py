@@ -14,7 +14,8 @@ import sys
 import time
 from uuid import uuid4
 
-from update_diagnostics import UpdateErrorCode, UpdaterDiagnostics, UpdaterError, updater_data_dir
+from update_diagnostics import (UpdateErrorCode, UpdaterDiagnostics, UpdaterError,
+                                classify_update_error, updater_data_dir)
 
 
 APP_FOLDER = "HPNET & VBDLIS Tools"
@@ -168,6 +169,95 @@ def can_write_directory(path: Path) -> bool:
         return False
 
 
+def find_locked_files(root: Path, limit: int = 10) -> list[Path]:
+    if os.name != "nt" or not root.is_dir():
+        return []
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                            wintypes.HANDLE)
+    create_file.restype = wintypes.HANDLE
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = (wintypes.HANDLE,)
+    close_handle.restype = wintypes.BOOL
+    invalid = wintypes.HANDLE(-1).value
+    locked = []
+    for path in root.rglob("*"):
+        if not path.is_file() or path.is_symlink():
+            continue
+        ctypes.set_last_error(0)
+        handle = create_file(str(path), 0x80000000, 0, None, 3, 0x80, None)
+        if handle == invalid:
+            if ctypes.get_last_error() in {5, 32, 33}:
+                locked.append(path)
+                if len(locked) >= limit:
+                    break
+        else:
+            close_handle(handle)
+    return locked
+
+
+def locking_processes(paths: list[Path]) -> list[str]:
+    if os.name != "nt" or not paths:
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    class UniqueProcess(ctypes.Structure):
+        _fields_ = (("pid", wintypes.DWORD), ("started", wintypes.FILETIME))
+
+    class ProcessInfo(ctypes.Structure):
+        _fields_ = (("process", UniqueProcess), ("app_name", wintypes.WCHAR * 256),
+                    ("service_name", wintypes.WCHAR * 64), ("app_type", wintypes.DWORD),
+                    ("status", wintypes.ULONG), ("session_id", wintypes.DWORD),
+                    ("restartable", wintypes.BOOL))
+
+    restart = ctypes.WinDLL("Rstrtmgr", use_last_error=True)
+    restart.RmStartSession.argtypes = (ctypes.POINTER(wintypes.DWORD), wintypes.DWORD,
+                                       wintypes.LPWSTR)
+    restart.RmStartSession.restype = wintypes.DWORD
+    restart.RmRegisterResources.argtypes = (wintypes.DWORD, wintypes.UINT,
+                                            ctypes.POINTER(wintypes.LPCWSTR), wintypes.UINT,
+                                            ctypes.POINTER(UniqueProcess), wintypes.UINT,
+                                            ctypes.POINTER(wintypes.LPCWSTR))
+    restart.RmRegisterResources.restype = wintypes.DWORD
+    restart.RmGetList.argtypes = (wintypes.DWORD, ctypes.POINTER(wintypes.UINT),
+                                  ctypes.POINTER(wintypes.UINT), ctypes.POINTER(ProcessInfo),
+                                  ctypes.POINTER(wintypes.DWORD))
+    restart.RmGetList.restype = wintypes.DWORD
+    restart.RmEndSession.argtypes = (wintypes.DWORD,)
+    restart.RmEndSession.restype = wintypes.DWORD
+    session = wintypes.DWORD()
+    key = ctypes.create_unicode_buffer(33)
+    if restart.RmStartSession(ctypes.byref(session), 0, key) != 0:
+        return []
+    try:
+        resources = (wintypes.LPCWSTR * len(paths))(*(str(path) for path in paths))
+        if restart.RmRegisterResources(session, len(paths), resources, 0, None, 0, None) != 0:
+            return []
+        needed = wintypes.UINT()
+        count = wintypes.UINT()
+        reasons = wintypes.DWORD()
+        result = restart.RmGetList(session, ctypes.byref(needed), ctypes.byref(count),
+                                   None, ctypes.byref(reasons))
+        if result == 0:
+            return []
+        if result != 234 or not needed.value:  # ERROR_MORE_DATA
+            return []
+        records = (ProcessInfo * needed.value)()
+        count.value = needed.value
+        if restart.RmGetList(session, ctypes.byref(needed), ctypes.byref(count),
+                             records, ctypes.byref(reasons)) != 0:
+            return []
+        return [f"{record.app_name or 'Unknown'} PID {record.process.pid}"
+                for record in records[:count.value]]
+    finally:
+        restart.RmEndSession(session)
+
+
 def relaunch_elevated(arguments: list[str]) -> bool:
     if os.name != "nt" or not getattr(sys, "frozen", False):
         return False
@@ -264,6 +354,16 @@ def install_staged_update(current: Path, staged: Path, expected_version: str, *,
                         shutil.rmtree(old_backup, ignore_errors=True)
             return transaction
         except Exception as error:
+            locked = find_locked_files(current) if getattr(error, "winerror", None) in {5, 32, 33} else []
+            if locked:
+                owners = locking_processes(locked)
+                detail = "File: " + ", ".join(str(path) for path in locked)
+                detail += "; Tiến trình: " + (", ".join(owners) if owners else "không xác định")
+                original = UpdaterError(UpdateErrorCode.FILE_LOCKED, detail)
+                diagnostics.event("locked_files", files=locked, processes=owners)
+            else:
+                original = error if isinstance(error, UpdaterError) else classify_update_error(
+                    error, phase="replace")
             transaction.transition(TransactionState.ROLLBACK, str(error)[:500], state_path)
             try:
                 if installed_new and current.exists():
@@ -274,8 +374,15 @@ def install_staged_update(current: Path, staged: Path, expected_version: str, *,
                     move(backup, current)
                 transaction.transition(TransactionState.ROLLED_BACK, "previous version restored", state_path)
                 diagnostics.event("rollback_complete", target_version=expected_version,
-                                  code=UpdateErrorCode.ROLLBACK_TRIGGERED.value)
-                raise UpdaterError(UpdateErrorCode.ROLLBACK_TRIGGERED, str(error)) from error
+                                  code=(UpdateErrorCode.ROLLBACK_TRIGGERED.value if swapped_old
+                                        else original.code.value))
+                if not swapped_old:
+                    shutil.rmtree(prepared, ignore_errors=True)
+                    raise original
+                raise UpdaterError(
+                    UpdateErrorCode.ROLLBACK_TRIGGERED,
+                    f"{original.code.value}: {original.detail or str(error)}",
+                ) from error
             except UpdaterError:
                 raise
             except Exception as rollback_error:

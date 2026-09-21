@@ -44,6 +44,9 @@ def test_error_classifier_produces_stable_support_codes():
     assert classify_update_error(proxy, phase="manifest").code == UpdateErrorCode.PROXY_ERROR
     assert classify_update_error(ValueError("Mã SHA-256 không khớp"), phase="download").code == UpdateErrorCode.CHECKSUM_MISMATCH
     assert "Mã lỗi: UPDATE_TIMEOUT" in str(classify_update_error(TimeoutError("slow"), phase="download"))
+    locked = PermissionError("The process cannot access the file because it is being used by another process")
+    locked.winerror = 32
+    assert classify_update_error(locked, phase="replace").code == UpdateErrorCode.FILE_LOCKED
 
 
 def test_support_bundle_contains_only_diagnostic_log_and_state_folders(tmp_path):

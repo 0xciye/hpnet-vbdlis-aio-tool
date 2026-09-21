@@ -8,3 +8,6 @@ def test_packaged_updater_e2e_harness_covers_real_health_and_rollback():
     assert "launcher_help" in script
     assert "ROLLBACK_TRIGGERED" in script and "ROLLED_BACK" in script
     assert "Ứng Dụng HPNet" in script
+    assert "ExclusiveWindowsFile" in script
+    assert "UpdateErrorCode.FILE_LOCKED" in script
+    assert '"retry_after_unlock": TransactionState.SUCCESS.value' in script

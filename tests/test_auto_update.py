@@ -256,10 +256,12 @@ def test_download_resumes_after_connection_is_interrupted(tmp_path, monkeypatch)
     requests = []
 
     class Response(BytesIO):
-        def __init__(self, data, status, length, interrupt=False):
+        def __init__(self, data, status, length, interrupt=False, content_range=""):
             super().__init__(data)
             self.status = status
-            self.headers = {"Content-Length": str(length)}
+            self.headers = {"Content-Length": str(length), "ETag": '"package-v1"'}
+            if content_range:
+                self.headers["Content-Range"] = content_range
             self.interrupt = interrupt
 
         def getcode(self):
@@ -273,7 +275,8 @@ def test_download_resumes_after_connection_is_interrupted(tmp_path, monkeypatch)
                 raise ConnectionResetError("connection reset")
             return super().read(size)
 
-    responses = iter((Response(content, 200, 6, True), Response(content[3:], 206, 3)))
+    responses = iter((Response(content, 200, 6, True),
+                      Response(content[3:], 206, 3, content_range="bytes 3-5/6")))
 
     def open_response(request, timeout):
         requests.append(request)
@@ -286,6 +289,53 @@ def test_download_resumes_after_connection_is_interrupted(tmp_path, monkeypatch)
 
     assert target.read_bytes() == content
     assert requests[1].get_header("Range") == "bytes=3-"
+    assert requests[1].get_header("If-range") == '"package-v1"'
+    assert not target.with_name(target.name + ".resume.json").exists()
+
+
+def test_download_discards_partial_when_server_returns_wrong_content_range(tmp_path, monkeypatch):
+    content = b"abcdef"
+    requests = []
+    sleeps = []
+
+    class Response(BytesIO):
+        def __init__(self, data, status, headers, interrupt=False):
+            super().__init__(data)
+            self.status = status
+            self.headers = headers
+            self.interrupt = interrupt
+
+        def getcode(self):
+            return self.status
+
+        def read(self, size=-1):
+            if self.interrupt:
+                self.interrupt = False
+                return super().read(3)
+            if self.tell() == 3 and len(self.getvalue()) == 6:
+                raise ConnectionResetError("connection reset")
+            return super().read(size)
+
+    responses = iter((
+        Response(content, 200, {"Content-Length": "6", "ETag": '"v1"'}, True),
+        Response(content[3:], 206, {"Content-Length": "3", "Content-Range": "bytes 2-4/6",
+                                    "ETag": '"v1"'}),
+        Response(content, 200, {"Content-Length": "6", "ETag": '"v1"'}),
+    ))
+
+    def open_response(request, timeout):
+        requests.append(request)
+        return next(responses)
+
+    monkeypatch.setattr(auto_update, "urlopen", open_response)
+    monkeypatch.setattr(auto_update.time, "sleep", sleeps.append)
+    target = tmp_path / "update.zip"
+    auto_update._download("https://example.test/update.zip", target)
+
+    assert target.read_bytes() == content
+    assert requests[1].get_header("Range") == "bytes=3-"
+    assert requests[2].get_header("Range") is None
+    assert sleeps == [2, 5]
 
 
 @pytest.mark.parametrize("folder", [APP_FOLDER, "HPNet máy mới"])

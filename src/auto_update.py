@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path, PurePosixPath
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -30,7 +30,8 @@ RELEASES_API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page
 MAX_DOWNLOAD_BYTES = 1_000_000_000
 MAX_EXTRACTED_BYTES = 2_000_000_000
 MAX_DOWNLOAD_SECONDS = 20 * 60
-MAX_DOWNLOAD_ATTEMPTS = 5
+DOWNLOAD_RETRY_DELAYS = (2, 5, 15, 30)
+MAX_DOWNLOAD_ATTEMPTS = len(DOWNLOAD_RETRY_DELAYS) + 1
 MAX_RELEASE_NOTES_CHARS = 8_000
 INSTALL_DISK_OVERHEAD = 100 * 1024 * 1024
 UPDATE_CONFIG_NAME = "update_config.json"
@@ -423,6 +424,16 @@ def fetch_latest_version():
 
 def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
     diagnostics = UpdaterDiagnostics()
+    resume_path = target.with_name(target.name + ".resume.json")
+    url_hash = hashlib.sha256(str(url).encode("utf-8")).hexdigest()
+    try:
+        resume = json.loads(resume_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, TypeError):
+        resume = {}
+    if target.exists() and resume.get("url_hash") != url_hash:
+        target.unlink(missing_ok=True)
+        resume_path.unlink(missing_ok=True)
+        resume = {}
     total = target.stat().st_size if target.exists() else 0
     started = time.monotonic()
     last_error = None
@@ -432,6 +443,9 @@ def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
         headers = {"User-Agent": "HPNet-VBDLIS-AIO-Updater"}
         if total:
             headers["Range"] = f"bytes={total}-"
+            validator = resume.get("etag") or resume.get("last_modified")
+            if validator:
+                headers["If-Range"] = str(validator)
         request = Request(url, headers=headers)
         try:
             with urlopen(request, timeout=30) as response:
@@ -439,12 +453,59 @@ def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
                 resumed = total > 0 and status == 206
                 if total and not resumed:
                     total = 0
+                    resume = {}
+                    resume_path.unlink(missing_ok=True)
+                content_range = str(response.headers.get("Content-Range", ""))
+                range_match = re.fullmatch(r"bytes\s+(\d+)-(\d+)/(\d+|\*)", content_range,
+                                           re.IGNORECASE)
+                if status == 206 and not resumed:
+                    resumed = bool(range_match and total == 0 and int(range_match.group(1)) == 0)
+                if resumed:
+                    response_validator = (response.headers.get("ETag") or
+                                          response.headers.get("Last-Modified"))
+                    previous_validator = resume.get("etag") or resume.get("last_modified")
+                    start = int(range_match.group(1)) if range_match else -1
+                    end = int(range_match.group(2)) if range_match else -1
+                    declared = (int(range_match.group(3)) if range_match and
+                                range_match.group(3) != "*" else 0)
+                    reported_length = int(response.headers.get("Content-Length", "0") or 0)
+                    valid_range = bool(range_match and start == total and end >= start and
+                                       (not declared or end < declared) and
+                                       (not reported_length or reported_length == end - start + 1))
+                    valid_validator = not (previous_validator and response_validator and
+                                           previous_validator != response_validator)
+                    if not valid_range or not valid_validator:
+                        diagnostics.event("download_resume_rejected", url=url, attempt=attempt,
+                                          content_range=content_range,
+                                          validator_changed=not valid_validator)
+                        target.unlink(missing_ok=True)
+                        resume_path.unlink(missing_ok=True)
+                        total = 0
+                        resume = {}
+                        raise ConnectionError("Máy chủ trả dữ liệu resume không khớp file đang tải.")
+                elif status == 206:
+                    target.unlink(missing_ok=True)
+                    resume_path.unlink(missing_ok=True)
+                    total = 0
+                    resume = {}
+                    raise ConnectionError("Máy chủ trả Content-Range không hợp lệ.")
                 remaining = int(response.headers.get("Content-Length", "0") or 0)
-                expected_total = total + remaining if remaining else 0
+                declared_total = (int(range_match.group(3))
+                                  if range_match and range_match.group(3) != "*" else 0)
+                expected_total = declared_total or (total + remaining if remaining else 0)
                 diagnostics.event("download_http_result", url=url, attempt=attempt, status=status,
                                   resumed=resumed, expected_bytes=expected_total)
                 if expected_total > limit:
                     raise ValueError("Bản cập nhật vượt quá giới hạn dung lượng an toàn.")
+                resume = {
+                    "url_hash": url_hash,
+                    "etag": str(response.headers.get("ETag", "")),
+                    "last_modified": str(response.headers.get("Last-Modified", "")),
+                    "expected_total": expected_total,
+                }
+                temporary_resume = resume_path.with_suffix(resume_path.suffix + ".tmp")
+                temporary_resume.write_text(json.dumps(resume), encoding="utf-8")
+                os.replace(temporary_resume, resume_path)
                 if progress:
                     progress(total, expected_total)
                 with target.open("ab" if resumed else "wb") as output:
@@ -457,8 +518,9 @@ def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
                         output.write(chunk)
                         if progress:
                             progress(total, expected_total)
-                if expected_total and total < expected_total:
+                if expected_total and total != expected_total:
                     raise ConnectionError("Máy chủ ngắt dữ liệu trước khi tải xong.")
+                resume_path.unlink(missing_ok=True)
                 diagnostics.event("download_complete", url=url, bytes=total,
                                   elapsed_seconds=round(time.monotonic() - started, 3))
                 return
@@ -470,18 +532,23 @@ def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
             last_error = error
             total = target.stat().st_size if target.exists() else 0
             if attempt < MAX_DOWNLOAD_ATTEMPTS:
+                delay = DOWNLOAD_RETRY_DELAYS[attempt - 1]
                 diagnostics.event("download_retry", url=url, attempt=attempt,
                                   exception=type(error).__name__, downloaded_bytes=total,
-                                  delay_seconds=attempt)
-                time.sleep(attempt)
+                                  delay_seconds=delay)
+                time.sleep(delay)
         except (IncompleteRead, OSError, URLError) as error:
             last_error = error
+            if isinstance(error, HTTPError) and error.code == 416:
+                target.unlink(missing_ok=True)
+                resume_path.unlink(missing_ok=True)
             total = target.stat().st_size if target.exists() else 0
             if attempt < MAX_DOWNLOAD_ATTEMPTS:
+                delay = DOWNLOAD_RETRY_DELAYS[attempt - 1]
                 diagnostics.event("download_retry", url=url, attempt=attempt,
                                   exception=type(error).__name__, downloaded_bytes=total,
-                                  delay_seconds=attempt)
-                time.sleep(attempt)
+                                  delay_seconds=delay)
+                time.sleep(delay)
     failure = ConnectionError(
         f"Mạng bị ngắt khi tải bản cập nhật. Đã thử lại {MAX_DOWNLOAD_ATTEMPTS} lần; hãy kiểm tra mạng rồi thử lại."
     )
