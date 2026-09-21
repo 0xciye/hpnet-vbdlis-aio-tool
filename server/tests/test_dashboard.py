@@ -1,4 +1,5 @@
 import re
+from urllib.parse import unquote
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -116,6 +117,20 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     with factory() as session:
         assert session.get(Organization, organization.id).status == "DISABLED"
         assert session.get(Device, device_id).status == DeviceStatus.BLOCKED
+
+    deleted = client.post(f"/admin/licenses/{license_id}/delete", data={
+        "csrf": csrf,
+    }, follow_redirects=False)
+    assert deleted.status_code == 303
+    assert "Đã xóa key khỏi danh sách" in unquote(deleted.headers["location"])
+    page = client.get("/admin")
+    assert "CUSTOM-COMMERCIAL-KEY" not in page.text
+    with factory() as session:
+        item = session.get(License, license_id)
+        assert item.status == "REVOKED"
+        assert item.deleted_at is not None
+        assert any(log.action == "LICENSE_HIDDEN" and log.target_id == license_id
+                   for log in session.scalars(select(AuditLog)))
 
 
 def test_read_only_dashboard_hides_controls_and_server_rejects_forged_form(tmp_path, monkeypatch):
