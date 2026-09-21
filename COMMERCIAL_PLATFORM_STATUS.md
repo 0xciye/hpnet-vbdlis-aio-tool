@@ -16,7 +16,9 @@ the immutable baseline of the old architecture.
 ## Git Status
 
 - Branch: `feature/production-platform`.
-- Current verified commit when this report was created: `cd8bfc4` plus this report commit.
+- The authoritative revision is the pushed branch HEAD (`git rev-parse HEAD`); this report is
+  updated and committed with each completed production increment rather than embedding a stale
+  self-referential commit ID.
 - Remote: `origin`, GitHub repository `0xciye/hpnet-vbdlis-aio-tool`.
 - Generated QA and executable artifacts are ignored. Legacy untracked Inno Setup research
   files are intentionally not part of the commercial NSIS build.
