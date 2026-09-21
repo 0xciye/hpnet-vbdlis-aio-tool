@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import re
+from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -16,6 +17,14 @@ from server.app.security import hash_password
 
 
 PASSWORD = "VeryStrongPassword!123"
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_release_base_url_is_not_forced_to_the_marketing_domain():
+    compose = (ROOT / "server" / "compose.yaml").read_text(encoding="utf-8")
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    assert "PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}" in compose
+    assert "PUBLIC_BASE_URL=https://license.example.com" in example
 
 
 def setup_platform(tmp_path, monkeypatch):

@@ -23,7 +23,7 @@ services:
     env_file: ../.env
     environment:
       TRUSTED_PROXY_IPS: 172.16.0.0/12
-      PUBLIC_BASE_URL: https://${PUBLIC_SITE_DOMAIN}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
       RELEASE_STORAGE_DIR: /app/data/releases
     volumes:
       - release_files:/app/data/releases
