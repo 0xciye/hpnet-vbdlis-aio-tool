@@ -216,6 +216,17 @@ def test_license_processing_failure_is_manual_review_and_retryable(tmp_path, mon
         assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.PROCESSED
 
 
+def test_public_payment_page_warns_not_to_pay_again_for_manual_review(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    token, order_id, code, amount = create_public_order(client, factory)
+    with factory.begin() as session:
+        session.get(PaymentOrder, order_id).status = "MANUAL_REVIEW"
+    page = client.get(f"/pay/{token}")
+    assert page.status_code == 200
+    assert "không chuyển khoản thêm lần nữa" in page.text
+    assert code not in page.text or "Quét QR để thanh toán" not in page.text
+
+
 def test_webhook_rejects_replayed_timestamp(tmp_path, monkeypatch):
     client, factory = setup_payments(tmp_path, monkeypatch)
     _, _, code, amount = create_public_order(client, factory)
