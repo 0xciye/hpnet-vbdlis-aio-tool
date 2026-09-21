@@ -190,3 +190,16 @@ def test_bootstrapper_relaunches_restored_app_after_install_failure(tmp_path):
         ])
     assert result == 1
     popen.assert_called_once_with([str(current / EXE_NAME)], cwd=current)
+
+
+def test_bootstrapper_skip_launch_supports_headless_validation(tmp_path):
+    current = app(tmp_path / "install/app", "v1.0.0", "old")
+    staged = app(tmp_path / "download/app", "v1.1.0", "new")
+    with (patch.object(updater_bootstrapper, "install_staged_update"),
+          patch.object(updater_bootstrapper.subprocess, "Popen") as popen):
+        result = updater_bootstrapper.main([
+            "--current", str(current), "--staged", str(staged),
+            "--target-version", "v1.1.0", "--skip-launch",
+        ])
+    assert result == 0
+    popen.assert_not_called()

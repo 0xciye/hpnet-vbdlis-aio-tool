@@ -400,6 +400,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--required-disk-space", type=int, default=0)
     parser.add_argument("--wait-pid", type=int, default=0)
     parser.add_argument("--elevated", action="store_true")
+    parser.add_argument("--skip-launch", action="store_true",
+                        help="Do not relaunch the application after validation/install.")
     args = parser.parse_args(argv)
     if args.wait_pid:
         for _ in range(120):
@@ -423,12 +425,13 @@ def main(argv: list[str] | None = None) -> int:
         install_staged_update(args.current, args.staged, args.target_version,
                               current_version=args.current_version,
                               required_disk_space=args.required_disk_space)
-        subprocess.Popen([str(args.current / EXE_NAME)], cwd=args.current)
+        if not args.skip_launch:
+            subprocess.Popen([str(args.current / EXE_NAME)], cwd=args.current)
         return 0
     except Exception as error:
         converted = error if isinstance(error, UpdaterError) else diagnostics.failure(error, phase="replace")
         _show_error(converted)
-        if (args.current / EXE_NAME).is_file():
+        if not args.skip_launch and (args.current / EXE_NAME).is_file():
             try:
                 subprocess.Popen([str(args.current / EXE_NAME)], cwd=args.current)
             except OSError as restart_error:
@@ -437,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _show_error(error: BaseException) -> None:
-    if os.name != "nt":
+    if os.name != "nt" or os.environ.get("HPNET_UPDATER_HEADLESS") == "1":
         return
     try:
         import ctypes

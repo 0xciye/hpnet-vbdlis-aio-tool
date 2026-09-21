@@ -11,3 +11,5 @@ def test_packaged_updater_e2e_harness_covers_real_health_and_rollback():
     assert "ExclusiveWindowsFile" in script
     assert "UpdateErrorCode.FILE_LOCKED" in script
     assert '"retry_after_unlock": TransactionState.SUCCESS.value' in script
+    assert '"frozen_bootstrapper": TransactionState.SUCCESS.value' in script
+    assert "HPNET_UPDATER_HEADLESS" in script and "--skip-launch" in script

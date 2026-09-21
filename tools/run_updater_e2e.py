@@ -7,6 +7,7 @@ from ctypes import wintypes
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -124,6 +125,41 @@ def run(packaged: Path, work_root: Path | None = None) -> dict:
         if retry.state != TransactionState.SUCCESS.value:
             raise AssertionError("Updater không chạy lại được sau khi file hết khóa.")
 
+        updater_exe = packaged / "_internal" / "HPNet Updater.exe"
+        if not updater_exe.is_file():
+            raise AssertionError("Gói kiểm thử thiếu HPNet Updater.exe.")
+        frozen_current = old_app(root / "frozen" / "Ứng Dụng HPNet", packaged)
+        frozen_data = root / "frozen-localappdata"
+        environment = {**os.environ, "LOCALAPPDATA": str(frozen_data),
+                       "HPNET_UPDATER_HEADLESS": "1"}
+        command = [str(updater_exe), "--current", str(frozen_current),
+                   "--staged", str(packaged), "--current-version", "e2e-old",
+                   "--target-version", version, "--skip-launch"]
+        frozen = subprocess.run(command, env=environment, timeout=120,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if frozen.returncode != 0 or metadata(frozen_current)["version"] != version:
+            raise AssertionError("Bootstrapper EXE không cài được package hợp lệ.")
+
+        frozen_locked = old_app(root / "frozen-locked" / "Ứng Dụng HPNet", packaged)
+        locked_command = [str(updater_exe), "--current", str(frozen_locked),
+                          "--staged", str(packaged), "--current-version", "e2e-old",
+                          "--target-version", version, "--skip-launch"]
+        with ExclusiveWindowsFile(frozen_locked / EXE_NAME):
+            frozen_failure = subprocess.run(
+                locked_command, env=environment, timeout=120,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if frozen_failure.returncode == 0 or not (frozen_locked / "old-version.marker").is_file():
+            raise AssertionError("Bootstrapper EXE không bảo vệ bản cũ khi launcher bị khóa.")
+        logs = frozen_data / "HPNet VBDLIS AIO Tool" / "Updater" / "logs"
+        log_text = "\n".join(path.read_text(encoding="utf-8-sig") for path in logs.glob("*.log"))
+        if "UPDATE_FILE_LOCKED" not in log_text or EXE_NAME not in log_text:
+            raise AssertionError("Bootstrapper EXE không ghi đúng chẩn đoán file khóa.")
+        frozen_retry = subprocess.run(
+            locked_command, env=environment, timeout=120,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if frozen_retry.returncode != 0 or metadata(frozen_locked)["version"] != version:
+            raise AssertionError("Bootstrapper EXE không retry được sau khi mở khóa.")
+
         return {
             "status": "PASS",
             "version": version,
@@ -131,6 +167,9 @@ def run(packaged: Path, work_root: Path | None = None) -> dict:
             "failed_health_check": TransactionState.ROLLED_BACK.value,
             "locked_file": UpdateErrorCode.FILE_LOCKED.value,
             "retry_after_unlock": TransactionState.SUCCESS.value,
+            "frozen_bootstrapper": TransactionState.SUCCESS.value,
+            "frozen_lock_diagnostic": UpdateErrorCode.FILE_LOCKED.value,
+            "frozen_retry_after_unlock": TransactionState.SUCCESS.value,
             "unicode_and_space_path": True,
         }
 
