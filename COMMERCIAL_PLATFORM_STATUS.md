@@ -15,7 +15,7 @@ the immutable baseline of the old architecture.
 
 ## Git Status
 
-- Branch: `feature/production-platform`.
+- Branch: `main` (the production branch; `feature/production-platform` remains synchronized).
 - The authoritative revision is the pushed branch HEAD (`git rev-parse HEAD`); this report is
   updated and committed with each completed production increment rather than embedding a stale
   self-referential commit ID.
@@ -53,6 +53,9 @@ independently controlled by authorized Admin users.
   Internal Server Error. If a legacy license Fernet setting is malformed but the compatible
   payment Fernet key is valid, the service safely falls back to that key; both-invalid remains
   an explicit `LICENSE_KEY_STORAGE_UNAVAILABLE` response.
+- License-key decryption now tries every configured valid Fernet key, so rotating the dedicated
+  license key does not make legacy keys disappear from the Admin dashboard. Invalid storage
+  configuration is reported as a controlled API 503 or an actionable dashboard warning.
 - Public support details are reused on the payment page, the support page renders the configured
   Zalo/phone value instead of a hard-coded contact, and `/buy` explains when automatic payment
   is intentionally disabled.
@@ -232,7 +235,7 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 563 passed, 4 skipped, 108 subtests passed
+- Full desktop/QA/server suite: 566 passed, 4 skipped, 108 subtests passed
   (`--import-mode=importlib --basetemp .pytest-full-support-payment`).
 - Dashboard/API license-management regression includes web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
@@ -252,6 +255,9 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Live Admin smoke: PASS. Logged in through the production web UI, created a disposable custom key,
   confirmed the complete key was visible to Admin, then deleted/revoked it and confirmed it was
   hidden from the active list. No disposable key remains.
+- Post-rotation key-storage hardening: PASS. The six changed server files were backed up, deployed,
+  rebuilt and their SHA-256 hashes matched the workstation; the VPS API became healthy and
+  `/health` returned HTTP 200.
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
 - Live website browser smoke: PASS on Chrome at 1366×768 and 390×844. Home, download, buy and
   support pages returned HTTP 200 without horizontal overflow; the mobile menu exposed Product,
