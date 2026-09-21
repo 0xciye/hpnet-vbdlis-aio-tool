@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import hashlib
+import hmac
 import os
 import secrets
 
@@ -84,6 +85,15 @@ def resolve_admin_session(session: Session, token: str,
 def require_role(user: AdminUser, minimum: AdminRole) -> None:
     if ROLE_LEVEL[AdminRole(user.role)] < ROLE_LEVEL[minimum]:
         raise PermissionError("Tài khoản không có quyền thực hiện thao tác này.")
+
+
+def csrf_for_token(token: str) -> str:
+    return hmac.new(_session_secret().encode("utf-8"),
+                    ("csrf\0" + token).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def verify_csrf(token: str, csrf: str) -> bool:
+    return bool(csrf) and hmac.compare_digest(csrf_for_token(token), csrf)
 
 
 def login_identity(username: str, ip: str) -> str:

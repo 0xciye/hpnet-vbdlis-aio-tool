@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HPNet License Manager</title>
+  <style>
+    :root{--blue:#1769e0;--ink:#172033;--muted:#66738a;--line:#dfe5ee;--bg:#f4f7fb;--bad:#a31d1d}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+    header{background:#12203a;color:white;padding:16px 4vw;display:flex;align-items:center;justify-content:space-between}
+    header h1{font-size:20px;margin:0}.wrap{width:min(1440px,92vw);margin:24px auto}
+    .cards{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:12px}
+    .card,.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:18px}
+    .metric{font-size:28px;font-weight:800;margin-top:6px}.muted{color:var(--muted)}.bad{color:var(--bad)}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
+    h2{font-size:17px;margin:0 0 14px}input,select,button,a.button{padding:9px 10px;border:1px solid #cbd4e1;border-radius:7px;font:inherit}
+    button,a.button{background:var(--blue);border:0;color:white;font-weight:650;cursor:pointer;text-decoration:none;display:inline-block}
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.row>*{flex:1;min-width:120px}
+    .message{background:#e9f7ed;color:#176b31;padding:12px;border-radius:8px;margin-bottom:14px;white-space:pre-wrap}
+    table{width:100%;border-collapse:collapse;margin-top:16px;background:white}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+    th{color:var(--muted);font-size:12px;text-transform:uppercase}.actions form{display:inline-flex;margin:2px}.actions input{width:70px}
+    .search{display:flex;gap:8px;margin:18px 0}.search input{flex:1}.section-title{display:flex;align-items:center;justify-content:space-between;margin-top:24px}
+    .section-title h2{margin:0}.pill{display:inline-block;border-radius:20px;background:#eef3fa;padding:3px 8px;font-size:12px}
+    @media(max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}.table-wrap{overflow:auto}}
+    @media(max-width:600px){.cards{grid-template-columns:repeat(2,1fr)}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>HPNet License Manager</h1>
+  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Đăng xuất {{ user.username }}</button></form>
+</header>
+<main class="wrap">
+  {% if message %}<div class="message">{{ message }}</div>{% endif %}
+  <section class="cards">
+    <div class="card"><span class="muted">Khách hàng</span><div class="metric">{{ organization_count }}</div></div>
+    <div class="card"><span class="muted">License</span><div class="metric">{{ license_count }}</div></div>
+    <div class="card"><span class="muted">Đang hoạt động</span><div class="metric">{{ active_count }}</div></div>
+    <div class="card"><span class="muted">Hết hạn ≤30 ngày</span><div class="metric">{{ expiring_count }}</div></div>
+    <div class="card"><span class="muted">Thiết bị kích hoạt</span><div class="metric">{{ device_count }}</div></div>
+    <div class="card"><span class="muted">Lỗi cập nhật</span><div class="metric{% if update_failure_count %} bad{% endif %}">{{ update_failure_count }}</div></div>
+  </section>
+
+  {% if can_manage %}
+  <section class="grid">
+    <div class="panel">
+      <h2>Tạo tổ chức</h2>
+      <form method="post" action="/admin/organizations">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="row"><input name="organization_code" placeholder="Mã tổ chức" required><input name="organization_name" placeholder="Tên tổ chức" required></div>
+        <div class="row"><input name="province" placeholder="Tỉnh/TP"><input name="district" placeholder="Quận/huyện"><input name="commune" placeholder="Xã/phường"></div>
+        <button>Tạo tổ chức</button>
+      </form>
+    </div>
+    <div class="panel">
+      <h2>Tạo license</h2>
+      <form method="post" action="/admin/licenses">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="row"><select name="organization_id" required><option value="">Chọn tổ chức</option>{% for o in organizations %}<option value="{{ o.id }}">{{ o.organization_name }}</option>{% endfor %}</select><select name="product_id" required><option value="">Chọn sản phẩm</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+        <div class="row"><input name="seats" type="number" min="1" value="1" placeholder="Seat"><input name="duration_days" type="number" min="1" value="365" placeholder="Số ngày"><input name="custom_key" placeholder="Key riêng (để trống = tự tạo)"></div>
+        <label><input name="perpetual" type="checkbox" value="true" style="width:auto"> Vĩnh viễn</label>
+        <button>Tạo license</button>
+      </form>
+    </div>
+    {% if can_manage_products %}
+    <div class="panel">
+      <h2>Tạo sản phẩm</h2>
+      <form method="post" action="/admin/products">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="row"><input name="code" placeholder="Mã sản phẩm" required><input name="name" placeholder="Tên sản phẩm" required></div>
+        <button>Tạo sản phẩm</button>
+      </form>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <form class="search">
+    <input name="q" value="{{ q }}" placeholder="Tìm tổ chức, mã tổ chức hoặc license">
+    <select name="status_filter"><option value="">Mọi trạng thái</option>{% for s in ['ACTIVE','PENDING','EXPIRED','SUSPENDED','REVOKED','BLOCKED'] %}<option value="{{ s }}"{% if status_filter == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    <select name="expiry"><option value="">Mọi thời hạn</option><option value="7"{% if expiry == '7' %} selected{% endif %}>Hết hạn trong 7 ngày</option><option value="30"{% if expiry == '30' %} selected{% endif %}>Hết hạn trong 30 ngày</option><option value="expired"{% if expiry == 'expired' %} selected{% endif %}>Đã hết hạn</option><option value="perpetual"{% if expiry == 'perpetual' %} selected{% endif %}>Vĩnh viễn</option></select>
+    <button>Tìm</button><a class="button" href="/admin/export/licenses.csv">Xuất CSV</a>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>License</th><th>Tổ chức</th><th>Trạng thái</th><th>Hết hạn</th><th>Seat</th><th>Thao tác</th></tr></thead>
+      <tbody>{% for l in licenses %}<tr>
+        <td>{{ l.license_key_hint }}<br><span class="muted">{{ l.license_type }}</span></td><td>{{ l.organization.organization_name }}</td><td><span class="pill">{{ l.status }}</span></td><td>{{ l.expires_at or 'Vĩnh viễn' }}</td><td>{{ l.activations|selectattr('status','equalto','ACTIVE')|list|length }}/{{ l.seat_limit }}</td>
+        <td class="actions">{% if can_manage %}<form method="post" action="/admin/licenses/{{ l.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><select name="new_status"><option>ACTIVE</option><option>SUSPENDED</option><option>REVOKED</option><option>BLOCKED</option></select><button>Lưu</button></form><form method="post" action="/admin/licenses/{{ l.id }}/renew"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="days" type="number" min="0" value="30"><input name="months" type="hidden" value="0"><button>Gia hạn</button></form><form method="post" action="/admin/licenses/{{ l.id }}/seats"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="seats" type="number" min="1" value="{{ l.seat_limit }}"><button>Seat</button></form>{% else %}<span class="muted">Chỉ đọc</span>{% endif %}</td>
+      </tr>{% else %}<tr><td colspan="6">Chưa có dữ liệu.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+
+  <div class="section-title"><h2>Thiết bị và trạng thái cập nhật</h2></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Thiết bị</th><th>Phiên bản</th><th>Lần cuối</th><th>Cập nhật</th><th>Lỗi</th><th>Seat</th></tr></thead>
+    <tbody>{% for a in activations %}{% set u = updates.get(a.device_id) %}<tr>
+      <td>{{ a.device.device_name or a.device.device_id }}<br><span class="muted">{{ a.device.os_version }} · {{ a.device.architecture }}</span></td>
+      <td>App {{ a.device.app_version or '-' }}<br>Launcher {{ a.device.launcher_version or '-' }}</td><td>{{ a.last_seen }}</td>
+      <td>{{ u.result if u else 'Chưa báo cáo' }}{% if u %}<br><span class="muted">{{ u.old_version }} → {{ u.target_version }}</span>{% endif %}</td>
+      <td{% if u and u.error_code %} class="bad"{% endif %}>{{ u.error_code if u else '-' }}</td>
+      <td>{% if a.status == 'ACTIVE' and can_support %}<form method="post" action="/admin/activations/{{ a.id }}/reset"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Giải phóng</button></form>{% else %}{{ a.status }}{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="6">Chưa có thiết bị kích hoạt.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</main>
+</body>
+</html>

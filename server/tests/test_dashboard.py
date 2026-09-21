@@ -1,0 +1,97 @@
+import re
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from server.app.database import Base
+from server.app.main import app
+from server.app.models import AdminRole, AdminUser, AuditLog, License, Organization, Product
+from server.app.security import hash_password
+from server.app import web_routes
+
+
+PASSWORD = "VeryStrongPassword!123"
+
+
+def setup_dashboard(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'dashboard.db'}",
+                           connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(web_routes, "SessionLocal", factory)
+    monkeypatch.setenv("SESSION_SECRET", "test-session-secret-that-is-longer-than-32-bytes")
+    with factory.begin() as session:
+        session.add_all([
+            AdminUser(username="root-admin", password_hash=hash_password(PASSWORD),
+                      role=AdminRole.SUPER_ADMIN),
+            AdminUser(username="viewer", password_hash=hash_password(PASSWORD),
+                      role=AdminRole.READ_ONLY),
+        ])
+    return TestClient(app, base_url="https://testserver"), factory
+
+
+def web_login(client, username="root-admin"):
+    response = client.post("/admin/login", data={"username": username, "password": PASSWORD},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    cookie = response.headers["set-cookie"]
+    assert "HttpOnly" in cookie and "Secure" in cookie and "SameSite=strict" in cookie
+    page = client.get("/admin")
+    assert page.status_code == 200
+    match = re.search(r'name="csrf" value="([a-f0-9]+)"', page.text)
+    assert match
+    return page, match.group(1)
+
+
+def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    page, csrf = web_login(client)
+    assert "HPNet License Manager" in page.text
+    assert page.headers["Cache-Control"] == "no-store"
+    assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
+
+    denied = client.post("/admin/organizations", data={
+        "csrf": "invalid", "organization_code": "DENIED", "organization_name": "Denied",
+    })
+    assert denied.status_code == 403
+
+    assert client.post("/admin/products", data={
+        "csrf": csrf, "code": "HPNET", "name": "HPNet VBDLIS",
+    }, follow_redirects=False).status_code == 303
+    assert client.post("/admin/organizations", data={
+        "csrf": csrf, "organization_code": "UBND-TEST", "organization_name": "TEST UBND Xã",
+        "province": "Hải Phòng", "district": "", "commune": "Xã kiểm thử",
+    }, follow_redirects=False).status_code == 303
+
+    with factory() as session:
+        organization = session.scalar(select(Organization))
+        product = session.scalar(select(Product))
+    created = client.post("/admin/licenses", data={
+        "csrf": csrf, "organization_id": organization.id, "product_id": product.id,
+        "seats": "3", "duration_days": "7", "custom_key": "CUSTOM-COMMERCIAL-KEY",
+    })
+    assert created.status_code == 200
+    assert "CUSTOM-COMMERCIAL-KEY" in created.text
+    assert "CUSTOM-COMMERCIAL-KEY" not in str(created.url)
+
+    exported = client.get("/admin/export/licenses.csv")
+    assert exported.status_code == 200
+    assert "CUSTOM-COMMERCIAL-KEY" not in exported.text
+    assert "TEST UBND Xã" in exported.text
+    with factory() as session:
+        item = session.scalar(select(License))
+        assert item.license_key_hash != "CUSTOM-COMMERCIAL-KEY"
+        assert session.scalars(select(AuditLog)).all()
+
+
+def test_read_only_dashboard_hides_controls_and_server_rejects_forged_form(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    page, csrf = web_login(client, "viewer")
+    assert "Tạo tổ chức" not in page.text
+    forged = client.post("/admin/organizations", data={
+        "csrf": csrf, "organization_code": "FORGED", "organization_name": "Forged",
+    })
+    assert forged.status_code == 403
+    with factory() as session:
+        assert session.scalar(select(Organization)) is None
