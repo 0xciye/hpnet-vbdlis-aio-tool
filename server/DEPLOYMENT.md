@@ -32,6 +32,8 @@ The backup container creates a PostgreSQL custom-format dump every 24 hours and 
 
 Copy backups off the VPS. A backup remaining only on the same VPS is not disaster recovery. Separately protect the license/update signing private keys and `.env`.
 
+For a Windows support workstation, deploy `server/ops/export_backup.sh` to the VPS and schedule `server/ops/pull_verified_backup.ps1` under the same Windows account that owns the SSH key. It validates `pg_restore --list` before export, verifies size and SHA-256 after transfer, encrypts with AES-256-CBC plus HMAC-SHA256, and protects the 512-bit local master key with Windows DPAPI CurrentUser. The workstation retains 7 daily, 4 weekly, and 3 monthly encrypted copies. Test `-Mode Restore` while logged in as that Windows account; DPAPI intentionally prevents another account or a copied key file from decrypting the archive.
+
 ## Restore drill
 
 Run the routine drill against a uniquely named temporary database while production stays online:
