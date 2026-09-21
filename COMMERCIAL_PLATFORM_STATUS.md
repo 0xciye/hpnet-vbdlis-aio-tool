@@ -1,0 +1,209 @@
+# Commercial platform status
+
+Verified: 2026-09-21. This document records current evidence; it does not turn an
+untested item into a production claim. `COMMERCIAL_PLATFORM_PHASE0_AUDIT.md` remains
+the immutable baseline of the old architecture.
+
+## Existing Architecture
+
+- Python 3.14/PySide6 Windows desktop suite packaged by PyInstaller.
+- A minimal external `HPNet Updater.exe` performs file replacement outside the launcher.
+- FastAPI/Jinja2 license API and admin UI, PostgreSQL 18, Alembic, Caddy and Docker Compose.
+- Production API/admin: `https://license.ciyetools.me`.
+- Application binaries remain separate from `%LOCALAPPDATA%` license, updater, logs and
+  user state.
+
+## Git Status
+
+- Branch: `feature/production-platform`.
+- Current verified commit when this report was created: `cd8bfc4` plus this report commit.
+- Remote: `origin`, GitHub repository `0xciye/hpnet-vbdlis-aio-tool`.
+- Generated QA and executable artifacts are ignored. Legacy untracked Inno Setup research
+  files are intentionally not part of the commercial NSIS build.
+
+## GitHub Latest Source
+
+The feature branch is pushed to GitHub after every completed increment. Production source
+on the VPS is deployed from the same committed files. The desktop customer rollout remains
+disabled in `src/license_config.json` and `src/update_config.json` until the remaining gates
+below are closed.
+
+## Changes Merged
+
+- Structured updater diagnostics and Vietnamese error codes.
+- Signed manifest, SHA-256, semantic versions and stable/beta/internal channels.
+- Durable resumable download, bounded retry, staging, disk/runtime/architecture checks.
+- External updater, transaction state, single-instance protection, health check, rollback,
+  recovery and signed repair mode.
+- Organization/license/seat/device server, signed leases and offline cache.
+- Admin dashboard, roles, audit log, CSV export, device and update-status views.
+- Public release portal, internal release upload, support settings and NSIS installer.
+- VPS HTTPS deployment, migrations, backup retention, restore procedure and monitoring.
+- Machine-bound Windows admin-account utility for creating administrators and resetting
+  passwords.
+
+## License Architecture
+
+The PostgreSQL server is authoritative. A license belongs to an organization and product,
+has a status, term/perpetual type, seat limit, expiration and configurable offline grace.
+Activation is serialized with a database row lock; device allocation cannot exceed the seat
+limit. The server signs short-lived Ed25519 leases. The client contains only the public key
+and stores its lease/key record with Windows DPAPI CurrentUser protection.
+
+Production E2E evidence on 2026-09-21:
+
+- TEST UBND Xã, seven-day license, three seats.
+- PC01/PC02/PC03 returned seat sequence 1/2/3.
+- PC04 returned `SEAT_LIMIT_REACHED`.
+- PC02 was deactivated and PC04 then activated successfully.
+- Offline signed lease, DPAPI cache, real launcher gate and update telemetry passed.
+- Renewal +30 days and suspend/resume passed; the disposable license was then revoked.
+- At least one active perpetual license exists and perpetual-display logic is covered.
+
+## Update Architecture
+
+Launcher -> signed manifest -> compatibility/disk check -> durable resumable download ->
+SHA-256 -> safe ZIP extraction -> staging -> external updater -> backup/swap -> frozen
+health check -> success or automatic rollback. A persisted transaction file supports startup
+recovery. Customer clients use `stable`; preview validation uses `internal`.
+
+## Root Causes Found In Old Updater
+
+Confirmed source-level causes included destructive delete-before-success replacement, no
+rollback, no health check, no transaction state/mutex, weak lock reporting, protected-folder
+permission failure, hidden random PowerShell/EDR exposure, non-durable `%TEMP%` downloads,
+unsafe HTTP Range append, inadequate retry/timeouts, no disk preflight, no signed manifest,
+GitHub-only distribution, generic proxy/TLS/network failures, no runtime/architecture policy,
+no repair/support bundle/error codes/telemetry, redundant startup requests and unbounded
+temporary artifacts. The old logging was insufficient to identify one specific failed customer
+machine; that diagnostic gap itself was a confirmed root cause.
+
+## Database Schema
+
+Alembic head is `4d7c68a56fd2`. Core tables cover organizations, products, licenses,
+activations, devices, license events, admin users/sessions/login throttles, audit logs, update
+releases, device update status and public support settings. PostgreSQL is reachable only on the
+private Compose network.
+
+## Launcher Changes
+
+The launcher has a license status/activation UI, organization/expiration/seat/offline display,
+minimum-version enforcement, non-blocking update progress, retry, copy diagnostics, open logs,
+diagnostic bundle and repair actions. License and update rollout switches remain off in the
+current customer build by design.
+
+## Bootstrapper / Updater Changes
+
+`HPNet Updater.exe` is separately packaged and never replaces itself while executing from the
+installed directory. It detects locked files, preserves the old installation until validation,
+records state and logs, runs the packaged health check and restores the prior version on failure.
+
+## Admin Dashboard
+
+HTTPS admin login uses Argon2id-compatible framework hashing, secure sessions, CSRF, rate
+limiting and SUPER_ADMIN/ADMIN/SUPPORT/READ_ONLY authorization. It supports organization,
+license, renewal, seat, activation/device, update status, audit, CSV, release and public-support
+workflows. A separate machine-bound EXE calls the SUPER_ADMIN-only create/reset APIs.
+
+## Server Deployment
+
+Ubuntu VPS services are `api`, `db`, `caddy` and `backup`. Caddy serves HTTPS. The API applies
+migrations before health becomes ready. Release storage is a dedicated named volume whose
+ownership is initialized as root and then the process drops to UID 100/GID 101 before Alembic
+and Uvicorn. Backup startup waits for API health so it cannot race a migration.
+
+## Security
+
+Private signing keys, database/session secrets and publish token stay in the VPS/GitHub secret
+environment and are not committed. License leases and update manifests use separate Ed25519
+keys. TLS verification is never disabled. Package paths and ZIP members are validated. Logs
+redact secrets and full license keys. Authenticode is not enabled because no commercial code-
+signing certificate is available; SmartScreen reputation warnings therefore remain possible.
+
+## Offline License Logic
+
+Offline execution requires a valid signed cached lease, correct device ID, non-expired lease,
+supported app/launcher version and no detected trusted-time rollback. A perpetual license has
+no fake far-future expiration but still receives a short offline lease and must periodically
+contact the server.
+
+## Update Verification
+
+Production internal release `1.4.0-preview.1` was uploaded through the real HTTPS admin route.
+The disposable admin was removed. Stable product version remained `1.0.0`; stable manifest and
+public latest download remained unavailable, so no customer received the preview. The client
+then verified the production Ed25519 manifest, downloaded 124,922,369 bytes over HTTPS,
+verified SHA-256 `fbc76994...f6bb3`, staged the package and installed it successfully.
+
+## Rollback / Recovery
+
+Packaged E2E passed normal install, forced health-check failure -> `ROLLED_BACK`, locked launcher
+-> `UPDATE_FILE_LOCKED`, retry after unlock -> `SUCCESS`, frozen-bootstrapper install and
+Unicode/space-containing paths. Long-path support is intentionally excluded per user request.
+
+## Tests Executed
+
+- Full repository: 526 passed, 4 skipped, 108 subtests passed.
+- Production license E2E: PASS.
+- Production release-upload E2E: PASS.
+- Production signed network update E2E: PASS.
+- Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
+- PostgreSQL custom dump restore drill: PASS at Alembic `4d7c68a56fd2`; restored organization,
+  license, admin and release tables into a uniquely named temporary database, then removed it.
+
+## Failed Tests Fixed
+
+- Internal/beta publishing incorrectly changed the stable product version.
+- Release links were forced to the marketing domain before its DNS was ready.
+- Docker release volume was root-owned while the API correctly ran unprivileged.
+- Backup could run before API migrations completed and produced an older-schema dump.
+
+## Build Commands
+
+```powershell
+$env:PYTHONPATH = 'src'
+.\.venv\Scripts\python.exe -m pytest -q --import-mode=importlib
+.\build_release.ps1 -ReleaseId validation-YYYYMMDD-HHMMSS -SkipDesktopCopy -ValidationOnly
+.\installer\build-installer.ps1 -Version VERSION
+.\tools\build_admin_account_tool.ps1
+```
+
+## Deployment Commands
+
+```bash
+cd /opt/hpnet-license-platform/server
+docker compose --env-file ../.env config -q
+docker compose --env-file ../.env up -d --build
+docker compose --env-file ../.env ps
+```
+
+## Release Commands
+
+Use the admin release page or the GitHub release workflow. Upload the package before exposing
+its manifest. Validate previews with:
+
+```powershell
+.\.venv\Scripts\python.exe tools\run_release_e2e.py --installer INSTALLER --package ZIP --version VERSION
+.\.venv\Scripts\python.exe tools\run_network_update_e2e.py
+```
+
+## Backup / Restore
+
+The backup container produces and validates PostgreSQL custom-format dumps with 7 daily,
+4 weekly and approximately 3 monthly retention. `server/ops/restore.sh` is reserved for an
+explicit production restore. Routine drills restore the newest dump to a uniquely prefixed
+temporary database, query critical tables and Alembic revision, and drop only that database.
+The host monitor timer runs every five minutes.
+
+## Remaining Issues
+
+1. Run NSIS install/upgrade/uninstall on a disposable Windows VM with Program Files/UAC and
+   verify shortcuts, Installed Apps and preservation of AppData/license.
+2. No Authenticode certificate exists; executables remain unsigned at the Windows trust layer.
+3. `ciyetools.me` and `www.ciyetools.me` still point away from the VPS. Browser automation was
+   unavailable (`Codex auth token is unavailable`); production release URLs therefore use the
+   working `license.ciyetools.me` origin.
+4. Public support contact fields intentionally remain blank until the owner supplies and approves
+   real contact details.
+5. Customer rollout remains disabled until the stable installer is accepted and a deliberate
+   stable release is published. Do not enable it from an internal preview.
