@@ -43,7 +43,11 @@ def test_installer_smoke_workflow_covers_upgrade_and_appdata_preservation():
     assert "obsolete.bin" in smoke and "fixture-version.txt" in smoke
     assert "LOCALAPPDATA" in smoke and "INSTALLER_SMOKE_PASS" in smoke
     assert "Máy này đã có HPNet" in smoke
+    assert "CommonDesktopDirectory" in smoke and "CommonPrograms" in smoke
+    assert "InstallLocation" in smoke and "DisplayVersion" in smoke
+    assert "Program Files" in smoke and "Installed Apps" in smoke
     assert ".\\installer\\smoke-test.ps1" in workflow
+    assert "timeout-minutes: 10" in workflow
 
 
 def test_installer_support_links_use_the_live_https_origin():
