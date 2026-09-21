@@ -10,6 +10,5 @@ COPY server /app/server
 COPY src/tools/vbdlis_excel_builder/docs/assets /app/src/tools/vbdlis_excel_builder/docs/assets
 RUN chmod +x /app/server/entrypoint.sh && chown -R hpnet:hpnet /app
 
-USER hpnet
 EXPOSE 8000
 ENTRYPOINT ["/app/server/entrypoint.sh"]

@@ -477,9 +477,12 @@ def release_create_web(
                   new={"version": release.version, "channel": release.channel,
                        "status": release.status},
                   ip=request.client.host if request.client else "")
-    except (ValueError, IntegrityError) as error:
+    except (ValueError, IntegrityError, OSError) as error:
         if release_id:
-            delete_release_files(release_id)
+            try:
+                delete_release_files(release_id)
+            except OSError:
+                pass
         return redirect("/admin/releases", f"Không thể lưu phiên bản: {error}")
     message = (f"Phiên bản {version} đã được phát hành."
                if action == "publish" else f"Đã lưu bản nháp {version}.")

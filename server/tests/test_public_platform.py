@@ -27,6 +27,15 @@ def test_release_base_url_is_not_forced_to_the_marketing_domain():
     assert "PUBLIC_BASE_URL=https://license.example.com" in example
 
 
+def test_release_volume_is_prepared_before_api_drops_root_privileges():
+    dockerfile = (ROOT / "server" / "Dockerfile").read_text(encoding="utf-8")
+    entrypoint = (ROOT / "server" / "entrypoint.sh").read_text(encoding="utf-8")
+    assert "USER hpnet" not in dockerfile
+    assert 'chown -R hpnet:hpnet "$release_dir"' in entrypoint
+    assert "setpriv --reuid=hpnet --regid=hpnet --init-groups" in entrypoint
+    assert entrypoint.index("setpriv --reuid=hpnet") < entrypoint.index("python -m alembic")
+
+
 def setup_platform(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'platform.db'}",
                            connect_args={"check_same_thread": False})
@@ -130,6 +139,27 @@ def test_internal_release_does_not_replace_stable_product_versions(tmp_path, mon
     assert client.get("/api/v1/updates/HPNET-VBDLIS/stable/manifest").status_code == 404
     assert client.get("/api/v1/updates/HPNET-VBDLIS/internal/manifest").status_code == 200
     assert "1.5.0-preview.1" not in client.get("/download").text
+    app.dependency_overrides.clear()
+
+
+def test_release_storage_error_is_reported_without_server_error(tmp_path, monkeypatch):
+    client, factory = setup_platform(tmp_path, monkeypatch)
+    csrf = login(client)
+    with factory() as session:
+        product_id = session.scalar(select(Product)).id
+
+    def storage_denied(*_args, **_kwargs):
+        raise PermissionError("release storage is not writable")
+
+    monkeypatch.setattr(web_routes, "save_upload", storage_denied)
+    response = client.post("/admin/releases", data={
+        "csrf": csrf, "product_id": product_id, "version": "1.5.1",
+        "channel": "internal", "minimum_supported_version": "1.3.0",
+        "minimum_launcher_version": "1.2.0", "action": "draft",
+    }, files={"installer": ("setup.exe", b"MZtest", "application/octet-stream")},
+       follow_redirects=False)
+    assert response.status_code == 303
+    assert "release%20storage%20is%20not%20writable" in response.headers["location"]
     app.dependency_overrides.clear()
 
 
