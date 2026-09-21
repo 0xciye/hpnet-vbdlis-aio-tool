@@ -1,0 +1,129 @@
+from datetime import datetime, timezone
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from server.app.database import Base, session_dependency
+from server.app.main import app
+from server.app.models import AdminRole, AdminUser, AuditLog, License
+from server.app.security import hash_password
+
+
+PASSWORD = "VeryStrongPassword!123"
+
+
+def setup_admin_api(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'admin.db'}",
+                           connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setenv("SESSION_SECRET", "test-session-secret-that-is-longer-than-32-bytes")
+
+    def override():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[session_dependency] = override
+    with factory() as session:
+        session.add_all([
+            AdminUser(username="root-admin", password_hash=hash_password(PASSWORD),
+                      role=AdminRole.SUPER_ADMIN),
+            AdminUser(username="viewer", password_hash=hash_password(PASSWORD),
+                      role=AdminRole.READ_ONLY),
+        ])
+        session.commit()
+    return TestClient(app), factory
+
+
+def login(client, username="root-admin"):
+    response = client.post("/api/v1/admin/login", json={"username": username, "password": PASSWORD})
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def test_admin_end_to_end_create_custom_license_and_manage_it(tmp_path, monkeypatch):
+    client, factory = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    organization = client.post("/api/v1/admin/organizations", headers=headers, json={
+        "organization_code": "UBND-TEST", "organization_name": "TEST UBND Xã",
+        "province": "Hải Phòng", "commune": "Xã kiểm thử",
+    })
+    assert organization.status_code == 201
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "HPNET", "name": "HPNet VBDLIS", "minimum_supported_version": "1.0.0",
+        "minimum_launcher_version": "1.0.0",
+    })
+    assert product.status_code == 201
+    created = client.post("/api/v1/admin/licenses", headers=headers, json={
+        "organization_id": organization.json()["id"], "product_id": product.json()["id"],
+        "seats": 3, "starts_at": datetime.now(timezone.utc).isoformat(),
+        "duration_days": 7, "custom_key": "XA-TANPHU-2026",
+    })
+    assert created.status_code == 201
+    assert created.json()["license_key"] == "XA-TANPHU-2026"
+    license_id = created.json()["id"]
+
+    listing = client.get("/api/v1/admin/licenses", headers=headers).json()
+    assert listing[0]["key_hint"].endswith("2026")
+    assert "license_key" not in listing[0]
+
+    seats = client.post(f"/api/v1/admin/licenses/{license_id}/seats", headers=headers,
+                        json={"seats": 5})
+    assert seats.status_code == 200 and seats.json()["seat_limit"] == 5
+    suspended = client.post(f"/api/v1/admin/licenses/{license_id}/status", headers=headers,
+                            json={"status": "SUSPENDED"})
+    assert suspended.json()["status"] == "SUSPENDED"
+    permanent = client.post(f"/api/v1/admin/licenses/{license_id}/renew", headers=headers,
+                            json={"perpetual": True})
+    assert permanent.status_code == 200
+    assert permanent.json()["license_type"] == "PERPETUAL"
+    assert permanent.json()["expires_at"] is None
+
+    with factory() as session:
+        license = session.get(License, license_id)
+        assert license.license_key_hash != "XA-TANPHU-2026"
+        assert session.scalars(select(AuditLog).where(AuditLog.target_id == license_id)).all()
+    app.dependency_overrides.clear()
+
+
+def test_duplicate_custom_key_is_rejected_and_read_only_role_cannot_mutate(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    root = login(client)
+    organization = client.post("/api/v1/admin/organizations", headers=root,
+                               json={"organization_code": "ORG", "organization_name": "Org"}).json()
+    product = client.post("/api/v1/admin/products", headers=root,
+                          json={"code": "APP", "name": "App"}).json()
+    payload = {"organization_id": organization["id"], "product_id": product["id"], "seats": 1,
+               "starts_at": datetime.now(timezone.utc).isoformat(), "duration_days": 1,
+               "custom_key": "CUSTOM-LICENSE"}
+    assert client.post("/api/v1/admin/licenses", headers=root, json=payload).status_code == 201
+    assert client.post("/api/v1/admin/licenses", headers=root, json=payload).status_code == 409
+
+    viewer = login(client, "viewer")
+    denied = client.post("/api/v1/admin/organizations", headers=viewer,
+                         json={"organization_code": "DENIED", "organization_name": "Denied"})
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["code"] == "ADMIN_PERMISSION_DENIED"
+    app.dependency_overrides.clear()
+
+
+def test_logout_revokes_server_side_session(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    assert client.post("/api/v1/admin/logout", headers=headers).status_code == 200
+    assert client.get("/api/v1/admin/organizations", headers=headers).status_code == 401
+    app.dependency_overrides.clear()
+
+
+def test_admin_login_is_rate_limited_by_hashed_identity(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    for _ in range(5):
+        response = client.post("/api/v1/admin/login",
+                               json={"username": "root-admin", "password": "wrong"})
+        assert response.status_code == 401
+    blocked = client.post("/api/v1/admin/login",
+                          json={"username": "root-admin", "password": PASSWORD})
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"]["code"] == "ADMIN_LOGIN_RATE_LIMITED"
+    app.dependency_overrides.clear()

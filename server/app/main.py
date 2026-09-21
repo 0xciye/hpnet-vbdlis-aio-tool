@@ -13,9 +13,11 @@ from .licensing import (LicenseServiceError, activate_license, deactivate_device
                         license_key_hash)
 from .models import License
 from .schemas import ActivationRequest, ActivationResponse, DeactivationRequest
+from .admin_routes import router as admin_router
 
 
 app = FastAPI(title="HPNet License API", version="1.0.0", docs_url=None, redoc_url=None)
+app.include_router(admin_router)
 DatabaseSession = Annotated[Session, Depends(session_dependency)]
 
 
