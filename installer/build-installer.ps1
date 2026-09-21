@@ -33,9 +33,12 @@ foreach ($path in $required) {
 
 $buildInfo = Get-Content -Raw -LiteralPath (Join-Path $AppFolder '_internal\build_info.json') | ConvertFrom-Json
 if (-not $Version) { $Version = [string]$buildInfo.version }
-if ([string]$buildInfo.version -ne $Version) {
+$buildInfoVersion = ([string]$buildInfo.version).TrimStart('v', 'V')
+$requestedVersion = ([string]$Version).TrimStart('v', 'V')
+if ($buildInfoVersion -ne $requestedVersion) {
     throw "Phiên bản build_info.json '$($buildInfo.version)' không khớp '$Version'."
 }
+$Version = $requestedVersion
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$') {
     throw 'Version phải theo SemVer, ví dụ 1.4.0 hoặc 1.4.0-preview.1.'
 }
