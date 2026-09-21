@@ -146,6 +146,7 @@ def test_invalid_license_key_cipher_returns_service_unavailable_not_500(tmp_path
         "code": "BAD-CIPHER", "name": "Bad cipher test",
     }).json()
     monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    monkeypatch.delenv("PAYMENT_KEY_ENCRYPTION_KEY", raising=False)
     response = client.post("/api/v1/admin/licenses", headers=headers, json={
         "product_id": product["id"], "starts_at": datetime.now(timezone.utc).isoformat(),
         "duration_days": 30, "custom_key": "CIYE",

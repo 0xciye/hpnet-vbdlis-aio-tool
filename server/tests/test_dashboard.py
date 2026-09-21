@@ -157,6 +157,7 @@ def test_web_license_creation_reports_invalid_key_storage_without_500(tmp_path, 
     with factory() as session:
         product = session.scalar(select(Product))
     monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    monkeypatch.delenv("PAYMENT_KEY_ENCRYPTION_KEY", raising=False)
     response = client.post("/admin/licenses", data={
         "csrf": csrf, "organization_id": "", "product_id": product.id,
         "duration_days": "30", "custom_key": "CIYE", "device_policy": "DEVICE_LOCKED",
