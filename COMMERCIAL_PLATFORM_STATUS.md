@@ -227,6 +227,9 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   HTTPS download, SHA-256, staging, install, rollback, locked-file diagnosis and frozen
   bootstrapper recovery. The network harness now accepts an explicit stable/beta/internal channel
   instead of silently forcing internal.
+- Live Admin smoke: PASS. Logged in through the production web UI, created a disposable custom key,
+  confirmed the complete key was visible to Admin, then deleted/revoked it and confirmed it was
+  hidden from the active list. No disposable key remains.
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
 - Live website browser smoke: PASS on Chrome at 1366×768 and 390×844. Home, download, buy and
   support pages returned HTTP 200 without horizontal overflow; the mobile menu exposed Product,
