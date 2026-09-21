@@ -431,7 +431,8 @@ def recover_stale_payments(session: Session, *, now: datetime | None = None,
         try:
             with session.begin_nested():
                 result = process_sepay_transaction(
-                    session, transaction.raw_payload, now=now, retry=True)
+                    session, transaction.raw_payload, now=now, retry=True,
+                    allow_expired_order=True)
         except Exception as error:
             transaction.status = PaymentTransactionStatus.MANUAL_REVIEW
             transaction.rejection_reason = "PAYMENT_RECOVERY_FAILED"
