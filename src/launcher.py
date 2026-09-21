@@ -251,13 +251,9 @@ class ToolLauncher(QMainWindow):
             self.set_latest_version("chỉ có trong bản phát hành")
             self.statusBar().showMessage("Bản phát triển không thể kiểm tra cập nhật tự động.", 5000)
             return
-        from auto_update import check_for_update, fetch_latest_version
+        from auto_update import check_for_update
         from tools.qt_worker import Worker
         self.update_now_button.setEnabled(False)
-        self.latest_worker = Worker(fetch_latest_version, self)
-        self.latest_worker.succeeded.connect(lambda version: self.set_latest_version(version))
-        self.latest_worker.failed.connect(lambda _message: self.set_latest_version(None, error=True))
-        self.latest_worker.start()
         self.update_worker = Worker(check_for_update, self)
         self.update_worker.succeeded.connect(self._offer_update)
         self.update_worker.failed.connect(self._update_failed)
@@ -265,6 +261,7 @@ class ToolLauncher(QMainWindow):
 
     def _offer_update(self, release):
         if not release:
+            self.set_latest_version(self.current_version)
             self.update_now_button.setEnabled(True)
             self.statusBar().showMessage("Bạn đang sử dụng phiên bản mới nhất.", 5000)
             if getattr(self, "manual_update_check", False):
@@ -329,12 +326,43 @@ class ToolLauncher(QMainWindow):
             dialog.setLabelText(f"Đang tải bản cập nhật: {downloaded_mb:.1f} MB")
 
     def _update_failed(self, message):
+        self.set_latest_version(None, error=True)
         if getattr(self, "update_progress", None):
             self.update_progress.close()
             self.update_progress = None
         self.setEnabled(True)
         self.update_now_button.setEnabled(True)
-        QMessageBox.warning(self, "Không thể cập nhật", f"Phiên bản hiện tại vẫn được giữ nguyên.\n\n{message}")
+        details = str(message)
+        if "Mã lỗi:" not in details:
+            from update_diagnostics import classify_update_error
+            details = str(classify_update_error(RuntimeError(details)))
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Warning)
+        dialog.setWindowTitle("Không thể cập nhật")
+        dialog.setText("Không thể hoàn tất bản cập nhật.")
+        dialog.setInformativeText(details)
+        dialog.setTextFormat(Qt.PlainText)
+        retry = dialog.addButton("Thử lại", QMessageBox.AcceptRole)
+        copy = dialog.addButton("Sao chép thông tin lỗi", QMessageBox.ActionRole)
+        bundle = dialog.addButton("Tạo gói chẩn đoán", QMessageBox.ActionRole)
+        dialog.addButton(QMessageBox.Close)
+        dialog.exec()
+        clicked = dialog.clickedButton()
+        if clicked is copy:
+            QApplication.clipboard().setText(details)
+            self.statusBar().showMessage("Đã sao chép thông tin lỗi.", 5000)
+        elif clicked is bundle:
+            try:
+                from update_diagnostics import create_diagnostic_bundle
+                path = create_diagnostic_bundle()
+                QApplication.clipboard().setText(str(path))
+                if sys.platform == "win32":
+                    subprocess.Popen(["explorer.exe", "/select,", str(path)])
+                self.statusBar().showMessage(f"Đã tạo gói chẩn đoán: {path}", 10000)
+            except Exception as error:
+                QMessageBox.warning(self, "Không tạo được gói chẩn đoán", str(error))
+        elif clicked is retry:
+            QTimer.singleShot(0, lambda: self.check_for_updates(manual=True))
 
     def _install_update(self, new_app):
         if getattr(self, "update_progress", None):
@@ -350,8 +378,10 @@ class ToolLauncher(QMainWindow):
                 self.update_progress = None
             self.setEnabled(True)
             self.update_now_button.setEnabled(True)
-            QMessageBox.warning(self, "Không thể cập nhật", f"Phiên bản hiện tại vẫn được giữ nguyên.\n\n{error}")
+            from update_diagnostics import classify_update_error
+            self._update_failed(str(classify_update_error(error, phase="replace")))
             return
+        self.set_latest_version(release.get("version"))
         QApplication.quit()
         # Give Qt a short grace period, then guarantee the parent process exits
         # so the detached installer can replace the application directory.

@@ -14,6 +14,8 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
+from update_diagnostics import UpdaterDiagnostics
+
 
 REPOSITORY = "0xciye/hpnet-vbdlis-aio-tool"
 ASSET_NAME = "HPNet VBDLIS AIO Tool.zip"
@@ -132,16 +134,32 @@ def parse_release_history(payloads, current_version, target_version):
 
 
 def check_for_update():
+    diagnostics = UpdaterDiagnostics()
+    info = build_info()
+    app_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    diagnostics.environment(
+        launcher_version=str(info.get("version", "development")),
+        application_version=str(info.get("version", "development")),
+        launcher_dir=app_dir,
+        application_dir=app_dir,
+    )
     request = Request(API_URL, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": "HPNet-VBDLIS-AIO-Updater",
         "X-GitHub-Api-Version": "2022-11-28",
     })
-    with urlopen(request, timeout=8) as response:
-        payload = json.loads(response.read(2_000_000))
-    current_version = build_info().get("version", "development")
+    diagnostics.event("manifest_request_start", url=API_URL, timeout_seconds=8)
+    try:
+        with urlopen(request, timeout=8) as response:
+            diagnostics.event("manifest_http_result", url=API_URL,
+                              status=getattr(response, "status", response.getcode()))
+            payload = json.loads(response.read(2_000_000))
+    except Exception as error:
+        raise diagnostics.failure(error, phase="manifest") from error
+    current_version = info.get("version", "development")
     release = parse_release(payload, current_version)
     if not release:
+        diagnostics.event("update_check_complete", result="NO_UPDATE", current_version=current_version)
         return None
     try:
         history_request = Request(RELEASES_API_URL, headers={
@@ -156,18 +174,27 @@ def check_for_update():
         ) or [{"version": release["version"], "release_notes": release["release_notes"]}]
     except (OSError, ValueError, TypeError):
         release["release_history"] = [{"version": release["version"], "release_notes": release["release_notes"]}]
+    diagnostics.event("update_check_complete", result="UPDATE_AVAILABLE",
+                      current_version=current_version, target_version=release["version"])
     return release
 
 
 def fetch_latest_version():
     """Return the latest published tag for display in the desktop launcher."""
+    diagnostics = UpdaterDiagnostics()
     request = Request(API_URL, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": "HPNet-VBDLIS-AIO-Updater",
         "X-GitHub-Api-Version": "2022-11-28",
     })
-    with urlopen(request, timeout=8) as response:
-        payload = json.loads(response.read(2_000_000))
+    diagnostics.event("latest_version_request_start", url=API_URL, timeout_seconds=8)
+    try:
+        with urlopen(request, timeout=8) as response:
+            diagnostics.event("latest_version_http_result", url=API_URL,
+                              status=getattr(response, "status", response.getcode()))
+            payload = json.loads(response.read(2_000_000))
+    except Exception as error:
+        raise diagnostics.failure(error, phase="manifest") from error
     tag = str(payload.get("tag_name", "")).strip()
     if not tag or payload.get("draft") or payload.get("prerelease"):
         return None
@@ -175,9 +202,12 @@ def fetch_latest_version():
 
 
 def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
+    diagnostics = UpdaterDiagnostics()
     total = target.stat().st_size if target.exists() else 0
     started = time.monotonic()
     last_error = None
+    diagnostics.event("download_start", url=url, target=target, existing_bytes=total,
+                      maximum_bytes=limit, attempts=MAX_DOWNLOAD_ATTEMPTS)
     for attempt in range(1, MAX_DOWNLOAD_ATTEMPTS + 1):
         headers = {"User-Agent": "HPNet-VBDLIS-AIO-Updater"}
         if total:
@@ -191,6 +221,8 @@ def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
                     total = 0
                 remaining = int(response.headers.get("Content-Length", "0") or 0)
                 expected_total = total + remaining if remaining else 0
+                diagnostics.event("download_http_result", url=url, attempt=attempt, status=status,
+                                  resumed=resumed, expected_bytes=expected_total)
                 if expected_total > limit:
                     raise ValueError("Bản cập nhật vượt quá giới hạn dung lượng an toàn.")
                 if progress:
@@ -207,6 +239,8 @@ def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
                             progress(total, expected_total)
                 if expected_total and total < expected_total:
                     raise ConnectionError("Máy chủ ngắt dữ liệu trước khi tải xong.")
+                diagnostics.event("download_complete", url=url, bytes=total,
+                                  elapsed_seconds=round(time.monotonic() - started, 3))
                 return
         except ValueError:
             raise
@@ -216,15 +250,22 @@ def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):
             last_error = error
             total = target.stat().st_size if target.exists() else 0
             if attempt < MAX_DOWNLOAD_ATTEMPTS:
+                diagnostics.event("download_retry", url=url, attempt=attempt,
+                                  exception=type(error).__name__, downloaded_bytes=total,
+                                  delay_seconds=attempt)
                 time.sleep(attempt)
         except (IncompleteRead, OSError, URLError) as error:
             last_error = error
             total = target.stat().st_size if target.exists() else 0
             if attempt < MAX_DOWNLOAD_ATTEMPTS:
+                diagnostics.event("download_retry", url=url, attempt=attempt,
+                                  exception=type(error).__name__, downloaded_bytes=total,
+                                  delay_seconds=attempt)
                 time.sleep(attempt)
-    raise ConnectionError(
+    failure = ConnectionError(
         f"Mạng bị ngắt khi tải bản cập nhật. Đã thử lại {MAX_DOWNLOAD_ATTEMPTS} lần; hãy kiểm tra mạng rồi thử lại."
-    ) from last_error
+    )
+    raise diagnostics.failure(last_error or failure, phase="download") from last_error
 
 
 def _safe_extract(archive, destination, expected_version=None):
@@ -253,9 +294,13 @@ def _safe_extract(archive, destination, expected_version=None):
 
 
 def download_update(release, progress=None):
+    diagnostics = UpdaterDiagnostics()
     root = Path(tempfile.mkdtemp(prefix="hpnet-vbdlis-update-"))
     archive = root / ASSET_NAME
     checksum = root / f"{ASSET_NAME}.sha256"
+    diagnostics.event("update_download_prepare", target_version=release.get("version"),
+                      temporary_directory=root, package_url=release.get("zip_url"),
+                      checksum_url=release.get("checksum_url"))
     try:
         _download(release["zip_url"], archive, progress=progress)
         _download(release["checksum_url"], checksum, 4096)
@@ -267,22 +312,32 @@ def download_update(release, progress=None):
         actual = digest.hexdigest()
         if len(expected) != 64 or expected != actual:
             raise ValueError("Mã SHA-256 của bản cập nhật không khớp.")
-        return _safe_extract(archive, root / "extracted", release["version"])
-    except Exception:
+        diagnostics.event("checksum_verified", algorithm="SHA-256", package_size=archive.stat().st_size,
+                          target_version=release.get("version"))
+        app = _safe_extract(archive, root / "extracted", release["version"])
+        diagnostics.event("extraction_complete", target_version=release.get("version"), staged_app=app)
+        return app
+    except Exception as error:
+        converted = diagnostics.failure(error, phase="extract" if archive.exists() else "download")
         shutil.rmtree(root, ignore_errors=True)
-        raise
+        raise converted from error
 
 
 def launch_installer(new_app, expected_version=None):
+    diagnostics = UpdaterDiagnostics()
     if not getattr(sys, "frozen", False):
-        raise RuntimeError("Chỉ cập nhật tự động trên bản ứng dụng đã đóng gói.")
+        error = RuntimeError("Chỉ cập nhật tự động trên bản ứng dụng đã đóng gói.")
+        raise diagnostics.failure(error, phase="replace") from error
     current = Path(sys.executable).resolve().parent
     parent = current.parent
     if current == parent or not (current / EXE_NAME).is_file() or not (current / "_internal").is_dir():
         raise RuntimeError("Thư mục ứng dụng thiếu file cần thiết. Hãy giải nén đầy đủ bản tải xuống rồi thử lại.")
     probe = parent / f".hpnet-update-write-test-{os.getpid()}"
-    probe.write_text("ok", encoding="ascii")
-    probe.unlink()
+    try:
+        probe.write_text("ok", encoding="ascii")
+        probe.unlink()
+    except OSError as error:
+        raise diagnostics.failure(error, phase="replace") from error
     script_fd, script_name = tempfile.mkstemp(prefix="hpnet-vbdlis-installer-", suffix=".ps1")
     os.close(script_fd)
     script_path = Path(script_name)
@@ -380,3 +435,5 @@ throw 'Không thể thay thế bản cài đặt sau 20 lần thử.'
         "-File", str(script_path), "-AppPid", str(os.getpid()), "-Current", str(current),
         "-NewApp", str(new_app), "-Exe", EXE_NAME, "-Version", str(expected_version or ""),
     ], cwd=str(parent), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    diagnostics.event("external_installer_started", target_version=expected_version,
+                      current_app=current, staged_app=new_app, installer=script_path)
