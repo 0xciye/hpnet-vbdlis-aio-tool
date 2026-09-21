@@ -36,6 +36,12 @@ def test_release_volume_is_prepared_before_api_drops_root_privileges():
     assert entrypoint.index("setpriv --reuid=hpnet") < entrypoint.index("python -m alembic")
 
 
+def test_backup_waits_for_api_migrations_to_finish():
+    compose = (ROOT / "server" / "compose.yaml").read_text(encoding="utf-8")
+    backup = compose.split("  backup:", 1)[1]
+    assert "depends_on:\n      api:\n        condition: service_healthy" in backup
+
+
 def setup_platform(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'platform.db'}",
                            connect_args={"check_same_thread": False})

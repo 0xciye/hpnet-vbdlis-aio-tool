@@ -70,7 +70,7 @@ services:
       - postgres_backups:/backups
     command: ["sh", "-c", "while true; do /usr/local/bin/backup.sh; sleep 86400; done"]
     depends_on:
-      db:
+      api:
         condition: service_healthy
     networks: [private]
 
