@@ -33,7 +33,8 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert "HPNet.VBDLIS.AIO.Tool.zip.sha256" in workflow
     assert "UPDATE_SIGNING_PRIVATE_KEY_B64" in workflow
     assert "AUTHENTICODE_PFX_B64" in workflow and "AUTHENTICODE_PFX_PASSWORD" in workflow
-    assert "-RequireAuthenticode" in workflow
+    assert "vars.REQUIRE_AUTHENTICODE" in workflow
+    assert "-RequireAuthenticode:$requireSigning" in workflow
     assert "sign_update_manifest.py" in workflow
     assert workflow.index("Publish package before manifest") < workflow.index("gh release upload")
     assert workflow.index("gh release upload") < workflow.index("--draft=false --latest")

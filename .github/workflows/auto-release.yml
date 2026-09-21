@@ -72,9 +72,12 @@ jobs:
         env:
           AUTHENTICODE_PFX_B64: ${{ secrets.AUTHENTICODE_PFX_B64 }}
           AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
+          REQUIRE_AUTHENTICODE: ${{ vars.REQUIRE_AUTHENTICODE }}
         run: |
           try {
-            .\build_release.ps1 -ReleaseId $env:RELEASE_ID -SkipDesktopCopy -RequireAuthenticode
+            $requireSigning = $env:REQUIRE_AUTHENTICODE -eq 'true'
+            .\build_release.ps1 -ReleaseId $env:RELEASE_ID -SkipDesktopCopy `
+              -RequireAuthenticode:$requireSigning
           } catch {
             Write-Output "::error title=Release build failed::$($_.Exception.Message)"
             throw

@@ -1,0 +1,92 @@
+"""Exercise the real packaged launcher through install, health check, and rollback."""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from update_diagnostics import UpdateErrorCode, UpdaterError
+from updater_bootstrapper import EXE_NAME, TransactionState, install_staged_update
+
+
+def metadata(app: Path) -> dict:
+    return json.loads((app / "_internal" / "build_info.json").read_text(encoding="utf-8-sig"))
+
+
+def old_app(path: Path, packaged: Path) -> Path:
+    internal = path / "_internal"
+    internal.mkdir(parents=True)
+    shutil.copy2(packaged / EXE_NAME, path / EXE_NAME)
+    (internal / "build_info.json").write_text(
+        json.dumps({"version": "e2e-old", "repository": "0xciye/hpnet-vbdlis-aio-tool"}),
+        encoding="utf-8",
+    )
+    (path / "old-version.marker").write_text("keep", encoding="ascii")
+    return path
+
+
+def run(packaged: Path, work_root: Path | None = None) -> dict:
+    packaged = packaged.resolve()
+    version = str(metadata(packaged)["version"])
+    if not (packaged / EXE_NAME).is_file():
+        raise ValueError("Gói kiểm thử thiếu launcher.")
+    with tempfile.TemporaryDirectory(prefix="hpnet-updater-e2e-", dir=work_root) as temporary:
+        root = Path(temporary)
+
+        current = old_app(root / "success" / "Ứng Dụng HPNet", packaged)
+        success_state = root / "success-state" / "transaction.json"
+        transaction = install_staged_update(
+            current, packaged, version, current_version="e2e-old", state_path=success_state)
+        if transaction.state != TransactionState.SUCCESS.value or metadata(current)["version"] != version:
+            raise AssertionError("Cài đặt E2E không hoàn tất phiên bản đích.")
+
+        broken = root / "broken-staged"
+        shutil.copytree(packaged, broken)
+        required_health_resource = broken / "_internal" / "launcher_help" / "README.txt"
+        if not required_health_resource.is_file():
+            raise ValueError("Gói kiểm thử thiếu tài nguyên health-check bắt buộc.")
+        required_health_resource.unlink()
+        rollback_current = old_app(root / "rollback" / "Ứng Dụng HPNet", packaged)
+        rollback_state = root / "rollback-state" / "transaction.json"
+        try:
+            install_staged_update(
+                rollback_current, broken, version, current_version="e2e-old",
+                state_path=rollback_state,
+            )
+        except UpdaterError as error:
+            if error.code != UpdateErrorCode.ROLLBACK_TRIGGERED:
+                raise
+        else:
+            raise AssertionError("Gói lỗi không kích hoạt rollback.")
+        if not (rollback_current / "old-version.marker").is_file():
+            raise AssertionError("Rollback không khôi phục bản cũ.")
+        rollback = json.loads(rollback_state.read_text(encoding="utf-8-sig"))
+        if rollback["state"] != TransactionState.ROLLED_BACK.value:
+            raise AssertionError("Transaction không ghi nhận ROLLED_BACK.")
+
+        return {
+            "status": "PASS",
+            "version": version,
+            "normal_install": TransactionState.SUCCESS.value,
+            "failed_health_check": TransactionState.ROLLED_BACK.value,
+            "unicode_and_space_path": True,
+        }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--folder", type=Path, required=True)
+    parser.add_argument("--work-root", type=Path)
+    args = parser.parse_args(argv)
+    print(json.dumps(run(args.folder, args.work_root), ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
