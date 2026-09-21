@@ -8,7 +8,9 @@ import re
 
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy import create_engine, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from server.app import payments, web_routes
@@ -97,6 +99,32 @@ def webhook_payload(transaction_id, order_code, amount):
         "code": order_code, "content": order_code, "transferType": "in",
         "transferAmount": amount, "referenceCode": f"REF-{transaction_id}",
     }
+
+
+def test_database_rejects_invalid_financial_values(tmp_path, monkeypatch):
+    _, factory = setup_payments(tmp_path, monkeypatch)
+    with factory() as session:
+        product = session.scalar(select(Product))
+        session.add(PaymentPlan(product_id=product.id, code="BAD", name="Bad",
+                                amount=999, duration_days=30))
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
+
+        session.add(PaymentOrder(
+            public_token="A" * 32, order_code="HPNBADORDER", product_id=product.id,
+            purpose="NEW_LICENSE", amount=999, duration_days=30,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+        ))
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
+
+        session.add(PaymentTransaction(
+            sepay_transaction_id="BAD-AMOUNT", transfer_amount=-1, status="REJECTED",
+        ))
+        with pytest.raises(IntegrityError):
+            session.commit()
 
 
 def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, monkeypatch):

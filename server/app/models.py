@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from uuid import uuid4
 
-from sqlalchemy import (BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, JSON,
-                        String, Text, UniqueConstraint)
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index,
+                        Integer, JSON, String, Text, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -294,7 +294,11 @@ class SupportSetting(Base):
 
 class PaymentPlan(Base):
     __tablename__ = "payment_plans"
-    __table_args__ = (UniqueConstraint("product_id", "code", name="uq_payment_plan_product_code"),)
+    __table_args__ = (
+        UniqueConstraint("product_id", "code", name="uq_payment_plan_product_code"),
+        CheckConstraint("amount >= 1000", name="ck_payment_plans_amount_minimum"),
+        CheckConstraint("duration_days >= 0", name="ck_payment_plans_duration_nonnegative"),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
     product_id: Mapped[str] = mapped_column(
         ForeignKey("products.id", ondelete="CASCADE"), index=True)
@@ -310,7 +314,11 @@ class PaymentPlan(Base):
 
 class PaymentOrder(Base):
     __tablename__ = "payment_orders"
-    __table_args__ = (Index("ix_payment_orders_status_created", "status", "created_at"),)
+    __table_args__ = (
+        Index("ix_payment_orders_status_created", "status", "created_at"),
+        CheckConstraint("amount >= 1000", name="ck_payment_orders_amount_minimum"),
+        CheckConstraint("duration_days >= 0", name="ck_payment_orders_duration_nonnegative"),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
     public_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     order_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
@@ -349,6 +357,10 @@ class PaymentOrder(Base):
 
 class PaymentTransaction(Base):
     __tablename__ = "payment_transactions"
+    __table_args__ = (
+        CheckConstraint("transfer_amount >= 0", name="ck_payment_transactions_amount_nonnegative"),
+        CheckConstraint("processing_attempts >= 0", name="ck_payment_transactions_attempts_nonnegative"),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
     sepay_transaction_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     order_id: Mapped[str | None] = mapped_column(
