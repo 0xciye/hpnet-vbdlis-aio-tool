@@ -214,6 +214,21 @@ def test_external_tools_route_to_own_exe_and_working_folder_without_running(hub,
     assert popen.call_count == 3
 
 
+def test_successful_update_handoff_uses_pending_version_without_crashing(hub, tmp_path):
+    staged = tmp_path / "staged app"
+    staged.mkdir()
+    hub.pending_update_version = "1.10.0"
+    with (patch("auto_update.launch_installer") as launch,
+          patch.object(hub, "set_latest_version") as show_version,
+          patch("launcher.QApplication.quit") as quit_app,
+          patch("launcher.QTimer.singleShot") as delayed_exit):
+        hub._install_update(staged)
+    launch.assert_called_once_with(staged, "1.10.0")
+    show_version.assert_called_once_with("1.10.0")
+    quit_app.assert_called_once_with()
+    delayed_exit.assert_called_once()
+
+
 def test_all_tabs_editor_heights_under_dark_desktop(hub, app):
     hub.launch_excel_builder()
     window = hub.tool_windows["excel"]

@@ -381,7 +381,7 @@ class ToolLauncher(QMainWindow):
             from update_diagnostics import classify_update_error
             self._update_failed(str(classify_update_error(error, phase="replace")))
             return
-        self.set_latest_version(release.get("version"))
+        self.set_latest_version(getattr(self, "pending_update_version", None))
         QApplication.quit()
         # Give Qt a short grace period, then guarantee the parent process exits
         # so the detached installer can replace the application directory.
