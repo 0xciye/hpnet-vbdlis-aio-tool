@@ -92,6 +92,23 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  HPNet.VBDLIS.AIO.Tool.zip" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
 
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $source = Join-Path $env:RUNNER_TEMP 'hpnet-installer-source'
+          Expand-Archive -LiteralPath 'release\HPNet.VBDLIS.AIO.Tool.zip' -DestinationPath $source
+          $version = $env:RELEASE_ID.Substring(1)
+          .\installer\build-installer.ps1 -Version $version `
+            -AppFolder (Join-Path $source 'HPNET & VBDLIS Tools')
+          $installer = Get-ChildItem -LiteralPath "release\$version" -Filter '*.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Không tìm thấy bộ cài sau khi build.' }
+          "INSTALLER_PATH=$($installer.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "INSTALLER_NAME=$($installer.Name)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "INSTALLER_SIZE=$($installer.Length)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "INSTALLER_SHA256=$((Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" |
+            Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Prepare release notes
         shell: pwsh
         run: |
@@ -127,13 +144,15 @@ jobs:
           gh release create $env:RELEASE_ID `
             'release\HPNet.VBDLIS.AIO.Tool.zip' `
             'release\HPNet.VBDLIS.AIO.Tool.zip.sha256' `
+            $env:INSTALLER_PATH `
             --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA `
             --title "HPNet VBDLIS AIO Tool $env:RELEASE_ID" `
             --notes-file $env:RELEASE_NOTES_PATH --draft
           $assets = gh release view $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
           if ($assets -notcontains 'HPNet.VBDLIS.AIO.Tool.zip' -or
-              $assets -notcontains 'HPNet.VBDLIS.AIO.Tool.zip.sha256') {
-            throw 'Package/checksum chưa sẵn sàng; không được phát hành manifest.'
+              $assets -notcontains 'HPNet.VBDLIS.AIO.Tool.zip.sha256' -or
+              $assets -notcontains $env:INSTALLER_NAME) {
+            throw 'Package/checksum/installer chưa sẵn sàng; không được phát hành manifest.'
           }
           gh release upload $env:RELEASE_ID 'release\update-manifest.json' `
             --repo $env:GITHUB_REPOSITORY --clobber
@@ -147,7 +166,16 @@ jobs:
           RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
         run: |
           $headers = @{ Authorization = "Bearer $env:RELEASE_PUBLISH_TOKEN" }
-          $body = Get-Content -LiteralPath 'release\update-manifest.json' -Raw
+          $manifest = Get-Content -LiteralPath 'release\update-manifest.json' -Raw | ConvertFrom-Json
+          $body = @{
+            manifest = $manifest
+            installer = @{
+              url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_ID/$env:INSTALLER_NAME"
+              filename = $env:INSTALLER_NAME
+              size = [int64]$env:INSTALLER_SIZE
+              sha256 = $env:INSTALLER_SHA256
+            }
+          } | ConvertTo-Json -Depth 20
           Invoke-RestMethod -Method Post `
             -Uri 'https://license.ciyetools.me/api/v1/updates/releases/publish' `
             -Headers $headers -ContentType 'application/json' -Body $body | Out-Null

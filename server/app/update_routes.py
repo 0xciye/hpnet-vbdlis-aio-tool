@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import session_dependency
-from .admin_schemas import UpdateReleaseCreate
+from .admin_schemas import InstallerReleaseInfo, UpdateReleaseCreate
 from .leases import LeaseSigner, verify_lease
 from .models import Device, DeviceUpdateStatus, Product, ReleaseStatus, UpdateRelease
 from .schemas import UpdateStatusRequest
@@ -112,7 +112,14 @@ def publish_update_release(response: Response, session: DatabaseSession,
     if len(expected_token) < 32 or not secrets.compare_digest(supplied_token, expected_token):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED,
                             detail={"code": "RELEASE_PUBLISH_UNAUTHORIZED"})
-    if set(payload) != MANIFEST_FIELDS:
+    installer = None
+    if set(payload) == {"manifest", "installer"}:
+        try:
+            installer = InstallerReleaseInfo.model_validate(payload["installer"])
+        except (ValidationError, TypeError) as error:
+            raise HTTPException(422, detail={"code": "UPDATE_INSTALLER_METADATA_INVALID"}) from error
+        payload = payload["manifest"]
+    if not isinstance(payload, dict) or set(payload) != MANIFEST_FIELDS:
         raise HTTPException(422, detail={"code": "UPDATE_MANIFEST_SCHEMA_INVALID"})
     signed = dict(payload)
     try:
@@ -142,10 +149,23 @@ def publish_update_release(response: Response, session: DatabaseSession,
         item, product = existing
         if item.sha256 != release.sha256.casefold() or item.package_url != release.package_url:
             raise HTTPException(409, detail={"code": "UPDATE_RELEASE_CONFLICT"})
+        if installer:
+            if item.installer_sha256 and item.installer_sha256 != installer.sha256.casefold():
+                raise HTTPException(409, detail={"code": "UPDATE_INSTALLER_CONFLICT"})
+            item.installer_url = installer.url
+            item.installer_filename = installer.filename
+            item.installer_size = installer.size
+            item.installer_sha256 = installer.sha256.casefold()
+            session.commit()
         response.status_code = 200
         return {"id": item.id, "product": product.code, "channel": item.channel,
                 "version": item.version, "status": item.status}
     item, product = store_update_release(session, release)
+    if installer:
+        item.installer_url = installer.url
+        item.installer_filename = installer.filename
+        item.installer_size = installer.size
+        item.installer_sha256 = installer.sha256.casefold()
     session.commit()
     return {"id": item.id, "product": product.code, "channel": item.channel,
             "version": item.version, "status": item.status}

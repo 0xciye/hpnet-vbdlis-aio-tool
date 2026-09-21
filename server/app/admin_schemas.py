@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -150,4 +151,19 @@ class UpdateReleaseCreate(BaseModel):
             raise ValueError("Package URL phải dùng HTTPS.")
         if self.required_disk_space < self.package_size:
             raise ValueError("Dung lượng yêu cầu phải lớn hơn hoặc bằng package.")
+        return self
+
+
+class InstallerReleaseInfo(BaseModel):
+    url: str = Field(min_length=10, max_length=2000)
+    filename: str = Field(min_length=5, max_length=255,
+                          pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*\.exe$")
+    size: int = Field(gt=0, le=10_000_000_000)
+    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+
+    @model_validator(mode="after")
+    def validate_url(self):
+        parsed = urlsplit(self.url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Installer URL phải là HTTPS và không chứa thông tin đăng nhập.")
         return self

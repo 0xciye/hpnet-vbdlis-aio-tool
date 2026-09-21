@@ -124,7 +124,7 @@ def test_update_telemetry_requires_valid_lease_and_updates_device(tmp_path, monk
 
 
 def test_ci_publish_requires_token_and_signed_manifest_and_is_idempotent(tmp_path, monkeypatch):
-    client, _, _, _, private = setup_update_api(tmp_path, monkeypatch)
+    client, factory, _, _, private = setup_update_api(tmp_path, monkeypatch)
     payload = {
         "product": "HPNET-VBDLIS", "channel": "stable", "version": "1.11.0",
         "minimum_launcher_version": "1.5.0", "minimum_supported_version": "1.3.0",
@@ -143,6 +143,23 @@ def test_ci_publish_requires_token_and_signed_manifest_and_is_idempotent(tmp_pat
     created = client.post(endpoint, headers=headers, json=payload)
     assert created.status_code == 201
     assert client.post(endpoint, headers=headers, json=payload).status_code == 200
+    installer = {
+        "url": "https://github.com/example/releases/download/v1.11.0/HPNet-Setup-1.11.0-x64.exe",
+        "filename": "HPNet-Setup-1.11.0-x64.exe", "size": 1234, "sha256": "c" * 64,
+    }
+    assert client.post(endpoint, headers=headers, json={
+        "manifest": payload, "installer": installer,
+    }).status_code == 200
+    with factory() as session:
+        release = session.scalar(select(UpdateRelease).where(UpdateRelease.version == "1.11.0"))
+        assert release.installer_url == installer["url"]
+        assert release.installer_filename == installer["filename"]
+        assert release.installer_size == installer["size"]
+        assert release.installer_sha256 == installer["sha256"]
+    invalid = dict(installer, url="http://unsafe.example/setup.exe")
+    assert client.post(endpoint, headers=headers, json={
+        "manifest": payload, "installer": invalid,
+    }).status_code == 422
     payload["package_size"] = 101
     assert client.post(endpoint, headers=headers, json=payload).status_code == 422
     app.dependency_overrides.clear()
