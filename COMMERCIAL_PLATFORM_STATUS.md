@@ -152,6 +152,8 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Production release-upload E2E: PASS.
 - Production signed network update E2E: PASS.
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
+- Dependency audit: `pip-audit` reports no known vulnerabilities for server or complete build
+  requirements; `npm audit --omit=dev` reports zero production vulnerabilities.
 - PostgreSQL custom dump restore drill: PASS at Alembic `4d7c68a56fd2`; restored organization,
   license, admin and release tables into a uniquely named temporary database, then removed it.
 - Offsite backup: PASS. The newest 47,488-byte dump was copied to the Windows support
@@ -166,6 +168,8 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Release links were forced to the marketing domain before its DNS was ready.
 - Docker release volume was root-owned while the API correctly ran unprivileged.
 - Backup could run before API migrations completed and produced an older-schema dump.
+- `python-multipart==0.0.22` carried multiple 2026 advisories; upgraded to audited
+  `0.0.32` and verified on production.
 
 ## Build Commands
 
