@@ -103,6 +103,7 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     assert "Xóa key" in page.text
     assert "Nhật ký quản trị gần đây" in page.text
     assert "PC Dashboard" in page.text
+    assert '<code class="license-key">CUSTOM-COMMERCIAL-KEY</code>' in page.text
     updated = client.post(f"/admin/organizations/{organization.id}", data={
         "csrf": csrf, "organization_name": "TEST UBND Xã cập nhật",
         "province": "Hải Phòng", "district": "", "commune": "Xã kiểm thử",
