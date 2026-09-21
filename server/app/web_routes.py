@@ -20,7 +20,7 @@ from sqlalchemy.orm import selectinload
 from .admin_service import (audit, change_seats, create_license, create_organization,
                             renew_license, reset_device, set_device_status,
                             set_license_status, update_organization)
-from .licensing import decrypt_license_key
+from .licensing import decrypt_license_key, license_key_hash
 from .database import SessionLocal
 from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
@@ -205,22 +205,64 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
 
 
 @router.get("/admin/payments", response_class=HTMLResponse)
-def payments_page(request: Request, message: str = ""):
+def payments_page(request: Request, message: str = "", q: str = "",
+                  status_filter: str = ""):
     with SessionLocal() as session:
         try:
             user, token = web_session(request, session)
         except HTTPException:
             return redirect("/admin/login")
+        query = q.strip()
+        selected_status = status_filter.strip().upper()
+        pattern = f"%{query}%"
+        order_query = (select(PaymentOrder)
+                       .outerjoin(PaymentOrder.organization)
+                       .outerjoin(PaymentOrder.license)
+                       .options(selectinload(PaymentOrder.organization),
+                                selectinload(PaymentOrder.product),
+                                selectinload(PaymentOrder.license)))
+        transaction_query = (select(PaymentTransaction)
+                             .outerjoin(PaymentTransaction.order)
+                             .outerjoin(PaymentOrder.organization)
+                             .outerjoin(PaymentOrder.license)
+                             .options(selectinload(PaymentTransaction.order)))
+        if query:
+            order_query = order_query.where(or_(
+                PaymentOrder.order_code.ilike(pattern),
+                PaymentOrder.customer_organization_name.ilike(pattern),
+                PaymentOrder.customer_name.ilike(pattern),
+                PaymentOrder.customer_phone.ilike(pattern),
+                PaymentOrder.customer_email.ilike(pattern),
+                Organization.organization_name.ilike(pattern),
+                License.license_key_hint.ilike(pattern),
+                License.license_key_hash == license_key_hash(query),
+            ))
+            transaction_query = transaction_query.where(or_(
+                PaymentTransaction.sepay_transaction_id.ilike(pattern),
+                PaymentTransaction.reference_code.ilike(pattern),
+                PaymentTransaction.payment_code.ilike(pattern),
+                PaymentTransaction.content.ilike(pattern),
+                PaymentOrder.order_code.ilike(pattern),
+                PaymentOrder.customer_organization_name.ilike(pattern),
+                PaymentOrder.customer_name.ilike(pattern),
+                PaymentOrder.customer_phone.ilike(pattern),
+                Organization.organization_name.ilike(pattern),
+                License.license_key_hint.ilike(pattern),
+                License.license_key_hash == license_key_hash(query),
+            ))
+        if selected_status:
+            order_query = order_query.where(PaymentOrder.status == selected_status)
+            transaction_query = transaction_query.where(
+                PaymentTransaction.status == selected_status)
         orders = list(session.scalars(
-            select(PaymentOrder).options(
-                selectinload(PaymentOrder.organization), selectinload(PaymentOrder.product),
-                selectinload(PaymentOrder.license))
-            .order_by(PaymentOrder.created_at.desc()).limit(100)
-        ))
+            order_query.order_by(PaymentOrder.created_at.desc()).limit(100)))
         transactions = list(session.scalars(
-            select(PaymentTransaction).options(selectinload(PaymentTransaction.order))
-            .order_by(PaymentTransaction.created_at.desc()).limit(100)
-        ))
+            transaction_query.order_by(PaymentTransaction.created_at.desc()).limit(100)))
+        matchable_orders = list(session.scalars(
+            select(PaymentOrder).where(PaymentOrder.status.in_({
+                PaymentOrderStatus.PENDING, PaymentOrderStatus.EXPIRED,
+            })).options(selectinload(PaymentOrder.organization))
+            .order_by(PaymentOrder.created_at.desc()).limit(200)))
         licenses = list(session.scalars(
             select(License).options(selectinload(License.organization), selectinload(License.product))
             .where(License.status != LicenseStatus.PENDING, License.deleted_at.is_(None))
@@ -229,7 +271,8 @@ def payments_page(request: Request, message: str = ""):
         return templates.TemplateResponse(request, "payments.html", {
             "user": user, "csrf": csrf_for_token(token), "message": message,
             "orders": orders, "licenses": licenses,
-            "transactions": transactions,
+            "transactions": transactions, "matchable_orders": matchable_orders,
+            "q": query, "status_filter": selected_status,
             "payment_status_labels": {
                 "PENDING": "Chờ thanh toán", "PROCESSING": "Đang xử lý",
                 "PAID": "Đã thanh toán", "MANUAL_REVIEW": "Cần kiểm tra",

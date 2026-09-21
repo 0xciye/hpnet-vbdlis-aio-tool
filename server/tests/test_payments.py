@@ -162,6 +162,29 @@ def test_double_submit_reuses_one_public_payment_order(tmp_path, monkeypatch):
             AuditLog.action == "PUBLIC_PAYMENT_ORDER_CREATED")) == 1
 
 
+def test_admin_searches_and_filters_payment_history(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    token_a, order_a_id, code_a, amount = create_public_order(client, factory)
+    token_b, _, code_b, _ = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("BANK-SEARCH-001", code_a, amount),
+                     separators=(",", ":")).encode()
+    assert client.post("/api/v1/payments/sepay/webhook", content=raw,
+                       headers=signed_headers(raw)).json()["processed"] is True
+    with factory() as session:
+        key = payments.decrypt_license_key(session.get(PaymentOrder, order_a_id).encrypted_license_key)
+    admin_csrf(client)
+    by_transaction = client.get("/admin/payments?q=BANK-SEARCH-001")
+    assert code_a in by_transaction.text and code_b not in by_transaction.text
+    by_customer = client.get("/admin/payments?q=UBND+Xã+kiểm+thử")
+    assert token_a in by_customer.text and token_b in by_customer.text
+    by_license = client.get(f"/admin/payments?q={key}")
+    assert code_a in by_license.text and code_b not in by_license.text
+    paid = client.get("/admin/payments?status_filter=PAID")
+    assert code_a in paid.text and code_b not in paid.text
+    pending = client.get("/admin/payments?status_filter=PENDING")
+    assert code_b in pending.text and code_a not in pending.text
+
+
 def test_webhook_rejects_bad_signature_and_wrong_amount_without_activating(tmp_path, monkeypatch):
     client, factory = setup_payments(tmp_path, monkeypatch)
     _, order_id, code, amount = create_public_order(client, factory)

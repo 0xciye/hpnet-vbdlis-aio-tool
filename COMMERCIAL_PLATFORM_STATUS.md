@@ -177,6 +177,8 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Transactions with a wrong/missing transfer reference now remain visible as `UNMATCHED`. Admin can
   select the correct open order, review customer/amount, enter a mandatory note and settle it once;
   the server rejects repeat matching or an order that already has a financial transaction.
+- Admin payment history can be searched by order, customer/contact, full license key, transfer
+  content/reference or provider transaction and filtered by business status without SQL.
 - Payments received after the ten-minute order expiry become `MANUAL_REVIEW`, and the public page
   says not to pay again. Admin has a separate audited approval for a verified late payment.
 - Public checkout uses a one-time form token as the order idempotency key. Rapid double-submit and
@@ -196,7 +198,7 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 555 passed, 4 skipped, 108 subtests passed
+- Full desktop/QA/server suite: 556 passed, 4 skipped, 108 subtests passed
   (`--import-mode=importlib --basetemp .pytest-full-auto-recovery`).
 - Dashboard/API license-management regression: 15 passed, including web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
