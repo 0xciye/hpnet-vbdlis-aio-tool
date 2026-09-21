@@ -134,7 +134,7 @@ def create_payment_order(
 
 def create_public_payment_order(
     session: Session, *, plan_id: str, organization_name: str, customer_name: str,
-    customer_phone: str, customer_email: str, request_ip: str,
+    customer_phone: str, customer_email: str, request_ip: str, request_token: str,
 ) -> PaymentOrder:
     organization_name = organization_name.strip()
     customer_name = customer_name.strip()
@@ -148,12 +148,20 @@ def create_public_payment_order(
         raise ValueError("Số điện thoại chưa hợp lệ.")
     if customer_email and ("@" not in customer_email or len(customer_email) > 255):
         raise ValueError("Email chưa hợp lệ.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,64}", request_token):
+        raise ValueError("Yêu cầu thanh toán không hợp lệ. Vui lòng tải lại trang.")
+    ip_digest = _ip_hash(request_ip)
+    existing = session.scalar(select(PaymentOrder).where(
+        PaymentOrder.public_token == request_token))
+    if existing:
+        if existing.request_ip_hash != ip_digest:
+            raise ValueError("Yêu cầu thanh toán không hợp lệ. Vui lòng tải lại trang.")
+        return existing
     plan = session.scalar(select(PaymentPlan).where(
         PaymentPlan.id == plan_id, PaymentPlan.active.is_(True)).with_for_update())
     if not plan:
         raise ValueError("Gói license không còn khả dụng.")
     now = datetime.now(timezone.utc)
-    ip_digest = _ip_hash(request_ip)
     recent = session.scalar(select(func.count()).select_from(PaymentOrder).where(
         PaymentOrder.request_ip_hash == ip_digest,
         PaymentOrder.created_at >= now - timedelta(hours=1),
@@ -162,7 +170,7 @@ def create_public_payment_order(
         raise ValueError("Bạn đã tạo quá nhiều yêu cầu. Vui lòng thử lại sau.")
     key = generate_license_key(os.environ.get("PUBLIC_LICENSE_KEY_PREFIX", "HPNET"))
     order = PaymentOrder(
-        public_token=secrets.token_urlsafe(24), order_code=order_code(session),
+        public_token=request_token, order_code=order_code(session),
         product_id=plan.product_id, plan_id=plan.id, purpose=PaymentPurpose.NEW_LICENSE,
         amount=plan.amount, duration_days=plan.duration_days, perpetual=plan.perpetual,
         customer_organization_name=organization_name, customer_name=customer_name,
@@ -171,12 +179,20 @@ def create_public_payment_order(
         device_policy=DevicePolicy.DEVICE_LOCKED, request_ip_hash=ip_digest,
         status=PaymentOrderStatus.PENDING, expires_at=now + timedelta(minutes=10),
     )
-    session.add(order)
-    session.flush()
-    audit(session, actor_id=None, action="PUBLIC_PAYMENT_ORDER_CREATED",
-          target_type="payment_order", target_id=order.id,
-          new={"order_code": order.order_code, "amount": order.amount,
-               "plan_id": plan.id})
+    try:
+        with session.begin_nested():
+            session.add(order)
+            session.flush()
+            audit(session, actor_id=None, action="PUBLIC_PAYMENT_ORDER_CREATED",
+                  target_type="payment_order", target_id=order.id,
+                  new={"order_code": order.order_code, "amount": order.amount,
+                       "plan_id": plan.id})
+    except IntegrityError:
+        existing = session.scalar(select(PaymentOrder).where(
+            PaymentOrder.public_token == request_token))
+        if not existing or existing.request_ip_hash != ip_digest:
+            raise
+        return existing
     return order
 
 
@@ -496,7 +512,7 @@ def buy_page(request: Request, error: str = ""):
             SupportSetting.setting_key == "public"))
         return templates.TemplateResponse(request, "public/buy.html", {
             "plans": plans, "error": error, "support": support, "latest": None,
-            "sepay_enabled": sepay_enabled(),
+            "sepay_enabled": sepay_enabled(), "request_token": secrets.token_urlsafe(24),
         })
 
 
@@ -504,7 +520,8 @@ def buy_page(request: Request, error: str = ""):
 def buy_submit(
     request: Request, plan_id: str = Form(...), organization_name: str = Form(...),
     customer_name: str = Form(...), customer_phone: str = Form(...),
-    customer_email: str = Form(""), website: str = Form(""),
+    customer_email: str = Form(""), request_token: str = Form(...),
+    website: str = Form(""),
 ):
     if website:
         raise HTTPException(status.HTTP_400_BAD_REQUEST)
@@ -518,8 +535,20 @@ def buy_submit(
                 customer_name=customer_name, customer_phone=customer_phone,
                 customer_email=customer_email,
                 request_ip=request.client.host if request.client else "unknown",
+                request_token=request_token,
             )
             token = order.public_token
+    except IntegrityError:
+        with SessionLocal() as session:
+            existing = session.scalar(select(PaymentOrder).where(
+                PaymentOrder.public_token == request_token))
+            request_ip = request.client.host if request.client else "unknown"
+            if existing and existing.request_ip_hash == _ip_hash(request_ip):
+                return RedirectResponse(f"/pay/{existing.public_token}", status_code=303)
+        return RedirectResponse(
+            "/buy?error=" + quote("Không thể tạo yêu cầu. Vui lòng thử lại."),
+            status_code=303,
+        )
     except (ValueError, RuntimeError) as error:
         return RedirectResponse("/buy?error=" + quote(str(error)),
                                 status_code=303)

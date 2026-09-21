@@ -73,10 +73,14 @@ def signed_headers(raw: bytes, timestamp: int | None = None):
 def create_public_order(client, factory):
     with factory() as session:
         plan = session.scalar(select(PaymentPlan).where(PaymentPlan.code == "MONTH"))
+    buy_page = client.get("/buy")
+    request_token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"',
+                              buy_page.text).group(1)
     response = client.post("/buy", data={
         "plan_id": plan.id, "organization_name": "UBND Xã kiểm thử",
         "customer_name": "Nguyễn Văn A", "customer_phone": "0325616882",
-        "customer_email": "customer@example.test", "website": "",
+        "customer_email": "customer@example.test", "request_token": request_token,
+        "website": "",
     }, follow_redirects=False)
     assert response.status_code == 303
     token = response.headers["location"].rsplit("/", 1)[-1]
@@ -100,6 +104,7 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
     assert buy.status_code == 200
     assert "Gói 1 tháng" in buy.text and "Gói vĩnh viễn" in buy.text
     assert "Gói 1 ngày" not in buy.text and "Gói 1 tuần" not in buy.text
+    assert "data-submit-once" in buy.text
 
     token, order_id, code, amount = create_public_order(client, factory)
     checkout = client.get(f"/pay/{token}")
@@ -132,6 +137,29 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
         assert session.scalar(select(func.count()).select_from(License)) == 1
         key = payments.decrypt_license_key(session.get(PaymentOrder, order_id).encrypted_license_key)
     assert key in client.get(f"/pay/{token}").text
+
+
+def test_double_submit_reuses_one_public_payment_order(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    with factory() as session:
+        plan_id = session.scalar(select(PaymentPlan.id).where(PaymentPlan.code == "MONTH"))
+    buy = client.get("/buy")
+    request_token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"',
+                              buy.text).group(1)
+    form = {
+        "plan_id": plan_id, "organization_name": "UBND Xã nhấn hai lần",
+        "customer_name": "Nguyễn Văn B", "customer_phone": "0325616882",
+        "customer_email": "double@example.test", "request_token": request_token,
+        "website": "",
+    }
+    first = client.post("/buy", data=form, follow_redirects=False)
+    second = client.post("/buy", data=form, follow_redirects=False)
+    assert first.status_code == second.status_code == 303
+    assert first.headers["location"] == second.headers["location"] == f"/pay/{request_token}"
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(PaymentOrder)) == 1
+        assert session.scalar(select(func.count()).select_from(AuditLog).where(
+            AuditLog.action == "PUBLIC_PAYMENT_ORDER_CREATED")) == 1
 
 
 def test_webhook_rejects_bad_signature_and_wrong_amount_without_activating(tmp_path, monkeypatch):

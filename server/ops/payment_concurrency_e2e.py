@@ -95,16 +95,37 @@ def main() -> int:
         )
         session.add(plan)
         session.flush()
-        public_order = create_public_payment_order(
-            session,
-            plan_id=plan.id,
-            organization_name=f"E2E {marker}",
-            customer_name="Concurrency test",
-            customer_phone="0325616882",
-            customer_email="",
-            request_ip="127.0.0.1",
-        )
-        public_order_id = public_order.id
+        product_id, plan_id = product.id, plan.id
+
+    request_token = secrets.token_urlsafe(24)
+    order_barrier = threading.Barrier(2)
+
+    def create_same_order() -> str:
+        order_barrier.wait(timeout=15)
+        with SessionLocal.begin() as session:
+            return create_public_payment_order(
+                session,
+                plan_id=plan_id,
+                organization_name=f"E2E {marker}",
+                customer_name="Concurrency test",
+                customer_phone="0325616882",
+                customer_email="",
+                request_ip="127.0.0.1",
+                request_token=request_token,
+            ).id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        order_ids = list(pool.map(lambda _: create_same_order(), range(2)))
+    assert order_ids[0] == order_ids[1]
+    public_order_id = order_ids[0]
+    with SessionLocal() as session:
+        assert session.scalar(select(func.count()).select_from(PaymentOrder).where(
+            PaymentOrder.public_token == request_token)) == 1
+        assert session.scalar(select(func.count()).select_from(AuditLog).where(
+            AuditLog.action == "PUBLIC_PAYMENT_ORDER_CREATED",
+            AuditLog.target_id == public_order_id,
+        )) == 1
+        public_order = session.get(PaymentOrder, public_order_id)
         duplicate_event = payload(f"DUP-{marker}", public_order)
 
     duplicate_results = concurrent_delivery([duplicate_event, duplicate_event.copy()])
@@ -132,7 +153,7 @@ def main() -> int:
             session,
             actor_id=None,
             organization_id=organization.id,
-            product_id=product.id,
+            product_id=product_id,
             seats=1,
             starts_at=now,
             expires_at=initial_expiration,
@@ -145,7 +166,7 @@ def main() -> int:
                 session,
                 actor_id=None,
                 organization_id=organization.id,
-                product_id=product.id,
+                product_id=product_id,
                 license_id=license.id,
                 amount=amount,
                 duration_days=30,
@@ -175,7 +196,7 @@ def main() -> int:
             LicenseEvent.action == "EXTENDED",
         )) == 2
 
-    print("PAYMENT_CONCURRENCY_E2E_PASS: duplicate=exactly-once renewals=both-applied")
+    print("PAYMENT_CONCURRENCY_E2E_PASS: order=one duplicate=exactly-once renewals=both-applied")
     return 0
 
 

@@ -179,20 +179,24 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   the server rejects repeat matching or an order that already has a financial transaction.
 - Payments received after the ten-minute order expiry become `MANUAL_REVIEW`, and the public page
   says not to pay again. Admin has a separate audited approval for a verified late payment.
+- Public checkout uses a one-time form token as the order idempotency key. Rapid double-submit and
+  simultaneous PostgreSQL requests return the same order, create one audit event and show one QR;
+  the submit button is disabled while the first request is running.
 - PostgreSQL concurrency E2E on 2026-09-22 passed against a disposable migrated database:
-  simultaneous delivery of one provider transaction produced one transaction, one license and one
-  activation audit event; two independent renewal transactions for the same license both completed
-  and extended the original expiration by exactly 60 days. The disposable database was dropped.
+  simultaneous checkout produced one order, simultaneous delivery of one provider transaction
+  produced one transaction, one license and one activation audit event, and two independent renewal
+  transactions both completed and extended the original expiration by exactly 60 days. The
+  disposable database was dropped.
 - Live payment configuration remains environment-only. No bank details, HMAC secret or encryption
   key are stored in Git.
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 551 passed, 4 skipped, 108 subtests passed
-  (`--import-mode=importlib --basetemp .pytest-full-reconcile`).
+- Full desktop/QA/server suite: 552 passed, 4 skipped, 108 subtests passed
+  (`--import-mode=importlib --basetemp .pytest-full-idempotency`).
 - Dashboard/API license-management regression: 15 passed, including web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
-- PostgreSQL payment concurrency E2E: PASS (`duplicate=exactly-once`,
+- PostgreSQL payment concurrency E2E: PASS (`order=one`, `duplicate=exactly-once`,
   `renewals=both-applied`) via `server/ops/payment_concurrency_e2e.py`.
 - Server regression: 45 passed; SePay recovery tests: 7 passed.
 - Production license E2E: PASS.

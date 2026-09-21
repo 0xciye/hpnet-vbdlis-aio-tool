@@ -12,6 +12,21 @@ document.querySelectorAll('[data-copy]').forEach((button) => {
   });
 });
 
+document.querySelectorAll('[data-submit-once]').forEach((form) => {
+  form.addEventListener('submit', (event) => {
+    if (form.dataset.submitting) {
+      event.preventDefault();
+      return;
+    }
+    form.dataset.submitting = 'true';
+    const button = form.querySelector('button[type="submit"]');
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Đang tạo mã QR…';
+    }
+  });
+});
+
 const menuButton = document.querySelector('.nav-toggle');
 const menu = document.querySelector('#primary-nav');
 if (menuButton && menu) {
