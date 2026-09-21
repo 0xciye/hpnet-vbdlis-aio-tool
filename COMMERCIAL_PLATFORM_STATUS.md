@@ -148,20 +148,20 @@ contact the server.
 
 ## Update Verification
 
-Production stable release `v2.0.13` was published through the real GitHub workflow. It contains
-the ZIP, SHA-256 file, signed manifest and `HPNet-VBDLIS-AIO-Tool-Setup-2.0.13-x64.exe`
-(84,369,877 bytes). The public download page and `/download/latest` point to that installer;
-the stable manifest is signed and reports the matching ZIP size/hash.
+Production stable release `v2.0.15` was published through the real GitHub workflow. It contains
+the 124,681,796-byte ZIP, SHA-256 file, signed manifest and
+`HPNet-VBDLIS-AIO-Tool-Setup-2.0.15-x64.exe` (84,382,578 bytes). The public download page and
+`/download/latest` point to that installer; the stable manifest is signed and reports the matching
+ZIP size/hash.
 Production internal release `1.4.0-preview.1` was uploaded through the real HTTPS admin route.
 The disposable admin was removed. The client verified the production Ed25519 manifest, downloaded
 124,922,369 bytes over HTTPS,
 verified SHA-256 `fbc76994...f6bb3`, staged the package and installed it successfully.
 The production file endpoint also returned HTTP `206` with the exact requested 1 MiB range and
 `Content-Range: bytes 1048576-2097151/124922369`, proving server-side resume compatibility.
-GitHub release `v2.0.14` was built and published with the packaged-smoke fix, but its
-production-control-plane synchronization was rejected as `UPDATE_MANIFEST_SIGNATURE_INVALID`.
-Production therefore remains on `v2.0.13` until the GitHub Actions update-signing secret is
-aligned with the VPS signing key; this is intentionally not marked as a successful rollout.
+GitHub release `v2.0.14` initially exposed a signing-key synchronization mismatch. The subsequent
+`v2.0.15` workflow passed the bundled-public-key gate and synchronized successfully; the VPS
+manifest and GitHub latest manifest now both report `v2.0.15` and the same package SHA-256.
 
 ## Rollback / Recovery
 
@@ -299,5 +299,3 @@ The host monitor timer runs every five minutes.
 5. The commercial rollout is now enabled in source and release configuration. Before distributing
    broadly, create/verify customer licenses and keep the server kill switch off unless a mandatory
    security or compatibility update is required.
-6. Release signing keys are currently misaligned between GitHub Actions and the VPS; align them
-   before publishing the next stable release.
