@@ -246,13 +246,20 @@ def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter:
                                         Organization.organization_code.ilike(term)))
     if status_filter:
         statement = statement.where(License.status == status_filter)
-    return [{"id": item.id, "key_hint": item.license_key_hint,
-             "license_key": decrypt_license_key(item.encrypted_license_key),
-             "organization": item.organization.organization_name, "status": item.status,
-             "type": item.license_type, "expires_at": item.expires_at,
-             "seats": item.seat_limit, "device_policy": item.device_policy,
-             "active_devices": sum(a.status == "ACTIVE" for a in item.activations)}
-            for item in session.scalars(statement).unique()]
+    try:
+        return [{"id": item.id, "key_hint": item.license_key_hint,
+                 "license_key": decrypt_license_key(item.encrypted_license_key),
+                 "organization": item.organization.organization_name, "status": item.status,
+                 "type": item.license_type, "expires_at": item.expires_at,
+                 "seats": item.seat_limit, "device_policy": item.device_policy,
+                 "active_devices": sum(a.status == "ACTIVE" for a in item.activations)}
+                for item in session.scalars(statement).unique()]
+    except RuntimeError as error:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "LICENSE_KEY_STORAGE_UNAVAILABLE",
+                    "message": "Máy chủ chưa cấu hình khóa mã hóa license hợp lệ."},
+        ) from error
 
 
 @router.post("/licenses/{license_id}/delete")

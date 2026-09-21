@@ -166,6 +166,27 @@ def test_web_license_creation_reports_invalid_key_storage_without_500(tmp_path, 
     assert "kh%C3%B3a%20m%C3%A3%20h%C3%B3a" in response.headers["location"]
 
 
+def test_web_dashboard_reports_invalid_key_storage_without_500(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, csrf = web_login(client)
+    assert client.post("/admin/products", data={
+        "csrf": csrf, "code": "LIST-CIPHER", "name": "List cipher test",
+    }, follow_redirects=False).status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+    created = client.post("/admin/licenses", data={
+        "csrf": csrf, "organization_id": "", "product_id": product.id,
+        "duration_days": "30", "custom_key": "LIST-CIPHER-KEY",
+        "device_policy": "UNLIMITED",
+    })
+    assert created.status_code == 200
+    monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    monkeypatch.delenv("PAYMENT_KEY_ENCRYPTION_KEY", raising=False)
+    response = client.get("/admin")
+    assert response.status_code == 200
+    assert "Không thể đọc license key" in response.text
+
+
 def test_web_admin_sees_short_custom_key_in_full(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     _, csrf = web_login(client)

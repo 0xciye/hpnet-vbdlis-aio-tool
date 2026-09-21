@@ -50,27 +50,38 @@ def license_key_hash(value: str) -> str:
     return hashlib.sha256(normalize_license_key(value).encode("utf-8")).hexdigest()
 
 
-def _license_key_cipher() -> Fernet:
+def _license_key_ciphers() -> tuple[Fernet, ...]:
     configured = [
         os.environ.get("LICENSE_KEY_ENCRYPTION_KEY"),
         os.environ.get("PAYMENT_KEY_ENCRYPTION_KEY"),
     ]
     had_configured_key = False
+    ciphers: list[Fernet] = []
+    seen: set[str] = set()
     for value in configured:
         if not value:
             continue
         had_configured_key = True
+        if value in seen:
+            continue
+        seen.add(value)
         try:
-            return Fernet(value.encode())
+            ciphers.append(Fernet(value.encode()))
         except (ValueError, TypeError):
             # A legacy deployment may have an invalid/empty license-specific
             # setting while the payment Fernet key is still valid.  Try the
             # compatible fallback before failing the request.
             continue
+    if ciphers:
+        return tuple(ciphers)
     if had_configured_key:
         raise RuntimeError("LICENSE_KEY_ENCRYPTION_KEY không hợp lệ")
     seed = os.environ.get("SESSION_SECRET", "hpnet-local-development").encode()
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(seed).digest()))
+    return (Fernet(base64.urlsafe_b64encode(hashlib.sha256(seed).digest())),)
+
+
+def _license_key_cipher() -> Fernet:
+    return _license_key_ciphers()[0]
 
 
 def encrypt_license_key(value: str) -> str:
@@ -80,10 +91,12 @@ def encrypt_license_key(value: str) -> str:
 def decrypt_license_key(value: str) -> str:
     if not value:
         return ""
-    try:
-        return _license_key_cipher().decrypt(value.encode()).decode()
-    except (InvalidToken, ValueError, TypeError):
-        return ""
+    for cipher in _license_key_ciphers():
+        try:
+            return cipher.decrypt(value.encode()).decode()
+        except (InvalidToken, ValueError, TypeError):
+            continue
+    return ""
 
 
 def mask_license_key(value: str) -> str:

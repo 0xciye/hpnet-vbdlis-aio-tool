@@ -10,6 +10,7 @@ from server.app.main import app
 from server.app.models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                                License, LicenseActivation, Organization, PaymentOrder,
                                PaymentTransaction, PaymentTransactionStatus)
+from server.app.licensing import decrypt_license_key
 from server.app.security import hash_password
 
 
@@ -171,6 +172,36 @@ def test_invalid_license_cipher_falls_back_to_valid_payment_cipher(tmp_path, mon
     assert created.status_code == 201
     assert created.json()["license_key"] == "CIYE-FALLBACK"
     assert client.get("/api/v1/admin/licenses", headers=headers).json()[0]["license_key"] == "CIYE-FALLBACK"
+    app.dependency_overrides.clear()
+
+
+def test_license_listing_reports_invalid_cipher_without_500(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "LIST-CIPHER", "name": "List cipher test",
+    }).json()
+    created = client.post("/api/v1/admin/licenses", headers=headers, json={
+        "product_id": product["id"], "starts_at": datetime.now(timezone.utc).isoformat(),
+        "duration_days": 30, "custom_key": "LIST-CIPHER-KEY",
+    })
+    assert created.status_code == 201
+    monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    monkeypatch.delenv("PAYMENT_KEY_ENCRYPTION_KEY", raising=False)
+    response = client.get("/api/v1/admin/licenses", headers=headers)
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "LICENSE_KEY_STORAGE_UNAVAILABLE"
+    app.dependency_overrides.clear()
+
+
+def test_license_listing_reads_legacy_payment_cipher_after_key_rotation(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    legacy = Fernet.generate_key().decode()
+    current = Fernet.generate_key().decode()
+    monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", current)
+    monkeypatch.setenv("PAYMENT_KEY_ENCRYPTION_KEY", legacy)
+    encrypted = Fernet(legacy.encode()).encrypt(b"CIYE").decode()
+    assert decrypt_license_key(encrypted) == "CIYE"
     app.dependency_overrides.clear()
 
 

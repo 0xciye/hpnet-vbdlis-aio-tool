@@ -179,8 +179,17 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             UpdateRelease.status.in_((ReleaseStatus.PUBLISHED, "ACTIVE")),
         ).order_by(UpdateRelease.published_at.desc().nullslast(),
                    UpdateRelease.released_at.desc()).limit(1))
+        try:
+            license_keys = {item.id: decrypt_license_key(item.encrypted_license_key) for item in rows}
+            key_storage_error = ""
+        except RuntimeError:
+            # Keep the admin dashboard usable enough to repair the setting instead
+            # of turning a bad Fernet environment variable into an HTTP 500.
+            license_keys = {}
+            key_storage_error = "Không thể đọc license key: máy chủ chưa cấu hình khóa mã hóa hợp lệ."
         context = {
             "user": user, "csrf": csrf_for_token(token), "message": message, "q": q,
+            "key_storage_error": key_storage_error,
             "status_filter": status_filter, "expiry": expiry,
             "can_manage": user.role in (AdminRole.ADMIN, AdminRole.SUPER_ADMIN),
             "can_support": user.role != AdminRole.READ_ONLY,
@@ -200,7 +209,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "update_failure_count": update_failures,
             "latest_release": latest_release,
             "licenses": rows,
-            "license_keys": {item.id: decrypt_license_key(item.encrypted_license_key) for item in rows},
+            "license_keys": license_keys,
             "license_page": page,
             "license_page_count": license_page_count,
             "license_total": license_total,
