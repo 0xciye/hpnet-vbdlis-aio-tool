@@ -108,6 +108,11 @@ source; the first health probe caught the normal startup window (502), and a ret
 container became healthy returned HTTP 200. Public `/`, `/buy`, and `/support` then returned
 HTTP 200, and the live buy page exposed the monthly/perpetual plans and submit guard.
 
+The key-storage/conflict fix was subsequently deployed with a separate VPS backup of
+`licensing.py`, `admin_routes.py`, and `web_routes.py`. The live source now contains the valid
+payment-key fallback plus `LICENSE_CREATE_CONFLICT` handling in both API and web paths; the API
+container reached `healthy` and `/health` returned HTTP 200 after the rebuild.
+
 ## Database Schema
 
 Alembic head is `c7e2f1a9b3d5`. Core tables cover organizations, products, licenses,
