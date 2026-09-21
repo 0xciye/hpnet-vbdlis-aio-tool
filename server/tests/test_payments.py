@@ -15,7 +15,7 @@ from server.app import payments, web_routes
 from server.app.database import Base
 from server.app.main import app
 from server.app.models import (AdminRole, AdminUser, License, Organization, PaymentOrder,
-                               PaymentPlan, PaymentTransaction, Product)
+                               PaymentPlan, PaymentTransaction, PaymentTransactionStatus, Product)
 from server.app.security import hash_password
 
 
@@ -115,7 +115,8 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
     paid = client.post("/api/v1/payments/sepay/webhook", content=raw,
                        headers=signed_headers(raw))
     assert paid.status_code == 200
-    assert paid.json() == {"success": True, "processed": True, "duplicate": False}
+    assert paid.json() == {"success": True, "processed": True, "duplicate": False,
+                           "manual_review": False}
     with factory() as session:
         order = session.get(PaymentOrder, order_id)
         assert order.status == "PAID"
@@ -149,12 +150,70 @@ def test_webhook_rejects_bad_signature_and_wrong_amount_without_activating(tmp_p
     response = client.post("/api/v1/payments/sepay/webhook", content=wrong,
                            headers=signed_headers(wrong))
     assert response.status_code == 200
-    assert response.json()["reason"] == "PAYMENT_AMOUNT_MISMATCH"
+    assert response.json()["reason"] == "PAYMENT_UNDERPAID"
     with factory() as session:
         assert session.get(PaymentOrder, order_id).status == "PENDING"
         assert session.scalar(select(func.count()).select_from(License)) == 0
         transaction = session.scalar(select(PaymentTransaction))
-        assert transaction.status == "REJECTED"
+        assert transaction.status == PaymentTransactionStatus.UNDERPAID
+        transaction_id = transaction.id
+    csrf = admin_csrf(client)
+    reconciled = client.post(
+        f"/admin/payments/transactions/{transaction_id}/reconcile",
+        data={"csrf": csrf, "note": "Đã xác nhận chuyển khoản và duyệt thủ công."},
+        follow_redirects=False,
+    )
+    assert reconciled.status_code == 303
+    with factory() as session:
+        assert session.get(PaymentOrder, order_id).status == "PAID"
+        assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.PROCESSED
+        assert session.scalar(select(func.count()).select_from(License)) == 1
+
+
+def test_malformed_amount_is_recorded_without_activating(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    _, order_id, code, _ = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("tx-invalid-amount", code, "not-a-number"),
+                     separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.status_code == 200
+    assert response.json()["reason"] == "INVALID_AMOUNT"
+    with factory() as session:
+        assert session.get(PaymentOrder, order_id).status == "PENDING"
+        transaction = session.scalar(select(PaymentTransaction))
+        assert transaction.status == PaymentTransactionStatus.REJECTED
+        assert transaction.rejection_reason == "INVALID_AMOUNT"
+
+
+def test_license_processing_failure_is_manual_review_and_retryable(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    _, order_id, code, amount = create_public_order(client, factory)
+    original_create_license = payments.create_license
+    def fail_create_license(*args, **kwargs):
+        raise RuntimeError("simulated license database failure")
+    monkeypatch.setattr(payments, "create_license", fail_create_license)
+    raw = json.dumps(webhook_payload("tx-manual-review", code, amount),
+                     separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.status_code == 200
+    assert response.json()["manual_review"] is True
+    with factory() as session:
+        assert session.get(PaymentOrder, order_id).status == "MANUAL_REVIEW"
+        transaction = session.scalar(select(PaymentTransaction))
+        assert transaction.status == PaymentTransactionStatus.MANUAL_REVIEW
+        assert transaction.processing_attempts == 1
+        assert "simulated" in transaction.last_error
+        transaction_id = transaction.id
+    monkeypatch.setattr(payments, "create_license", original_create_license)
+    csrf = admin_csrf(client)
+    retried = client.post(f"/admin/payments/transactions/{transaction_id}/retry",
+                          data={"csrf": csrf}, follow_redirects=False)
+    assert retried.status_code == 303
+    with factory() as session:
+        assert session.get(PaymentOrder, order_id).status == "PAID"
+        assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.PROCESSED
 
 
 def test_webhook_rejects_replayed_timestamp(tmp_path, monkeypatch):
@@ -166,6 +225,16 @@ def test_webhook_rejects_replayed_timestamp(tmp_path, monkeypatch):
                            headers=signed_headers(raw, old))
     assert response.status_code == 401
     assert response.json()["detail"]["code"] == "SEPAY_TIMESTAMP_EXPIRED"
+
+
+def test_webhook_rejects_missing_transaction_id_without_server_error(tmp_path, monkeypatch):
+    client, _ = setup_payments(tmp_path, monkeypatch)
+    payload = webhook_payload("", "HPNUNKNOWN", 120_000)
+    raw = json.dumps(payload, separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "SEPAY_TRANSACTION_ID_MISSING"
 
 
 def test_admin_can_price_only_monthly_and_perpetual_plans(tmp_path, monkeypatch):

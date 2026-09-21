@@ -70,14 +70,20 @@ class PaymentPurpose(StrEnum):
 
 class PaymentOrderStatus(StrEnum):
     PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
     PAID = "PAID"
+    MANUAL_REVIEW = "MANUAL_REVIEW"
     EXPIRED = "EXPIRED"
     CANCELLED = "CANCELLED"
     FAILED = "FAILED"
 
 
 class PaymentTransactionStatus(StrEnum):
+    PROCESSING = "PROCESSING"
     PROCESSED = "PROCESSED"
+    MANUAL_REVIEW = "MANUAL_REVIEW"
+    UNDERPAID = "UNDERPAID"
+    OVERPAID = "OVERPAID"
     REJECTED = "REJECTED"
 
 
@@ -356,6 +362,8 @@ class PaymentTransaction(Base):
     raw_payload: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(String(20), index=True)
     rejection_reason: Mapped[str] = mapped_column(String(120), default="")
+    processing_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     order: Mapped[PaymentOrder | None] = relationship()

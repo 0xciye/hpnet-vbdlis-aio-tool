@@ -229,104 +229,163 @@ def verify_sepay_signature(raw_body: bytes, signature: str, timestamp: str,
 
 
 def process_sepay_transaction(session: Session, payload: dict,
-                              now: datetime | None = None) -> dict:
+                              now: datetime | None = None, *, retry: bool = False,
+                              allow_amount_mismatch: bool = False) -> dict:
+    """Persist every provider event and apply its license effect at most once.
+
+    A provider retry must never silently repeat a credit. Failed fulfillment is
+    kept as MANUAL_REVIEW so support can retry it after fixing the root cause.
+    """
     now = now or datetime.now(timezone.utc)
     transaction_id = str(payload.get("id") or "").strip()
     if not transaction_id:
         raise ValueError("SEPAY_TRANSACTION_ID_MISSING")
-    existing = session.scalar(select(PaymentTransaction).where(
-        PaymentTransaction.sepay_transaction_id == transaction_id))
-    if existing:
-        return {"processed": existing.status == PaymentTransactionStatus.PROCESSED,
-                "duplicate": True}
-    code = _payment_code(payload)
-    order = session.scalar(select(PaymentOrder).where(
-        PaymentOrder.order_code == code).with_for_update()) if code else None
-    transaction = PaymentTransaction(
-        sepay_transaction_id=transaction_id, order_id=order.id if order else None,
-        reference_code=str(payload.get("referenceCode") or "")[:255],
-        gateway=str(payload.get("gateway") or "")[:80],
-        account_number=str(payload.get("accountNumber") or "")[:80],
-        payment_code=code[:80], transfer_amount=_parse_amount(payload.get("transferAmount", 0)),
-        transaction_at=_parse_transaction_time(payload.get("transactionDate")),
-        content=str(payload.get("content") or ""), raw_payload=payload,
-        status=PaymentTransactionStatus.REJECTED, processed_at=now,
-    )
-    session.add(transaction)
 
-    reason = ""
+    existing = session.scalar(select(PaymentTransaction).where(
+        PaymentTransaction.sepay_transaction_id == transaction_id).with_for_update())
+    if existing and not retry:
+        return {
+            "processed": existing.status == PaymentTransactionStatus.PROCESSED,
+            "duplicate": True,
+            "manual_review": existing.status == PaymentTransactionStatus.MANUAL_REVIEW,
+        }
+    if existing and existing.status == PaymentTransactionStatus.PROCESSED:
+        return {"processed": True, "duplicate": True, "manual_review": False}
+
+    parse_reason = ""
+    if existing:
+        transaction = existing
+        order = session.scalar(select(PaymentOrder).where(
+            PaymentOrder.id == transaction.order_id).with_for_update()) if transaction.order_id else None
+        code = transaction.payment_code
+        transaction.raw_payload = payload
+        transaction.processed_at = None
+    else:
+        code = _payment_code(payload)
+        order = session.scalar(select(PaymentOrder).where(
+            PaymentOrder.order_code == code).with_for_update()) if code else None
+        try:
+            transfer_amount = _parse_amount(payload.get("transferAmount", 0))
+            parse_reason = ""
+        except ValueError:
+            transfer_amount = 0
+            parse_reason = "INVALID_AMOUNT"
+        transaction = PaymentTransaction(
+            sepay_transaction_id=transaction_id, order_id=order.id if order else None,
+            reference_code=str(payload.get("referenceCode") or "")[:255],
+            gateway=str(payload.get("gateway") or "")[:80],
+            account_number=str(payload.get("accountNumber") or "")[:80],
+            payment_code=code[:80], transfer_amount=transfer_amount,
+            transaction_at=_parse_transaction_time(payload.get("transactionDate")),
+            content=str(payload.get("content") or ""), raw_payload=payload,
+            status=PaymentTransactionStatus.PROCESSING, processing_attempts=0,
+        )
+        session.add(transaction)
+        session.flush()
+
+    transaction.processing_attempts += 1
+    transaction.status = PaymentTransactionStatus.PROCESSING
+    transaction.last_error = ""
+    reason = parse_reason
     expected_account = required_setting("SEPAY_BANK_ACCOUNT").replace(" ", "")
-    if str(payload.get("transferType") or "").casefold() != "in":
+    currency = str(payload.get("currency") or payload.get("currencyCode") or "").strip().upper()
+    if not reason and str(payload.get("transferType") or "").casefold() != "in":
         reason = "TRANSFER_NOT_INCOMING"
-    elif transaction.account_number.replace(" ", "") != expected_account:
+    elif not reason and transaction.account_number.replace(" ", "") != expected_account:
         reason = "BANK_ACCOUNT_MISMATCH"
-    elif not order:
+    elif not reason and currency and currency not in {"VND", "VNĐ"}:
+        reason = "CURRENCY_UNSUPPORTED"
+    elif not reason and not order:
         reason = "PAYMENT_ORDER_NOT_FOUND"
-    elif order.status != PaymentOrderStatus.PENDING:
+    elif not reason and order.status not in {
+        PaymentOrderStatus.PENDING, PaymentOrderStatus.MANUAL_REVIEW,
+    }:
         reason = f"PAYMENT_ORDER_{order.status}"
-    elif order.expires_at.replace(tzinfo=order.expires_at.tzinfo or timezone.utc) < now:
+    elif not reason and order.expires_at.replace(tzinfo=order.expires_at.tzinfo or timezone.utc) < now:
         order.status = PaymentOrderStatus.EXPIRED
         reason = "PAYMENT_ORDER_EXPIRED"
-    elif transaction.transfer_amount != order.amount:
-        reason = "PAYMENT_AMOUNT_MISMATCH"
+    elif (not reason and transaction.transfer_amount != order.amount and
+          not (retry and allow_amount_mismatch)):
+        reason = "PAYMENT_UNDERPAID" if transaction.transfer_amount < order.amount else "PAYMENT_OVERPAID"
 
     if reason:
+        transaction.status = {
+            "PAYMENT_UNDERPAID": PaymentTransactionStatus.UNDERPAID,
+            "PAYMENT_OVERPAID": PaymentTransactionStatus.OVERPAID,
+        }.get(reason, PaymentTransactionStatus.REJECTED)
         transaction.rejection_reason = reason
+        transaction.processed_at = now
         event("sepay_payment_rejected", transaction_id=transaction_id, code=reason,
               payment_order_id=order.id if order else "")
-        return {"processed": False, "reason": reason}
+        return {"processed": False, "reason": reason, "manual_review": False,
+                "duplicate": False}
 
-    license = (session.scalar(select(License).where(
-        License.id == order.license_id, License.deleted_at.is_(None)).with_for_update())
-               if order.license_id else None)
-    if order.purpose == PaymentPurpose.NEW_LICENSE:
-        if license:
-            if license.status != LicenseStatus.PENDING:
-                raise RuntimeError("License mới không còn ở trạng thái chờ.")
-            license.status = LicenseStatus.ACTIVE
-            license.starts_at = now
-            license.expires_at = None if order.perpetual else now + timedelta(days=order.duration_days)
-            session.add(LicenseEvent(
-                license_id=license.id, actor="system:sepay", action="PAYMENT_ACTIVATED",
-                new_value={"order_id": order.id, "expires_at": str(license.expires_at)},
-            ))
-        else:
-            if not order.customer_organization_name or not order.encrypted_license_key:
-                raise RuntimeError("Đơn thanh toán thiếu dữ liệu cấp license.")
-            organization = Organization(
-                organization_code=f"WEB-{order.order_code}",
-                organization_name=order.customer_organization_name,
-                contact_name=order.customer_name, contact_phone=order.customer_phone,
-                contact_email=order.customer_email,
-            )
-            session.add(organization)
-            session.flush()
-            license, _ = create_license(
-                session, actor_id=None, organization_id=organization.id,
-                product_id=order.product_id, seats=1, starts_at=now,
-                expires_at=None if order.perpetual else now + timedelta(days=order.duration_days),
-                perpetual=order.perpetual,
-                custom_key=decrypt_license_key(order.encrypted_license_key),
-                device_policy=order.device_policy,
-            )
-            order.organization_id = organization.id
-            order.license_id = license.id
-        audit(session, actor_id=None, action="LICENSE_PAYMENT_ACTIVATED",
-              target_type="license", target_id=license.id,
-              new={"payment_order_id": order.id, "transaction_id": transaction_id})
-    else:
-        if not license:
-            raise RuntimeError("License của đơn gia hạn không tồn tại.")
-        renew_license(session, license, actor_id=None, days=order.duration_days,
-                      perpetual=order.perpetual, now=now)
+    transaction.rejection_reason = ""
+    order.status = PaymentOrderStatus.PROCESSING
+    try:
+        with session.begin_nested():
+            license = (session.scalar(select(License).where(
+                License.id == order.license_id, License.deleted_at.is_(None)).with_for_update())
+                       if order.license_id else None)
+            if order.purpose == PaymentPurpose.NEW_LICENSE:
+                if license:
+                    if license.status != LicenseStatus.PENDING:
+                        raise RuntimeError("License mới không còn ở trạng thái chờ.")
+                    license.status = LicenseStatus.ACTIVE
+                    license.starts_at = now
+                    license.expires_at = None if order.perpetual else now + timedelta(days=order.duration_days)
+                    session.add(LicenseEvent(
+                        license_id=license.id, actor="system:sepay", action="PAYMENT_ACTIVATED",
+                        new_value={"order_id": order.id, "expires_at": str(license.expires_at)},
+                    ))
+                else:
+                    if not order.customer_organization_name or not order.encrypted_license_key:
+                        raise RuntimeError("Đơn thanh toán thiếu dữ liệu cấp license.")
+                    organization = Organization(
+                        organization_code=f"WEB-{order.order_code}",
+                        organization_name=order.customer_organization_name,
+                        contact_name=order.customer_name, contact_phone=order.customer_phone,
+                        contact_email=order.customer_email,
+                    )
+                    session.add(organization)
+                    session.flush()
+                    license, _ = create_license(
+                        session, actor_id=None, organization_id=organization.id,
+                        product_id=order.product_id, seats=1, starts_at=now,
+                        expires_at=None if order.perpetual else now + timedelta(days=order.duration_days),
+                        perpetual=order.perpetual,
+                        custom_key=decrypt_license_key(order.encrypted_license_key),
+                        device_policy=order.device_policy,
+                    )
+                    order.organization_id = organization.id
+                    order.license_id = license.id
+                audit(session, actor_id=None, action="LICENSE_PAYMENT_ACTIVATED",
+                      target_type="license", target_id=license.id,
+                      new={"payment_order_id": order.id, "transaction_id": transaction_id})
+            else:
+                if not license:
+                    raise RuntimeError("License của đơn gia hạn không tồn tại.")
+                renew_license(session, license, actor_id=None, days=order.duration_days,
+                              perpetual=order.perpetual, now=now)
+    except Exception as error:
+        transaction.status = PaymentTransactionStatus.MANUAL_REVIEW
+        transaction.rejection_reason = "LICENSE_PROCESSING_FAILED"
+        transaction.last_error = str(error)[:500]
+        transaction.processed_at = now
+        order.status = PaymentOrderStatus.MANUAL_REVIEW
+        event("sepay_payment_manual_review", transaction_id=transaction_id,
+              payment_order_id=order.id, code="LICENSE_PROCESSING_FAILED")
+        return {"processed": False, "duplicate": False, "manual_review": True,
+                "reason": "LICENSE_PROCESSING_FAILED"}
+
     order.status = PaymentOrderStatus.PAID
     order.paid_at = now
     order.fulfilled_at = now
     transaction.status = PaymentTransactionStatus.PROCESSED
-    transaction.rejection_reason = ""
+    transaction.processed_at = now
     event("sepay_payment_processed", transaction_id=transaction_id,
           payment_order_id=order.id, purpose=order.purpose)
-    return {"processed": True, "duplicate": False}
+    return {"processed": True, "duplicate": False, "manual_review": False}
 
 
 def payment_qr_url(order: PaymentOrder) -> str:
@@ -440,6 +499,22 @@ async def sepay_webhook(request: Request):
     try:
         with SessionLocal.begin() as session:
             result = process_sepay_transaction(session, payload)
-    except IntegrityError:
-        result = {"processed": True, "duplicate": True}
+    except ValueError as error:
+        event("sepay_webhook_rejected", code=str(error))
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            detail={"code": str(error)}) from error
+    except IntegrityError as error:
+        transaction_id = str(payload.get("id") or "").strip()
+        with SessionLocal() as check_session:
+            existing = check_session.scalar(select(PaymentTransaction).where(
+                PaymentTransaction.sepay_transaction_id == transaction_id)) if transaction_id else None
+        if existing:
+            result = {"processed": existing.status == PaymentTransactionStatus.PROCESSED,
+                      "duplicate": True,
+                      "manual_review": existing.status == PaymentTransactionStatus.MANUAL_REVIEW}
+        else:
+            event("sepay_payment_processing_error", code="DATABASE_INTEGRITY_ERROR",
+                  transaction_id=transaction_id)
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                detail={"code": "PAYMENT_PROCESSING_RETRY"}) from error
     return {"success": True, **result}

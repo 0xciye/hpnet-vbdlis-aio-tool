@@ -25,7 +25,8 @@ from .database import SessionLocal
 from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
                      Organization, OrganizationStatus, PaymentOrder, PaymentOrderStatus,
-                     PaymentPlan, PaymentPurpose, Product, ReleaseStatus, SupportSetting,
+                     PaymentPlan, PaymentPurpose, PaymentTransaction,
+                     PaymentTransactionStatus, Product, ReleaseStatus, SupportSetting,
                      UpdateRelease)
 from .payments import create_payment_order, sepay_enabled
 from .release_storage import delete_release_files, save_upload
@@ -216,6 +217,10 @@ def payments_page(request: Request, message: str = ""):
                 selectinload(PaymentOrder.license))
             .order_by(PaymentOrder.created_at.desc()).limit(100)
         ))
+        transactions = list(session.scalars(
+            select(PaymentTransaction).options(selectinload(PaymentTransaction.order))
+            .order_by(PaymentTransaction.created_at.desc()).limit(100)
+        ))
         licenses = list(session.scalars(
             select(License).options(selectinload(License.organization), selectinload(License.product))
             .where(License.status != LicenseStatus.PENDING, License.deleted_at.is_(None))
@@ -224,6 +229,14 @@ def payments_page(request: Request, message: str = ""):
         return templates.TemplateResponse(request, "payments.html", {
             "user": user, "csrf": csrf_for_token(token), "message": message,
             "orders": orders, "licenses": licenses,
+            "transactions": transactions,
+            "payment_status_labels": {
+                "PENDING": "Chờ thanh toán", "PROCESSING": "Đang xử lý",
+                "PAID": "Đã thanh toán", "MANUAL_REVIEW": "Cần kiểm tra",
+                "EXPIRED": "Đã hết hạn", "CANCELLED": "Đã hủy",
+                "PROCESSED": "Đã ghi nhận", "REJECTED": "Từ chối",
+                "UNDERPAID": "Thiếu tiền", "OVERPAID": "Thừa tiền",
+            },
             "organizations": list(session.scalars(
                 select(Organization).where(Organization.status == OrganizationStatus.ACTIVE)
                 .order_by(Organization.organization_name))),
@@ -350,6 +363,58 @@ def payment_cancel_web(order_id: str, request: Request, csrf: str = Form(...)):
               new={"status": PaymentOrderStatus.CANCELLED},
               ip=request.client.host if request.client else "")
     return redirect("/admin/payments", "Đã hủy yêu cầu thanh toán.")
+
+
+@router.post("/admin/payments/transactions/{transaction_id}/retry")
+def payment_transaction_retry_web(transaction_id: str, request: Request, csrf: str = Form(...)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        transaction = session.scalar(select(PaymentTransaction).where(
+            PaymentTransaction.id == transaction_id).with_for_update())
+        if not transaction:
+            raise HTTPException(404)
+        if transaction.status != PaymentTransactionStatus.MANUAL_REVIEW:
+            return redirect("/admin/payments", "Chỉ giao dịch cần kiểm tra mới được thử lại.")
+        from .payments import process_sepay_transaction
+        result = process_sepay_transaction(session, transaction.raw_payload, retry=True)
+        audit(session, actor_id=user.id, action="PAYMENT_RETRY",
+              target_type="payment_transaction", target_id=transaction.id,
+              new={"result": result.get("reason", "PROCESSED")},
+              ip=request.client.host if request.client else "")
+    message = "Đã thử xử lý lại giao dịch." if result.get("processed") else (
+        "Giao dịch vẫn cần kiểm tra." if result.get("manual_review") else
+        f"Giao dịch chưa được ghi nhận: {result.get('reason', 'UNKNOWN')}")
+    return redirect("/admin/payments", message)
+
+
+@router.post("/admin/payments/transactions/{transaction_id}/reconcile")
+def payment_transaction_reconcile_web(transaction_id: str, request: Request,
+                                       csrf: str = Form(...), note: str = Form(...)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        transaction = session.scalar(select(PaymentTransaction).where(
+            PaymentTransaction.id == transaction_id).with_for_update())
+        if not transaction:
+            raise HTTPException(404)
+        if transaction.status not in {PaymentTransactionStatus.UNDERPAID,
+                                      PaymentTransactionStatus.OVERPAID} or not transaction.order_id:
+            return redirect("/admin/payments", "Giao dịch này không đủ điều kiện đối soát thủ công.")
+        note = note.strip()
+        if len(note) < 5:
+            return redirect("/admin/payments", "Cần nhập lý do đối soát tối thiểu 5 ký tự.")
+        from .payments import process_sepay_transaction
+        result = process_sepay_transaction(session, transaction.raw_payload, retry=True,
+                                            allow_amount_mismatch=True)
+        audit(session, actor_id=user.id, action="PAYMENT_RECONCILED",
+              target_type="payment_transaction", target_id=transaction.id,
+              new={"result": result.get("reason", "PROCESSED"), "note": note},
+              ip=request.client.host if request.client else "", notes=note)
+    message = "Đã đối soát và kích hoạt license." if result.get("processed") else (
+        "Giao dịch vẫn cần kiểm tra." if result.get("manual_review") else
+        f"Đối soát chưa hoàn tất: {result.get('reason', 'UNKNOWN')}")
+    return redirect("/admin/payments", message)
 
 
 @router.post("/admin/logout")

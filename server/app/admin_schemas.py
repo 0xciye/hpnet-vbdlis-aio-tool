@@ -98,6 +98,10 @@ class StatusRequest(BaseModel):
     status: Literal["ACTIVE", "SUSPENDED", "REVOKED", "BLOCKED"]
 
 
+class PaymentReconcileRequest(BaseModel):
+    note: str = Field(min_length=5, max_length=500)
+
+
 class DeviceStatusRequest(BaseModel):
     status: Literal["ACTIVE", "BLOCKED"]
 

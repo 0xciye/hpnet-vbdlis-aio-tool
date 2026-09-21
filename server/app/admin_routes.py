@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from .admin_schemas import (AdminPasswordReset, AdminUserCreate, DeviceStatusRequest,
                             LicenseCreate, LoginRequest,
                             OrganizationCreate, OrganizationUpdate, ProductCreate,
-                            RenewalRequest, SeatRequest, StatusRequest, UpdateReleaseCreate)
+                            PaymentReconcileRequest, RenewalRequest, SeatRequest,
+                            StatusRequest, UpdateReleaseCreate)
 from .admin_service import (audit, change_seats, create_license, create_organization,
                             renew_license, reset_device, set_device_status,
                             set_license_status, update_organization)
@@ -20,7 +21,8 @@ from .licensing import decrypt_license_key
 from .database import session_dependency
 from .models import (AdminRole, AdminSession, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
-                     Organization, Product, UpdateRelease)
+                     Organization, PaymentTransaction, PaymentTransactionStatus,
+                     Product, UpdateRelease)
 from .update_routes import store_update_release
 from .security import (create_admin_session, hash_password, require_role, resolve_admin_session,
                        verify_password, login_identity, check_login_rate_limit,
@@ -257,6 +259,55 @@ def license_delete(license_id: str, request: Request, session: DatabaseSession, 
           ip=client_ip(request))
     session.commit()
     return {"id": item.id, "status": item.status, "deleted": True}
+
+
+@router.post("/payment-transactions/{transaction_id}/retry")
+def payment_transaction_retry(transaction_id: str, request: Request,
+                              session: DatabaseSession, admin: Admin):
+    """Retry only a payment whose license effect was durably marked for review."""
+    authorize(admin, AdminRole.ADMIN)
+    item = session.scalar(select(PaymentTransaction).where(
+        PaymentTransaction.id == transaction_id).with_for_update())
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND,
+                            detail={"code": "PAYMENT_TRANSACTION_NOT_FOUND"})
+    if item.status != PaymentTransactionStatus.MANUAL_REVIEW:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            detail={"code": "PAYMENT_RETRY_NOT_ALLOWED",
+                                    "message": "Chỉ giao dịch cần kiểm tra mới được thử lại."})
+    from .payments import process_sepay_transaction
+    result = process_sepay_transaction(session, item.raw_payload, retry=True)
+    audit(session, actor_id=admin.id, action="PAYMENT_RETRY",
+          target_type="payment_transaction", target_id=item.id,
+          new={"result": result.get("reason", "PROCESSED")}, ip=client_ip(request))
+    session.commit()
+    return result
+
+
+@router.post("/payment-transactions/{transaction_id}/reconcile")
+def payment_transaction_reconcile(transaction_id: str, payload: PaymentReconcileRequest,
+                                  request: Request, session: DatabaseSession, admin: Admin):
+    """Explicitly approve an amount mismatch; never infer approval from amount alone."""
+    authorize(admin, AdminRole.ADMIN)
+    item = session.scalar(select(PaymentTransaction).where(
+        PaymentTransaction.id == transaction_id).with_for_update())
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND,
+                            detail={"code": "PAYMENT_TRANSACTION_NOT_FOUND"})
+    if item.status not in {PaymentTransactionStatus.UNDERPAID,
+                           PaymentTransactionStatus.OVERPAID} or not item.order_id:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            detail={"code": "PAYMENT_RECONCILE_NOT_ALLOWED",
+                                    "message": "Chỉ giao dịch thiếu/thừa tiền đã khớp đơn mới được duyệt."})
+    from .payments import process_sepay_transaction
+    result = process_sepay_transaction(session, item.raw_payload, retry=True,
+                                       allow_amount_mismatch=True)
+    audit(session, actor_id=admin.id, action="PAYMENT_RECONCILED",
+          target_type="payment_transaction", target_id=item.id,
+          new={"result": result.get("reason", "PROCESSED"), "note": payload.note},
+          ip=client_ip(request), notes=payload.note)
+    session.commit()
+    return result
 
 
 def locked_license(session: Session, license_id: str) -> License:
