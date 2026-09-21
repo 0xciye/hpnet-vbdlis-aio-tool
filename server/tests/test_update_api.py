@@ -1,5 +1,6 @@
 import base64
 from datetime import datetime, timedelta, timezone
+import json
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -30,6 +31,7 @@ def setup_update_api(tmp_path, monkeypatch):
                        base64.b64encode(raw(license_private)).decode())
     monkeypatch.setenv("UPDATE_SIGNING_PRIVATE_KEY_B64",
                        base64.b64encode(raw(update_private)).decode())
+    monkeypatch.setenv("RELEASE_PUBLISH_TOKEN", "release-publish-token-for-tests-123456789")
 
     def override():
         with factory() as session:
@@ -58,7 +60,7 @@ def setup_update_api(tmp_path, monkeypatch):
         ))
     public = update_private.public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    return TestClient(app), factory, key, base64.b64encode(public).decode()
+    return TestClient(app), factory, key, base64.b64encode(public).decode(), update_private
 
 
 def activation_payload(key):
@@ -70,7 +72,7 @@ def activation_payload(key):
 
 
 def test_update_manifest_is_signed_and_cache_revalidated(tmp_path, monkeypatch):
-    client, _, _, public = setup_update_api(tmp_path, monkeypatch)
+    client, _, _, public, _ = setup_update_api(tmp_path, monkeypatch)
     response = client.get("/api/v1/updates/HPNET-VBDLIS/stable/manifest")
 
     assert response.status_code == 200
@@ -87,7 +89,7 @@ def test_update_package_sizes_use_bigint_columns():
 
 
 def test_update_telemetry_requires_valid_lease_and_updates_device(tmp_path, monkeypatch):
-    client, factory, key, _ = setup_update_api(tmp_path, monkeypatch)
+    client, factory, key, _, _ = setup_update_api(tmp_path, monkeypatch)
     activated = client.post("/api/v1/license/activate", json=activation_payload(key))
     assert activated.status_code == 200
 
@@ -107,4 +109,29 @@ def test_update_telemetry_requires_valid_lease_and_updates_device(tmp_path, monk
         "lease": activated.json()["lease"] + "tampered", "result": "SUCCESS",
     })
     assert denied.status_code == 403
+    app.dependency_overrides.clear()
+
+
+def test_ci_publish_requires_token_and_signed_manifest_and_is_idempotent(tmp_path, monkeypatch):
+    client, _, _, _, private = setup_update_api(tmp_path, monkeypatch)
+    payload = {
+        "product": "HPNET-VBDLIS", "channel": "stable", "version": "1.11.0",
+        "minimum_launcher_version": "1.5.0", "minimum_supported_version": "1.3.0",
+        "mandatory": False, "release_date": "2026-09-21T10:00:00+00:00",
+        "package_url": "https://github.com/example/releases/download/v1.11.0/app.zip",
+        "package_size": 100, "sha256": "b" * 64, "release_notes": "Signed CI release.",
+        "required_disk_space": 400, "architecture": "win-x64",
+        "minimum_os": "Windows 10", "required_runtime": "",
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":")).encode()
+    payload["signature"] = base64.b64encode(private.sign(canonical)).decode()
+    endpoint = "/api/v1/updates/releases/publish"
+    assert client.post(endpoint, json=payload).status_code == 401
+    headers = {"Authorization": "Bearer release-publish-token-for-tests-123456789"}
+    created = client.post(endpoint, headers=headers, json=payload)
+    assert created.status_code == 201
+    assert client.post(endpoint, headers=headers, json=payload).status_code == 200
+    payload["package_size"] = 101
+    assert client.post(endpoint, headers=headers, json=payload).status_code == 422
     app.dependency_overrides.clear()

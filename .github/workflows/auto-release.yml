@@ -134,3 +134,14 @@ jobs:
           $assets = gh release view $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
           if ($assets -notcontains 'update-manifest.json') { throw 'Manifest chưa được tải lên.' }
           gh release edit $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --draft=false --latest
+
+      - name: Synchronize release to production control plane
+        shell: pwsh
+        env:
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        run: |
+          $headers = @{ Authorization = "Bearer $env:RELEASE_PUBLISH_TOKEN" }
+          $body = Get-Content -LiteralPath 'release\update-manifest.json' -Raw
+          Invoke-RestMethod -Method Post `
+            -Uri 'https://license.ciyetools.me/api/v1/updates/releases/publish' `
+            -Headers $headers -ContentType 'application/json' -Body $body | Out-Null

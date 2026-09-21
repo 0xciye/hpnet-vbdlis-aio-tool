@@ -7,7 +7,7 @@ Target: Ubuntu LTS with Docker Engine, Docker Compose v2, DNS pointing the publi
 1. Install Docker Engine from Docker's Ubuntu repository.
 2. Run `sudo ufw allow OpenSSH`, `sudo ufw allow 80/tcp`, `sudo ufw allow 443/tcp`, then `sudo ufw enable`.
 3. Clone the repository and copy `.env.example` to `.env`.
-4. Replace every `CHANGE_ME`, generate independent session/database secrets, and set `PUBLIC_DOMAIN` to the DNS name (without `https://`).
+4. Replace every `CHANGE_ME`, generate independent session/database secrets and a dedicated `RELEASE_PUBLISH_TOKEN` (at least 32 random bytes), and set `PUBLIC_DOMAIN` to the DNS name (without `https://`).
 5. Generate separate Ed25519 key pairs outside the repository:
    `python -m server.manage generate-signing-keys --output /secure/hpnet-keys`.
 6. Put only the two private Base64 values into the VPS secret environment. Back up the four key files in an encrypted offline location.

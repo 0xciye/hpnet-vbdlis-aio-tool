@@ -17,6 +17,7 @@ from .admin_service import (audit, change_seats, create_license, create_organiza
 from .database import session_dependency
 from .models import (AdminRole, AdminUser, License, LicenseActivation, LicenseStatus,
                      Organization, Product, UpdateRelease)
+from .update_routes import store_update_release
 from .security import (create_admin_session, require_role, resolve_admin_session,
                        verify_password, login_identity, check_login_rate_limit,
                        record_login_failure, clear_login_failures, DUMMY_PASSWORD_HASH)
@@ -225,19 +226,8 @@ def activation_reset(activation_id: str, request: Request,
 def update_release_create(payload: UpdateReleaseCreate, request: Request,
                           session: DatabaseSession, admin: Admin):
     authorize(admin, AdminRole.SUPER_ADMIN)
-    product = session.scalar(select(Product).where(Product.code == payload.product_code.strip().upper()))
-    if not product:
-        raise HTTPException(404, detail={"code": "PRODUCT_NOT_FOUND"})
-    data = payload.model_dump(exclude={"product_code"})
-    item = UpdateRelease(product_id=product.id, released_at=data.pop("released_at") or datetime.now(timezone.utc),
-                         status="ACTIVE", **data)
-    session.add(item)
     try:
-        session.flush()
-        if item.channel == "stable":
-            product.latest_version = item.version
-            product.minimum_supported_version = item.minimum_supported_version
-            product.minimum_launcher_version = item.minimum_launcher_version
+        item, product = store_update_release(session, payload)
         audit(session, actor_id=admin.id, action="UPDATE_RELEASE_CREATED",
               target_type="update_release", target_id=item.id,
               new={"product": product.code, "channel": item.channel,
