@@ -299,6 +299,11 @@ def process_sepay_transaction(session: Session, payload: dict,
         )
         session.add(transaction)
         session.flush()
+        audit(session, actor_id=None, action="PAYMENT_TRANSACTION_RECEIVED",
+              target_type="payment_transaction", target_id=transaction.id,
+              new={"sepay_transaction_id": transaction_id,
+                   "order_id": order.id if order else None,
+                   "amount": transfer_amount})
 
     transaction.processing_attempts += 1
     transaction.status = PaymentTransactionStatus.PROCESSING
@@ -338,6 +343,11 @@ def process_sepay_transaction(session: Session, payload: dict,
         }.get(reason, PaymentTransactionStatus.REJECTED)
         transaction.rejection_reason = reason
         transaction.processed_at = now
+        audit(session, actor_id=None, action="PAYMENT_TRANSACTION_REJECTED",
+              target_type="payment_transaction", target_id=transaction.id,
+              new={"reason": reason, "status": transaction.status,
+                   "order_id": order.id if order else None,
+                   "amount": transaction.transfer_amount})
         event("sepay_payment_rejected", transaction_id=transaction_id, code=reason,
               payment_order_id=order.id if order else "")
         return {"processed": False, "reason": reason,
@@ -397,6 +407,10 @@ def process_sepay_transaction(session: Session, payload: dict,
         transaction.last_error = str(error)[:500]
         transaction.processed_at = now
         order.status = PaymentOrderStatus.MANUAL_REVIEW
+        audit(session, actor_id=None, action="PAYMENT_TRANSACTION_MANUAL_REVIEW",
+              target_type="payment_transaction", target_id=transaction.id,
+              new={"reason": "LICENSE_PROCESSING_FAILED", "order_id": order.id,
+                   "attempt": transaction.processing_attempts})
         event("sepay_payment_manual_review", transaction_id=transaction_id,
               payment_order_id=order.id, code="LICENSE_PROCESSING_FAILED")
         return {"processed": False, "duplicate": False, "manual_review": True,
@@ -407,6 +421,10 @@ def process_sepay_transaction(session: Session, payload: dict,
     order.fulfilled_at = now
     transaction.status = PaymentTransactionStatus.PROCESSED
     transaction.processed_at = now
+    audit(session, actor_id=None, action="PAYMENT_TRANSACTION_PROCESSED",
+          target_type="payment_transaction", target_id=transaction.id,
+          new={"order_id": order.id, "license_id": order.license_id,
+               "amount": transaction.transfer_amount})
     event("sepay_payment_processed", transaction_id=transaction_id,
           payment_order_id=order.id, purpose=order.purpose)
     return {"processed": True, "duplicate": False, "manual_review": False}

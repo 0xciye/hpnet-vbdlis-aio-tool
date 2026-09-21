@@ -130,6 +130,10 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
         assert session.get(Organization, order.organization_id).contact_phone == "0325616882"
         assert session.scalar(select(func.count()).select_from(PaymentTransaction)) == 1
         assert session.scalar(select(func.count()).select_from(License)) == 1
+        assert session.scalar(select(func.count()).select_from(AuditLog).where(
+            AuditLog.action == "PAYMENT_TRANSACTION_RECEIVED")) == 1
+        assert session.scalar(select(func.count()).select_from(AuditLog).where(
+            AuditLog.action == "PAYMENT_TRANSACTION_PROCESSED")) == 1
 
     duplicate = client.post("/api/v1/payments/sepay/webhook", content=raw,
                             headers=signed_headers(raw))
@@ -223,6 +227,8 @@ def test_webhook_rejects_bad_signature_and_wrong_amount_without_activating(tmp_p
         assert session.scalar(select(func.count()).select_from(License)) == 0
         transaction = session.scalar(select(PaymentTransaction))
         assert transaction.status == PaymentTransactionStatus.UNDERPAID
+        assert session.scalar(select(func.count()).select_from(AuditLog).where(
+            AuditLog.action == "PAYMENT_TRANSACTION_REJECTED")) == 1
         transaction_id = transaction.id
     csrf = admin_csrf(client)
     reconciled = client.post(
