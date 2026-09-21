@@ -4,6 +4,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_windows_powershell_scripts_with_unicode_have_utf8_bom():
+    scripts = list(ROOT.rglob("*.ps1"))
+    affected = []
+    for script in scripts:
+        payload = script.read_bytes()
+        if any(byte >= 0x80 for byte in payload) and not payload.startswith(b"\xef\xbb\xbf"):
+            affected.append(str(script.relative_to(ROOT)))
+    assert affected == [], f"Windows PowerShell 5.1 cannot safely decode: {affected}"
+
+
 def test_installer_targets_program_files_and_the_real_launcher():
     script = (ROOT / "installer/setup.nsi").read_text(encoding="utf-8")
     assert r'InstallDir "$PROGRAMFILES64\${APP_NAME}"' in script

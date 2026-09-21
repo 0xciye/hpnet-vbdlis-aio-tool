@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$ReleaseId = (Get-Date -Format 'yyyy.MM.dd-HHmmss'),
     [switch]$SkipDesktopCopy,
     [switch]$ValidationOnly,

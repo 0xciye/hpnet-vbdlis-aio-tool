@@ -1,4 +1,4 @@
-param([string]$ReleaseTag = '2026.08.31-logs')
+﻿param([string]$ReleaseTag = '2026.08.31-logs')
 
 $ErrorActionPreference = 'Stop'
 if ($ReleaseTag -notmatch '^[A-Za-z0-9.-]+$') { throw 'Invalid release tag' }
