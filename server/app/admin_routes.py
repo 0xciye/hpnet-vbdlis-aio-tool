@@ -219,6 +219,13 @@ def license_create(payload: LicenseCreate, request: Request,
     except ValueError as error:
         session.rollback()
         raise HTTPException(409, detail={"code": "LICENSE_CREATE_FAILED", "message": str(error)}) from error
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"code": "LICENSE_CREATE_CONFLICT",
+                    "message": "License key đã tồn tại hoặc dữ liệu bị trùng."},
+        ) from error
     except RuntimeError as error:
         session.rollback()
         raise HTTPException(

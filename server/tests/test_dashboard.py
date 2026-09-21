@@ -184,6 +184,25 @@ def test_web_admin_sees_short_custom_key_in_full(tmp_path, monkeypatch):
     assert "••••-CIYE" not in dashboard.text
 
 
+def test_web_duplicate_key_returns_admin_message_instead_of_500(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, csrf = web_login(client)
+    assert client.post("/admin/products", data={
+        "csrf": csrf, "code": "DUPLICATE", "name": "Duplicate test",
+    }, follow_redirects=False).status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+    payload = {
+        "csrf": csrf, "organization_id": "", "product_id": product.id,
+        "duration_days": "30", "custom_key": "CIYE", "device_policy": "UNLIMITED",
+    }
+    first = client.post("/admin/licenses", data=payload, follow_redirects=False)
+    assert first.status_code == 200
+    second = client.post("/admin/licenses", data=payload, follow_redirects=False)
+    assert second.status_code == 303
+    assert "key%20%C4%91%C3%A3%20t%E1%BB%93n%20t%E1%BA%A1i" in second.headers["location"]
+
+
 def test_dashboard_paginates_all_license_keys(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     now = datetime.now(timezone.utc)
