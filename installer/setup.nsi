@@ -92,8 +92,8 @@ Section "Phần mềm HPNet VBDLIS" Core
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "HPNet"
-  WriteRegStr HKLM "${UNINSTALL_KEY}" "URLInfoAbout" "https://ciyetools.me"
-  WriteRegStr HKLM "${UNINSTALL_KEY}" "HelpLink" "https://ciyetools.me/support"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "URLInfoAbout" "https://license.ciyetools.me"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "HelpLink" "https://license.ciyetools.me/support"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

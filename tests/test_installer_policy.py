@@ -27,3 +27,10 @@ def test_uninstall_does_not_delete_per_user_data():
     script = (ROOT / "installer/setup.nsi").read_text(encoding="utf-8")
     assert "$LOCALAPPDATA" not in script and "$APPDATA" not in script
     assert "Dữ liệu, cấu hình và license trong AppData được giữ nguyên" in script
+
+
+def test_installer_support_links_use_the_live_https_origin():
+    script = (ROOT / "installer/setup.nsi").read_text(encoding="utf-8")
+    assert '"URLInfoAbout" "https://license.ciyetools.me"' in script
+    assert '"HelpLink" "https://license.ciyetools.me/support"' in script
+    assert '"https://ciyetools.me' not in script
