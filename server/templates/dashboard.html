@@ -22,6 +22,7 @@
     .search{display:flex;gap:8px;margin:18px 0}.search input{flex:1}.section-title{display:flex;align-items:center;justify-content:space-between;margin-top:24px}
     .section-title h2{margin:0}.pill{display:inline-block;border-radius:20px;background:#eef3fa;padding:3px 8px;font-size:12px}
     .org-form{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:6px}.org-form button{grid-column:span 1}.key-choice{display:flex;gap:18px;border:1px solid var(--line);border-radius:8px;margin:0 0 10px;padding:10px}.key-choice label{display:flex;align-items:center;gap:6px}.key-choice input{width:auto}.license-key{user-select:all;font-weight:750;white-space:nowrap}
+    .license-pages{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin:12px 0 24px}.license-pages .button{padding:7px 10px;font-size:13px}.license-count{margin:10px 0 24px}
     @media(max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}.table-wrap{overflow:auto}}
     @media(max-width:600px){.cards{grid-template-columns:repeat(2,1fr)}}
   </style>
@@ -120,6 +121,14 @@
       </tr>{% else %}<tr><td colspan="6">Chưa có dữ liệu.</td></tr>{% endfor %}</tbody>
     </table>
   </div>
+  {% if license_page_count > 1 %}
+  <nav class="license-pages" aria-label="Phân trang license">
+    <span class="muted">Hiển thị {{ (license_page - 1) * 100 + (1 if license_total else 0) }}–{{ [license_page * 100, license_total]|min }} / {{ license_total }} license</span>
+    {% if license_page > 1 %}<a class="button" href="/admin?q={{ q|urlencode }}&status_filter={{ status_filter|urlencode }}&expiry={{ expiry|urlencode }}&page={{ license_page - 1 }}">‹ Trang trước</a>{% endif %}
+    <span>Trang {{ license_page }} / {{ license_page_count }}</span>
+    {% if license_page < license_page_count %}<a class="button" href="/admin?q={{ q|urlencode }}&status_filter={{ status_filter|urlencode }}&expiry={{ expiry|urlencode }}&page={{ license_page + 1 }}">Trang sau ›</a>{% endif %}
+  </nav>
+  {% elif license_total %}<p class="muted license-count">Hiển thị {{ license_total }} license</p>{% endif %}
 
   <div class="section-title"><h2>Thiết bị và trạng thái cập nhật</h2></div>
   <div class="table-wrap"><table>

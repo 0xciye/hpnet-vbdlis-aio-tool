@@ -113,33 +113,42 @@ def login_submit(request: Request, username: str = Form(...), password: str = Fo
 
 @router.get("/admin", response_class=HTMLResponse)
 def dashboard(request: Request, q: str = "", status_filter: str = "",
-              expiry: str = "", message: str = ""):
+              expiry: str = "", message: str = "", page: int = 1):
     with SessionLocal() as session:
         try:
             user, token = web_session(request, session)
         except HTTPException:
             return redirect("/admin/login")
         now = datetime.now(timezone.utc)
-        licenses = (select(License).join(Organization)
-                    .options(selectinload(License.organization), selectinload(License.activations))
-                    .where(License.deleted_at.is_(None))
-                    .order_by(License.created_at.desc()).limit(100))
+        page = max(1, int(page or 1))
+        page_size = 100
+        license_filters = [License.deleted_at.is_(None)]
         if q.strip():
             term = f"%{q.strip()}%"
-            licenses = licenses.where(or_(Organization.organization_name.ilike(term),
-                                          Organization.organization_code.ilike(term),
-                                          Organization.contact_phone.ilike(term),
-                                          Organization.contact_email.ilike(term),
-                                          License.license_key_hint.ilike(term)))
+            license_filters.append(or_(Organization.organization_name.ilike(term),
+                                       Organization.organization_code.ilike(term),
+                                       Organization.contact_phone.ilike(term),
+                                       Organization.contact_email.ilike(term),
+                                       License.license_key_hint.ilike(term)))
         if status_filter:
-            licenses = licenses.where(License.status == status_filter)
+            license_filters.append(License.status == status_filter)
         if expiry == "expired":
-            licenses = licenses.where(License.expires_at.is_not(None), License.expires_at < now)
+            license_filters.extend((License.expires_at.is_not(None), License.expires_at < now))
         elif expiry in {"7", "30"}:
-            licenses = licenses.where(License.expires_at.is_not(None), License.expires_at >= now,
-                                      License.expires_at <= now + timedelta(days=int(expiry)))
+            license_filters.extend((License.expires_at.is_not(None), License.expires_at >= now,
+                                    License.expires_at <= now + timedelta(days=int(expiry))))
         elif expiry == "perpetual":
-            licenses = licenses.where(License.expires_at.is_(None))
+            license_filters.append(License.expires_at.is_(None))
+        license_total = session.scalar(
+            select(func.count()).select_from(License).join(Organization).where(*license_filters)
+        ) or 0
+        license_page_count = max(1, (license_total + page_size - 1) // page_size)
+        page = min(page, license_page_count)
+        licenses = (select(License).join(Organization)
+                    .options(selectinload(License.organization), selectinload(License.activations))
+                    .where(*license_filters)
+                    .order_by(License.created_at.desc())
+                    .offset((page - 1) * page_size).limit(page_size))
         rows = list(session.scalars(licenses).unique())
         activation_query = (select(LicenseActivation)
                             .join(LicenseActivation.device)
@@ -192,6 +201,9 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "latest_release": latest_release,
             "licenses": rows,
             "license_keys": {item.id: decrypt_license_key(item.encrypted_license_key) for item in rows},
+            "license_page": page,
+            "license_page_count": license_page_count,
+            "license_total": license_total,
             "activations": activations,
             "updates": updates,
             "organizations": list(session.scalars(select(Organization).where(

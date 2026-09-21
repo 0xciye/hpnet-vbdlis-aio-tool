@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
 from fastapi.testclient import TestClient
@@ -7,9 +8,9 @@ from sqlalchemy.orm import sessionmaker
 
 from server.app.database import Base
 from server.app.main import app
-from server.app.models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
-                               DeviceUpdateStatus, License, LicenseActivation,
-                               Organization, Product)
+from server.app.models import (AdminRole, AdminUser, AuditLog, Device, DevicePolicy,
+                               DeviceStatus, DeviceUpdateStatus, License, LicenseActivation,
+                               LicenseStatus, LicenseType, Organization, Product)
 from server.app.security import hash_password
 from server.app import web_routes
 
@@ -181,6 +182,33 @@ def test_web_admin_sees_short_custom_key_in_full(tmp_path, monkeypatch):
     dashboard = client.get("/admin")
     assert '<code class="license-key">CIYE</code>' in dashboard.text
     assert "••••-CIYE" not in dashboard.text
+
+
+def test_dashboard_paginates_all_license_keys(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    now = datetime.now(timezone.utc)
+    with factory.begin() as session:
+        organization = Organization(organization_code="PAGING", organization_name="Paging test")
+        product = Product(code="PAGING-PRODUCT", name="Paging product")
+        session.add_all([organization, product])
+        session.flush()
+        for index in range(101):
+            session.add(License(
+                license_key_hash=f"{index + 1:064x}", license_key_hint=f"••••-{index + 1:04d}",
+                organization_id=organization.id, product_id=product.id,
+                license_type=LicenseType.TERM, status=LicenseStatus.ACTIVE,
+                starts_at=now, expires_at=now + timedelta(days=30), seat_limit=1,
+                device_policy=DevicePolicy.DEVICE_LOCKED,
+            ))
+    web_login(client)
+    first = client.get("/admin")
+    assert first.status_code == 200
+    assert "Hiển thị 1–100 / 101 license" in first.text
+    assert "Trang 1 / 2" in first.text
+    second = client.get("/admin?page=2")
+    assert second.status_code == 200
+    assert "Hiển thị 101–101 / 101 license" in second.text
+    assert "Trang 2 / 2" in second.text
 
 
 def test_update_checks_are_not_counted_as_failures(tmp_path, monkeypatch):

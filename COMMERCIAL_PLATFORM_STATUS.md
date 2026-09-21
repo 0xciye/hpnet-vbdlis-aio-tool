@@ -41,6 +41,8 @@ below are closed.
 - Admin dashboard, roles, audit log, CSV export, device and update-status views.
 - Full license keys are visible to authorized Admin/Super Admin users in the dashboard;
   deleting a key hides it from active lists/CSV and revokes it while retaining audit history.
+- The license list is paginated in 100-row pages with a total count, so Admin can browse every
+  stored key instead of silently losing visibility after the first 100 records.
 - License creation now returns a controlled `LICENSE_KEY_STORAGE_UNAVAILABLE`/503 when the
   Fernet configuration is invalid instead of leaking an Internal Server Error.
 - Public release portal, internal release upload, support settings and NSIS installer.
@@ -206,8 +208,9 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 - Full desktop/QA/server suite: 557 passed, 4 skipped, 108 subtests passed
   (`--import-mode=importlib --basetemp .pytest-full-auto-recovery`).
-- Dashboard/API license-management regression: 15 passed, including web delete/revoke,
+- Dashboard/API license-management regression includes web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
+- Full regression after license-list pagination: 558 passed, 4 skipped, 108 subtests passed.
 - PostgreSQL payment concurrency E2E: PASS (`order=one`, `duplicate=exactly-once`,
   `recovery=exactly-once`, `renewals=both-applied`) via
   `server/ops/payment_concurrency_e2e.py`.
