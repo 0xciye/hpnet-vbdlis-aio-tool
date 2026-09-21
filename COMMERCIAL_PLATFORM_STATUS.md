@@ -174,6 +174,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   becoming an untraceable 500. A license-side failure is committed as `MANUAL_REVIEW`; Admin can
   retry it safely, or explicitly reconcile a linked amount mismatch with a required note and audit
   event. No amount mismatch is auto-credited.
+- PostgreSQL concurrency E2E on 2026-09-22 passed against a disposable migrated database:
+  simultaneous delivery of one provider transaction produced one transaction, one license and one
+  activation audit event; two independent renewal transactions for the same license both completed
+  and extended the original expiration by exactly 60 days. The disposable database was dropped.
 - Live payment configuration remains environment-only. No bank details, HMAC secret or encryption
   key are stored in Git.
 
@@ -183,6 +187,8 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   (`--import-mode=importlib --basetemp .pytest-full-current`).
 - Dashboard/API license-management regression: 15 passed, including web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
+- PostgreSQL payment concurrency E2E: PASS (`duplicate=exactly-once`,
+  `renewals=both-applied`) via `server/ops/payment_concurrency_e2e.py`.
 - Server regression: 45 passed; SePay recovery tests: 7 passed.
 - Production license E2E: PASS.
 - Production release-upload E2E: PASS.
@@ -215,6 +221,14 @@ $env:PYTHONPATH = 'src'
 .\build_release.ps1 -ReleaseId validation-YYYYMMDD-HHMMSS -SkipDesktopCopy -ValidationOnly
 .\installer\build-installer.ps1 -Version VERSION
 .\tools\build_admin_account_tool.ps1
+```
+
+Run the payment concurrency check only against a disposable database whose name contains
+`payment_concurrency_test`:
+
+```bash
+DATABASE_URL='postgresql+psycopg://.../payment_concurrency_test' \
+  python -m server.ops.payment_concurrency_e2e
 ```
 
 ## Deployment Commands
