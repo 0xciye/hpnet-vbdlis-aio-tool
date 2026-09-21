@@ -109,7 +109,7 @@ def create_payment_order(
     else:
         license = session.scalar(select(License).where(
             License.id == license_id, License.organization_id == organization.id,
-            License.product_id == product.id,
+            License.product_id == product.id, License.deleted_at.is_(None),
         ).with_for_update())
         if not license:
             raise ValueError("License cần gia hạn không tồn tại hoặc không thuộc tổ chức đã chọn.")

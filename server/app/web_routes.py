@@ -309,7 +309,8 @@ def payment_renewal_web(
         with SessionLocal.begin() as session:
             user = mutation_session(request, session, csrf)
             authorize_web(user, AdminRole.ADMIN)
-            license = session.get(License, license_id)
+            license = session.scalar(select(License).where(
+                License.id == license_id, License.deleted_at.is_(None)).with_for_update())
             if not license:
                 raise ValueError("License không tồn tại.")
             order, _ = create_payment_order(
