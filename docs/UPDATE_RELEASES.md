@@ -13,6 +13,8 @@ Keep `UPDATE_SIGNING_PRIVATE_KEY_B64` and `RELEASE_PUBLISH_TOKEN` only in the re
 
 The launcher rejects a signed package before download when the architecture, Windows version, or declared runtime does not match. It checks free space on the durable download/staging volume before download, then calculates the staged application size and checks the installation volume again. The external bootstrapper repeats the installation-volume check immediately before copying files.
 
+The **Sửa chữa** action deliberately accepts the same signed version as the installed version, downloads or reuses its verified package, stages it, and hands it to the same external bootstrapper. It never falls back to an unsigned package and does not delete `%APPDATA%`/`%LOCALAPPDATA%` user settings, license cache, logs, or generated documents.
+
 ## Release gate
 
 Run the repository test suite with the project virtual environment and importlib collection mode:

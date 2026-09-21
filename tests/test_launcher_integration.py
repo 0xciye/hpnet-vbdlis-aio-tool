@@ -57,6 +57,8 @@ def test_ten_cards_and_resource_paths_independent_of_cwd(hub):
     assert set(hub.tool_buttons) == {"excel", "validation", "rename", "cleaner", "downloader", "upload", "approve", "notice", "duplicate_parcel", "data_normalizer"}
     assert Path(resource_path("tools/vbdlis_excel_builder/config/template_schema.json")).is_file()
     assert not hub.windowIcon().isNull()
+    assert hub.repair_button.text() == "Sửa chữa"
+    assert hub.repair_button.accessibleName() == "Sửa chữa cài đặt"
 
 
 def test_validation_tool_opens_as_independent_window(hub):
@@ -228,6 +230,14 @@ def test_successful_update_handoff_uses_pending_version_without_crashing(hub, tm
     show_version.assert_called_once_with("1.10.0")
     quit_app.assert_called_once_with()
     delayed_exit.assert_called_once()
+
+
+def test_repair_handoff_uses_verified_package_version(hub, tmp_path):
+    staged = tmp_path / "official staged app"
+    with patch.object(hub, "_install_update") as install:
+        hub._repair_ready({"app": staged, "version": "1.10.0"})
+    assert hub.pending_update_version == "1.10.0"
+    install.assert_called_once_with(staged)
 
 
 def test_terminal_update_transaction_is_reported_only_once(hub, app, tmp_path, monkeypatch):

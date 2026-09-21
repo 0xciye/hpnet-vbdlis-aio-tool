@@ -185,7 +185,7 @@ def _check_system_compatibility(manifest, diagnostics=None, *, current_os=None,
                       required_runtime=requirements, result="PASS")
 
 
-def _check_signed_manifest(config, current_version, diagnostics=None):
+def _check_signed_manifest(config, current_version, diagnostics=None, *, allow_current=False):
     diagnostics = diagnostics or UpdaterDiagnostics()
     urls = config.get("manifest_urls")
     if not isinstance(urls, list) or not urls or not str(config.get("public_key", "")).strip():
@@ -218,12 +218,13 @@ def _check_signed_manifest(config, current_version, diagnostics=None):
             diagnostics.event("manifest_http_result", url=url, status=status,
                               source="signed", signature="VALID",
                               target_version=manifest.version)
-            if not manifest.is_newer_than(current_version):
+            current = SemanticVersion.parse(current_version)
+            target = SemanticVersion.parse(manifest.version)
+            if target < current or (target == current and not allow_current):
                 diagnostics.event("update_check_complete", result="NO_UPDATE",
                                   current_version=current_version,
                                   latest_version=manifest.version)
                 return None
-            current = SemanticVersion.parse(current_version)
             minimum = SemanticVersion.parse(manifest.minimum_supported_version)
             return {
                 "version": manifest.version,
@@ -376,6 +377,26 @@ def check_for_update():
     diagnostics.event("update_check_complete", result="UPDATE_AVAILABLE",
                       current_version=current_version, target_version=release["version"])
     return release
+
+
+def prepare_repair(progress=None):
+    """Download and stage the latest signed package, including the current version."""
+    diagnostics = UpdaterDiagnostics()
+    current_version = str(build_info().get("version", "development"))
+    config = load_update_config()
+    if not config.get("enabled"):
+        raise diagnostics.failure(
+            ValueError("Chế độ sửa chữa cần nguồn cập nhật ký số được bật."), phase="manifest")
+    release = _check_signed_manifest(
+        config, current_version, diagnostics, allow_current=True)
+    if not release:
+        raise diagnostics.failure(
+            ValueError("Máy đang dùng phiên bản mới hơn nguồn sửa chữa chính thức."),
+            phase="manifest",
+        )
+    diagnostics.event("repair_prepare", current_version=current_version,
+                      target_version=release["version"])
+    return {"app": download_update(release, progress), "version": release["version"]}
 
 
 def fetch_latest_version():

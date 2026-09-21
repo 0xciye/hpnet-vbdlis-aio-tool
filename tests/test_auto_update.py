@@ -158,6 +158,27 @@ def test_signed_manifest_uses_verified_fallback_and_enforces_minimum_version(mon
     assert [item[0] for item in calls] == [
         "https://primary.test/manifest.json", "https://fallback.test/manifest.json"]
 
+    calls.clear()
+    repair = auto_update._check_signed_manifest({
+        "enabled": True, "product": "HPNET-VBDLIS", "channel": "stable",
+        "manifest_urls": ["https://primary.test/manifest.json", "https://fallback.test/manifest.json"],
+        "public_key": base64.b64encode(public).decode(), "timeout_seconds": 9,
+    }, "1.10.0", allow_current=True)
+    assert repair["version"] == "1.10.0"
+
+
+def test_prepare_repair_reuses_signed_manifest_and_verified_download(monkeypatch, tmp_path):
+    staged = tmp_path / APP_FOLDER
+    release = {"version": "1.4.0"}
+    monkeypatch.setattr(auto_update, "build_info", lambda: {"version": "1.4.0"})
+    monkeypatch.setattr(auto_update, "load_update_config", lambda: {"enabled": True})
+    monkeypatch.setattr(auto_update, "_check_signed_manifest",
+                        lambda *_args, **kwargs: release if kwargs["allow_current"] else None)
+    monkeypatch.setattr(auto_update, "download_update",
+                        lambda selected, progress=None: staged if selected is release else None)
+
+    assert auto_update.prepare_repair() == {"app": staged, "version": "1.4.0"}
+
 
 def test_system_compatibility_rejects_old_windows_and_missing_runtime():
     payload = {

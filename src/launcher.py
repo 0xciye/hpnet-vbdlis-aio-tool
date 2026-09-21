@@ -114,6 +114,10 @@ class ToolLauncher(QMainWindow):
         self.update_now_button.setObjectName("updateNow")
         self.update_now_button.setAccessibleName("Cập nhật ngay")
         self.update_now_button.clicked.connect(lambda: self.check_for_updates(manual=True))
+        self.repair_button = QPushButton("Sửa chữa")
+        self.repair_button.setObjectName("updateNow")
+        self.repair_button.setAccessibleName("Sửa chữa cài đặt")
+        self.repair_button.clicked.connect(self.repair_installation)
         self.license_status_label = QLabel()
         self.license_status_label.setObjectName("versionStatus")
         self.license_button = QPushButton("License")
@@ -123,6 +127,7 @@ class ToolLauncher(QMainWindow):
         self.statusBar().addPermanentWidget(self.latest_version_status)
         self.statusBar().addPermanentWidget(self.license_status_label)
         self.statusBar().addPermanentWidget(self.license_button)
+        self.statusBar().addPermanentWidget(self.repair_button)
         self.statusBar().addPermanentWidget(self.update_now_button)
 
     def _update_license_label(self):
@@ -373,6 +378,7 @@ class ToolLauncher(QMainWindow):
 
     def check_for_updates(self, manual=False):
         self.manual_update_check = manual
+        self.update_operation = "update"
         if self.update_worker is not None and self.update_worker.isRunning():
             return
         if not getattr(sys, "frozen", False):
@@ -382,7 +388,7 @@ class ToolLauncher(QMainWindow):
         from auto_update import check_for_update
         from tools.qt_worker import Worker
         self.update_phase = "check"
-        self.update_now_button.setEnabled(False)
+        self._set_update_actions_enabled(False)
         self.update_worker = Worker(check_for_update, self)
         self.update_worker.succeeded.connect(self._offer_update)
         self.update_worker.failed.connect(self._update_failed)
@@ -393,7 +399,7 @@ class ToolLauncher(QMainWindow):
             "CHECK", target_version=(release or {}).get("version", self.current_version))
         if not release:
             self.set_latest_version(self.current_version)
-            self.update_now_button.setEnabled(True)
+            self._set_update_actions_enabled(True)
             self.statusBar().showMessage("Bạn đang sử dụng phiên bản mới nhất.", 5000)
             if getattr(self, "manual_update_check", False):
                 QMessageBox.information(self, "Đã là phiên bản mới nhất",
@@ -424,7 +430,7 @@ class ToolLauncher(QMainWindow):
         answer = message.exec()
         if answer != QMessageBox.Yes:
             if not mandatory:
-                self.update_now_button.setEnabled(True)
+                self._set_update_actions_enabled(True)
             return
         from auto_update import download_update
         from tools.qt_worker import Worker
@@ -449,6 +455,8 @@ class ToolLauncher(QMainWindow):
         if dialog is None:
             return
         downloaded_mb = received / (1024 * 1024)
+        subject = ("gói sửa chữa" if getattr(self, "update_operation", "update") == "repair"
+                   else "bản cập nhật")
         if total > 0:
             total_mb = total / (1024 * 1024)
             percent = min(100, round(received * 100 / total))
@@ -458,19 +466,21 @@ class ToolLauncher(QMainWindow):
                 dialog.setLabelText("Đã tải xong. Đang kiểm tra và giải nén…")
             else:
                 dialog.setLabelText(
-                    f"Đang tải bản cập nhật: {percent}% ({downloaded_mb:.1f}/{total_mb:.1f} MB)"
+                    f"Đang tải {subject}: {percent}% ({downloaded_mb:.1f}/{total_mb:.1f} MB)"
                 )
         else:
             dialog.setRange(0, 0)
-            dialog.setLabelText(f"Đang tải bản cập nhật: {downloaded_mb:.1f} MB")
+            dialog.setLabelText(f"Đang tải {subject}: {downloaded_mb:.1f} MB")
 
     def _update_failed(self, message):
-        self.set_latest_version(None, error=True)
+        repairing = getattr(self, "update_operation", "update") == "repair"
+        if not repairing:
+            self.set_latest_version(None, error=True)
         if getattr(self, "update_progress", None):
             self.update_progress.close()
             self.update_progress = None
         self.setEnabled(True)
-        self.update_now_button.setEnabled(True)
+        self._set_update_actions_enabled(True)
         details = str(message)
         if "Mã lỗi:" not in details:
             from update_diagnostics import classify_update_error
@@ -484,8 +494,9 @@ class ToolLauncher(QMainWindow):
             error_code=code_match.group(1) if code_match else "UPDATE_UNKNOWN_ERROR")
         dialog = QMessageBox(self)
         dialog.setIcon(QMessageBox.Warning)
-        dialog.setWindowTitle("Không thể cập nhật")
-        dialog.setText("Không thể hoàn tất bản cập nhật.")
+        dialog.setWindowTitle("Không thể sửa chữa" if repairing else "Không thể cập nhật")
+        dialog.setText("Không thể hoàn tất sửa chữa cài đặt." if repairing
+                       else "Không thể hoàn tất bản cập nhật.")
         dialog.setInformativeText(details)
         dialog.setTextFormat(Qt.PlainText)
         retry = dialog.addButton("Thử lại", QMessageBox.AcceptRole)
@@ -508,7 +519,53 @@ class ToolLauncher(QMainWindow):
             except Exception as error:
                 QMessageBox.warning(self, "Không tạo được gói chẩn đoán", str(error))
         elif clicked is retry:
-            QTimer.singleShot(0, lambda: self.check_for_updates(manual=True))
+            callback = self.repair_installation if repairing else lambda: self.check_for_updates(manual=True)
+            QTimer.singleShot(0, callback)
+
+    def _set_update_actions_enabled(self, enabled):
+        self.update_now_button.setEnabled(enabled)
+        self.repair_button.setEnabled(enabled)
+
+    def repair_installation(self):
+        if self.update_worker is not None and self.update_worker.isRunning():
+            return
+        if not getattr(sys, "frozen", False):
+            QMessageBox.information(
+                self, "Sửa chữa cài đặt",
+                "Chế độ sửa chữa chỉ chạy trên bản ứng dụng đã đóng gói.")
+            return
+        answer = QMessageBox.question(
+            self, "Sửa chữa cài đặt",
+            "Launcher sẽ tải lại gói chính thức đã ký, kiểm tra SHA-256 và thay các file "
+            "chương trình. Cấu hình và dữ liệu người dùng được giữ nguyên. Tiếp tục?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        from auto_update import prepare_repair
+        from tools.qt_worker import Worker
+        self.pending_update_version = ""
+        self.update_operation = "repair"
+        self.update_phase = "download"
+        self.update_progress = QProgressDialog(
+            "Đang tải gói sửa chữa chính thức…", "", 0, 0, self)
+        self.update_progress.setWindowTitle("Sửa chữa cài đặt")
+        self.update_progress.setAutoClose(False)
+        self.update_progress.setCancelButton(None)
+        self.update_progress.setMinimumDuration(0)
+        self.update_progress.show()
+        self._set_update_actions_enabled(False)
+        self.setEnabled(False)
+        self.update_worker = Worker(lambda progress: prepare_repair(progress), self,
+                                    with_progress=True)
+        self.update_worker.progress.connect(self._update_download_progress)
+        self.update_worker.succeeded.connect(self._repair_ready)
+        self.update_worker.failed.connect(self._update_failed)
+        self.update_worker.start()
+
+    def _repair_ready(self, prepared):
+        self.pending_update_version = str(prepared["version"])
+        self._install_update(prepared["app"])
 
     def _install_update(self, new_app):
         self.update_phase = "install"
@@ -524,7 +581,7 @@ class ToolLauncher(QMainWindow):
                 self.update_progress.close()
                 self.update_progress = None
             self.setEnabled(True)
-            self.update_now_button.setEnabled(True)
+            self._set_update_actions_enabled(True)
             from update_diagnostics import classify_update_error
             self._update_failed(str(classify_update_error(error, phase="replace")))
             return
