@@ -43,4 +43,15 @@ Run the packaged update transaction against that folder before release:
 
 The harness installs through the production transaction code, launches the frozen application health check, then removes one required resource from an isolated staged copy and proves the previous version is restored with transaction state `ROLLED_BACK`. All destructive work stays inside a uniquely created temporary directory.
 
+After publishing a preview to the `internal` channel, validate the real HTTPS path without
+enabling customer rollout:
+
+```powershell
+.\.venv\Scripts\python.exe tools\run_network_update_e2e.py
+```
+
+This verifies the production Ed25519 manifest, downloads the package from the VPS, checks
+SHA-256, extracts to an isolated staging directory, and then repeats the packaged install,
+health-check rollback, locked-file diagnosis, and frozen-bootstrapper checks.
+
 Create production releases through `.github/workflows/auto-release.yml`; do not upload a hand-edited manifest. Keep client licensing and update configuration disabled until rollout licenses, support procedures, and the signed production package are ready.
