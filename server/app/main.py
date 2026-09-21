@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import os
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .database import session_dependency
+from .leases import LeaseSigner
+from .licensing import (LicenseServiceError, activate_license, deactivate_device,
+                        license_key_hash)
+from .models import License
+from .schemas import ActivationRequest, ActivationResponse, DeactivationRequest
+
+
+app = FastAPI(title="HPNet License API", version="1.0.0", docs_url=None, redoc_url=None)
+DatabaseSession = Annotated[Session, Depends(session_dependency)]
+
+
+def signing_service() -> LeaseSigner:
+    key = os.environ.get("LICENSE_SIGNING_PRIVATE_KEY_B64", "")
+    if not key:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail={"code": "SERVER_SIGNING_KEY_UNAVAILABLE"})
+    try:
+        return LeaseSigner(key)
+    except ValueError:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail={"code": "SERVER_SIGNING_KEY_INVALID"})
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/api/v1/license/activate", response_model=ActivationResponse)
+@app.post("/api/v1/license/validate", response_model=ActivationResponse)
+@app.post("/api/v1/license/refresh", response_model=ActivationResponse)
+def activate(payload: ActivationRequest, request: Request, session: DatabaseSession,
+             signer: Annotated[LeaseSigner, Depends(signing_service)]):
+    try:
+        result = activate_license(
+            session, signer, key=payload.license_key, device_identifier=payload.device_id,
+            device_name=payload.device_name, os_version=payload.os_version,
+            architecture=payload.architecture, app_version=payload.app_version,
+            launcher_version=payload.launcher_version,
+            ip=request.client.host if request.client else "",
+        )
+        session.commit()
+        return result
+    except LicenseServiceError as error:
+        session.rollback()
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            detail={"code": error.code, "message": error.message}) from error
+    except Exception:
+        session.rollback()
+        raise
+
+
+@app.post("/api/v1/license/heartbeat", response_model=ActivationResponse)
+def heartbeat(payload: ActivationRequest, request: Request, session: DatabaseSession,
+              signer: Annotated[LeaseSigner, Depends(signing_service)]):
+    return activate(payload, request, session, signer)
+
+
+@app.post("/api/v1/license/deactivate")
+def deactivate(payload: DeactivationRequest, session: DatabaseSession):
+    license = session.scalar(select(License).where(
+        License.license_key_hash == license_key_hash(payload.license_key)
+    ).with_for_update())
+    if not license:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "LICENSE_INVALID"})
+    changed = deactivate_device(session, license_id=license.id, device_identifier=payload.device_id,
+                                actor="device")
+    session.commit()
+    return {"status": "DEACTIVATED" if changed else "ALREADY_INACTIVE"}
+
+
+@app.get("/api/v1/license/status")
+def license_status(license_key: str, session: DatabaseSession):
+    license = session.scalar(select(License).where(
+        License.license_key_hash == license_key_hash(license_key)
+    ))
+    if not license:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "LICENSE_INVALID"})
+    active = sum(activation.status == "ACTIVE" for activation in license.activations)
+    return {
+        "organization": license.organization.organization_name,
+        "status": license.status,
+        "license_type": license.license_type,
+        "expires_at": license.expires_at,
+        "seat_used": active,
+        "seat_limit": license.seat_limit,
+        "license_key_hint": license.license_key_hint,
+    }

@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import StrEnum
+from uuid import uuid4
+
+from sqlalchemy import (Boolean, DateTime, ForeignKey, Index, Integer, JSON,
+                        String, Text, UniqueConstraint)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+
+def uuid_string() -> str:
+    return str(uuid4())
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class OrganizationStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    DISABLED = "DISABLED"
+
+
+class LicenseStatus(StrEnum):
+    PENDING = "PENDING"
+    ACTIVE = "ACTIVE"
+    EXPIRED = "EXPIRED"
+    SUSPENDED = "SUSPENDED"
+    REVOKED = "REVOKED"
+    BLOCKED = "BLOCKED"
+
+
+class LicenseType(StrEnum):
+    TERM = "TERM"
+    PERPETUAL = "PERPETUAL"
+
+
+class DeviceStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    REVOKED = "REVOKED"
+    BLOCKED = "BLOCKED"
+
+
+class AdminRole(StrEnum):
+    SUPER_ADMIN = "SUPER_ADMIN"
+    ADMIN = "ADMIN"
+    SUPPORT = "SUPPORT"
+    READ_ONLY = "READ_ONLY"
+
+
+class Organization(Base):
+    __tablename__ = "organizations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    organization_code: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    organization_name: Mapped[str] = mapped_column(String(255), index=True)
+    province: Mapped[str] = mapped_column(String(120), default="")
+    district: Mapped[str] = mapped_column(String(120), default="")
+    commune: Mapped[str] = mapped_column(String(120), default="")
+    contact_name: Mapped[str] = mapped_column(String(160), default="")
+    contact_phone: Mapped[str] = mapped_column(String(40), default="")
+    contact_email: Mapped[str] = mapped_column(String(255), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default=OrganizationStatus.ACTIVE, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    licenses: Mapped[list["License"]] = relationship(back_populates="organization")
+
+
+class Product(Base):
+    __tablename__ = "products"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    code: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    latest_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
+    minimum_supported_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
+    latest_launcher_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
+    minimum_launcher_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
+
+
+class License(Base):
+    __tablename__ = "licenses"
+    __table_args__ = (
+        Index("ix_licenses_org_status", "organization_id", "status"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    license_key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    license_key_hint: Mapped[str] = mapped_column(String(32), index=True)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), index=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
+    license_type: Mapped[str] = mapped_column(String(20), default=LicenseType.TERM)
+    status: Mapped[str] = mapped_column(String(20), default=LicenseStatus.PENDING, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    seat_limit: Mapped[int] = mapped_column(Integer, default=1)
+    offline_grace_seconds: Mapped[int] = mapped_column(Integer, default=259200)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    last_validation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    organization: Mapped[Organization] = relationship(back_populates="licenses")
+    product: Mapped[Product] = relationship()
+    activations: Mapped[list["LicenseActivation"]] = relationship(back_populates="license")
+
+
+class Device(Base):
+    __tablename__ = "devices"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    device_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    device_name: Mapped[str] = mapped_column(String(255), default="")
+    os_version: Mapped[str] = mapped_column(String(120), default="")
+    architecture: Mapped[str] = mapped_column(String(40), default="")
+    app_version: Mapped[str] = mapped_column(String(40), default="")
+    launcher_version: Mapped[str] = mapped_column(String(40), default="")
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    last_ip: Mapped[str] = mapped_column(String(64), default="")
+    status: Mapped[str] = mapped_column(String(20), default=DeviceStatus.ACTIVE, index=True)
+
+
+class LicenseActivation(Base):
+    __tablename__ = "license_activations"
+    __table_args__ = (UniqueConstraint("license_id", "device_id", name="uq_license_device"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    license_id: Mapped[str] = mapped_column(ForeignKey("licenses.id", ondelete="CASCADE"), index=True)
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="RESTRICT"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default=DeviceStatus.ACTIVE, index=True)
+    first_activation: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    license: Mapped[License] = relationship(back_populates="activations")
+    device: Mapped[Device] = relationship()
+
+
+class LicenseEvent(Base):
+    __tablename__ = "license_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    license_id: Mapped[str] = mapped_column(ForeignKey("licenses.id", ondelete="CASCADE"), index=True)
+    actor: Mapped[str] = mapped_column(String(120), default="system")
+    action: Mapped[str] = mapped_column(String(80), index=True)
+    old_value: Mapped[dict] = mapped_column(JSON, default=dict)
+    new_value: Mapped[dict] = mapped_column(JSON, default=dict)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class AdminUser(Base):
+    __tablename__ = "admin_users"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    username: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(512))
+    role: Mapped[str] = mapped_column(String(30), default=AdminRole.READ_ONLY, index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"), index=True)
+    action: Mapped[str] = mapped_column(String(100), index=True)
+    target_type: Mapped[str] = mapped_column(String(80), index=True)
+    target_id: Mapped[str] = mapped_column(String(36), index=True)
+    old_value: Mapped[dict] = mapped_column(JSON, default=dict)
+    new_value: Mapped[dict] = mapped_column(JSON, default=dict)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class UpdateRelease(Base):
+    __tablename__ = "update_releases"
+    __table_args__ = (UniqueConstraint("product_id", "channel", "version", name="uq_product_channel_version"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    channel: Mapped[str] = mapped_column(String(20), index=True)
+    version: Mapped[str] = mapped_column(String(40), index=True)
+    mandatory: Mapped[bool] = mapped_column(Boolean, default=False)
+    minimum_supported_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
+    package_url: Mapped[str] = mapped_column(Text)
+    package_size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    release_notes: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="ACTIVE", index=True)
+    released_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DeviceUpdateStatus(Base):
+    __tablename__ = "device_update_status"
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True)
+    last_update_check: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_successful_update: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_update_attempt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    old_version: Mapped[str] = mapped_column(String(40), default="")
+    target_version: Mapped[str] = mapped_column(String(40), default="")
+    result: Mapped[str] = mapped_column(String(40), default="", index=True)
+    error_code: Mapped[str] = mapped_column(String(80), default="", index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

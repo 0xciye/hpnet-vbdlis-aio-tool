@@ -1,0 +1,25 @@
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ActivationRequest(BaseModel):
+    license_key: str = Field(min_length=3, max_length=160)
+    device_id: str = Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    device_name: str = Field(default="", max_length=255)
+    os_version: str = Field(default="", max_length=120)
+    architecture: str = Field(default="", max_length=40)
+    app_version: str = Field(default="", max_length=40)
+    launcher_version: str = Field(default="", max_length=40)
+
+
+class ActivationResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lease: str
+    claims: dict
+    license_key_hint: str
+
+
+class DeactivationRequest(BaseModel):
+    license_key: str = Field(min_length=3, max_length=160)
+    device_id: str = Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
