@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -273,6 +274,12 @@ def test_invalid_license_configuration_blocks_tools_instead_of_bypassing(hub):
     with patch("launcher.QMessageBox.warning") as warning:
         assert hub.ensure_license() is False
     warning.assert_called_once()
+
+
+def test_packaged_smoke_test_bypasses_interactive_license_gate(hub):
+    hub.license_client = None
+    with patch.object(sys, "argv", ["launcher.exe", "--smoke-test"]):
+        assert hub.ensure_license() is True
 
 
 def test_all_tabs_editor_heights_under_dark_desktop(hub, app):
