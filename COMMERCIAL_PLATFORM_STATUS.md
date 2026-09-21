@@ -25,8 +25,9 @@ the immutable baseline of the old architecture.
 
 ## GitHub Latest Source
 
-The feature branch is pushed to GitHub after every completed increment. Production source
-on the VPS is deployed from the same committed files. The desktop customer rollout is enabled
+The production `main` branch is pushed to GitHub after every completed increment; the feature
+branch remains synchronized for review. Production source on the VPS is deployed from the same
+committed files. The desktop customer rollout is enabled
 in the release configuration; the server-side kill switch and minimum-version policy remain
 independently controlled by authorized Admin users.
 
