@@ -620,6 +620,11 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                                           ip=request.client.host if request.client else "")
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")
+    except IntegrityError:
+        # A concurrent request can still win the unique-key race after the
+        # service-level check.  Keep that expected conflict in the admin UI
+        # instead of exposing a generic HTTP 500 page.
+        return redirect("/admin", "Không thể tạo license: key đã tồn tại hoặc dữ liệu bị trùng.")
     except RuntimeError as error:
         return redirect("/admin", "Không thể tạo license: máy chủ chưa cấu hình khóa mã hóa license hợp lệ.")
     return templates.TemplateResponse(request, "license_created.html", {

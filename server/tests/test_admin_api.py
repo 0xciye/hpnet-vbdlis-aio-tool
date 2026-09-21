@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -145,12 +146,31 @@ def test_invalid_license_key_cipher_returns_service_unavailable_not_500(tmp_path
         "code": "BAD-CIPHER", "name": "Bad cipher test",
     }).json()
     monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    monkeypatch.delenv("PAYMENT_KEY_ENCRYPTION_KEY", raising=False)
     response = client.post("/api/v1/admin/licenses", headers=headers, json={
         "product_id": product["id"], "starts_at": datetime.now(timezone.utc).isoformat(),
         "duration_days": 30, "custom_key": "CIYE",
     })
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "LICENSE_KEY_STORAGE_UNAVAILABLE"
+    app.dependency_overrides.clear()
+
+
+def test_invalid_license_cipher_falls_back_to_valid_payment_cipher(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "FALLBACK-CIPHER", "name": "Fallback cipher test",
+    }).json()
+    monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    monkeypatch.setenv("PAYMENT_KEY_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    created = client.post("/api/v1/admin/licenses", headers=headers, json={
+        "product_id": product["id"], "starts_at": datetime.now(timezone.utc).isoformat(),
+        "duration_days": 30, "custom_key": "CIYE-FALLBACK",
+    })
+    assert created.status_code == 201
+    assert created.json()["license_key"] == "CIYE-FALLBACK"
+    assert client.get("/api/v1/admin/licenses", headers=headers).json()[0]["license_key"] == "CIYE-FALLBACK"
     app.dependency_overrides.clear()
 
 

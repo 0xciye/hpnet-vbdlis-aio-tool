@@ -157,6 +157,7 @@ def test_web_license_creation_reports_invalid_key_storage_without_500(tmp_path, 
     with factory() as session:
         product = session.scalar(select(Product))
     monkeypatch.setenv("LICENSE_KEY_ENCRYPTION_KEY", "not-a-fernet-key")
+    monkeypatch.delenv("PAYMENT_KEY_ENCRYPTION_KEY", raising=False)
     response = client.post("/admin/licenses", data={
         "csrf": csrf, "organization_id": "", "product_id": product.id,
         "duration_days": "30", "custom_key": "CIYE", "device_policy": "DEVICE_LOCKED",
@@ -182,6 +183,25 @@ def test_web_admin_sees_short_custom_key_in_full(tmp_path, monkeypatch):
     dashboard = client.get("/admin")
     assert '<code class="license-key">CIYE</code>' in dashboard.text
     assert "••••-CIYE" not in dashboard.text
+
+
+def test_web_duplicate_key_returns_admin_message_instead_of_500(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, csrf = web_login(client)
+    assert client.post("/admin/products", data={
+        "csrf": csrf, "code": "DUPLICATE", "name": "Duplicate test",
+    }, follow_redirects=False).status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+    payload = {
+        "csrf": csrf, "organization_id": "", "product_id": product.id,
+        "duration_days": "30", "custom_key": "CIYE", "device_policy": "UNLIMITED",
+    }
+    first = client.post("/admin/licenses", data=payload, follow_redirects=False)
+    assert first.status_code == 200
+    second = client.post("/admin/licenses", data=payload, follow_redirects=False)
+    assert second.status_code == 303
+    assert "key%20%C4%91%C3%A3%20t%E1%BB%93n%20t%E1%BA%A1i" in second.headers["location"]
 
 
 def test_dashboard_paginates_all_license_keys(tmp_path, monkeypatch):
