@@ -9,11 +9,11 @@ Target: Ubuntu LTS with Docker Engine, Docker Compose v2, DNS pointing the publi
 3. Clone the repository and copy `.env.example` to `.env`.
 4. Replace every `CHANGE_ME`, generate independent session/database secrets, and set `PUBLIC_DOMAIN` to the DNS name (without `https://`).
 5. Generate separate Ed25519 key pairs outside the repository:
-   `python server/manage.py generate-signing-keys --output /secure/hpnet-keys`.
+   `python -m server.manage generate-signing-keys --output /secure/hpnet-keys`.
 6. Put only the two private Base64 values into the VPS secret environment. Back up the four key files in an encrypted offline location.
-7. Start the stack: `docker compose -f server/compose.yaml up -d --build`.
+7. Start the stack: `docker compose --env-file .env -f server/compose.yaml up -d --build`.
 8. Create the first administrator:
-   `docker compose -f server/compose.yaml exec api python server/manage.py create-admin`.
+   `docker compose --env-file .env -f server/compose.yaml exec api python -m server.manage create-admin`.
 9. Verify `curl -fsS https://YOUR_DOMAIN/health` returns only `{"status":"ok"}`.
 
 PostgreSQL is attached only to the private Compose network and has no host port. Caddy obtains and renews HTTPS certificates. The API container applies Alembic migrations before starting.
@@ -22,7 +22,7 @@ PostgreSQL is attached only to the private Compose network and has no host port.
 
 Run `git pull`, inspect migrations and release notes, take a verified backup, then run:
 
-`docker compose -f server/compose.yaml up -d --build`
+`docker compose --env-file .env -f server/compose.yaml up -d --build`
 
 Do not downgrade application code across an irreversible database migration without a tested database restore.
 
@@ -34,10 +34,10 @@ Copy backups off the VPS. A backup remaining only on the same VPS is not disaste
 
 ## Restore drill
 
-1. Stop API traffic: `docker compose -f server/compose.yaml stop api`.
+1. Stop API traffic: `docker compose --env-file .env -f server/compose.yaml stop api`.
 2. Identify a validated dump in the backup volume.
 3. Run the restore script inside a temporary PostgreSQL client container with the same DB environment and backup volume.
-4. Apply migrations: `docker compose -f server/compose.yaml run --rm api python -m alembic -c server/alembic.ini upgrade head`.
+4. Apply migrations: `docker compose --env-file .env -f server/compose.yaml run --rm api python -m alembic -c server/alembic.ini upgrade head`.
 5. Start API and verify health, administrator login, one license lookup, and one test activation.
 
 The destructive `pg_restore --clean` operation is intentionally kept in `ops/restore.sh` and requires an explicit dump path. Test this procedure on a non-production VPS before relying on it.
