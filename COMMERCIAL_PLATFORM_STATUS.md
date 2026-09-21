@@ -236,7 +236,7 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 566 passed, 4 skipped, 108 subtests passed
+- Full desktop/QA/server suite: 567 passed, 4 skipped, 108 subtests passed
   (`--import-mode=importlib --basetemp .pytest-full-support-payment`).
 - Dashboard/API license-management regression includes web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
@@ -259,6 +259,11 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Post-rotation key-storage hardening: PASS. The six changed server files were backed up, deployed,
   rebuilt and their SHA-256 hashes matched the workstation; the VPS API became healthy and
   `/health` returned HTTP 200.
+- Windows PowerShell 5.1 compatibility: PASS. Every Unicode `.ps1` entry point now carries a UTF-8
+  BOM; a regression test prevents reintroducing scripts that Windows PowerShell misdecodes.
+  Installer workflow run `35669327208` passed the elevated Windows test for fresh Program Files
+  install, upgrade, Desktop/Start Menu shortcuts, Installed Apps registration, uninstall and
+  per-user AppData preservation.
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
 - Live website browser smoke: PASS on Chrome at 1366×768 and 390×844. Home, download, buy and
   support pages returned HTTP 200 without horizontal overflow; the mobile menu exposed Product,
@@ -283,6 +288,8 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 - Backup could run before API migrations completed and produced an older-schema dump.
 - `python-multipart==0.0.22` carried multiple 2026 advisories; upgraded to audited
   `0.0.32` and verified on production.
+- UTF-8 PowerShell build/installer scripts without a BOM were parsed as the Windows legacy code
+  page by PowerShell 5.1, producing syntax errors before the installer smoke test could start.
 
 ## Build Commands
 
