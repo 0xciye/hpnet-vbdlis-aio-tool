@@ -300,11 +300,8 @@ The host monitor timer runs every five minutes.
 ## Remaining Issues
 
 1. No Authenticode certificate exists; executables remain unsigned at the Windows trust layer.
-2. DNS is now verified: `ciyetools.me` and `license.ciyetools.me` resolve to
-   `160.191.50.191`; `www.ciyetools.me` is a CNAME to the root domain. Public pages and
-   `/health` return HTTP 200 from the VPS.
-4. Public support contact fields are configured and live: phone `0325616882`, email
-   `hoangv2917@gmail.com`, Zalo `0325616882`, Facebook link and support hours 07:00–24:00 ICT.
-5. The commercial rollout is now enabled in source and release configuration. Before distributing
-   broadly, create/verify customer licenses and keep the server kill switch off unless a mandatory
-   security or compatibility update is required.
+2. Long-path support is intentionally excluded per the user's earlier scope decision.
+3. No real-money SePay transfer has been used in this validation run; webhook, payment matching,
+   concurrency, recovery and production configuration paths were tested without charging a customer.
+4. External monitor alert delivery is optional and remains unconfigured until a support webhook is
+   supplied; local health, backup-age and disk checks remain active.
