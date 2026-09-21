@@ -164,6 +164,25 @@ def test_web_license_creation_reports_invalid_key_storage_without_500(tmp_path, 
     assert "kh%C3%B3a%20m%C3%A3%20h%C3%B3a" in response.headers["location"]
 
 
+def test_web_admin_sees_short_custom_key_in_full(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, csrf = web_login(client)
+    assert client.post("/admin/products", data={
+        "csrf": csrf, "code": "SHORT-KEY", "name": "Short key test",
+    }, follow_redirects=False).status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+    created = client.post("/admin/licenses", data={
+        "csrf": csrf, "organization_id": "", "product_id": product.id,
+        "duration_days": "30", "custom_key": "CIYE", "device_policy": "UNLIMITED",
+    })
+    assert created.status_code == 200
+    assert 'value="CIYE"' in created.text
+    dashboard = client.get("/admin")
+    assert '<code class="license-key">CIYE</code>' in dashboard.text
+    assert "••••-CIYE" not in dashboard.text
+
+
 def test_update_checks_are_not_counted_as_failures(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     with factory.begin() as session:
