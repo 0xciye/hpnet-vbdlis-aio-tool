@@ -32,7 +32,8 @@ def test_uninstall_does_not_delete_per_user_data():
 def test_upgrade_uninstalls_old_version_and_refuses_locked_leftovers():
     script = (ROOT / "installer/setup.nsi").read_text(encoding="utf-8")
     assert 'ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "UninstallString"' in script
-    assert "ExecWait '$0 /S' $1" in script
+    assert "ExecWait '$0 /S _?=$INSTDIR' $1" in script
+    assert "/SD IDOK" in script
     assert 'IfFileExists "$INSTDIR\\*.*"' in script
     assert "Function un.onInit" in script
 

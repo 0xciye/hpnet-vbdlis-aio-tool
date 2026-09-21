@@ -69,24 +69,26 @@ LangString DESC_Desktop ${LANG_VIETNAMESE} "Tạo biểu tượng ngoài màn h�
 Function .onInit
   SetRegView 64
   ${IfNot} ${AtLeastWin10}
-    MessageBox MB_ICONSTOP|MB_OK "Phần mềm chỉ hỗ trợ Windows 10/11 64-bit (AMD64)."
+    MessageBox MB_ICONSTOP|MB_OK "Phần mềm chỉ hỗ trợ Windows 10/11 64-bit (AMD64)." /SD IDOK
     Abort
   ${EndIf}
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP|MB_OK "Phần mềm chỉ hỗ trợ Windows 10/11 64-bit (AMD64)."
+    MessageBox MB_ICONSTOP|MB_OK "Phần mềm chỉ hỗ trợ Windows 10/11 64-bit (AMD64)." /SD IDOK
     Abort
   ${EndIf}
 
   ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "UninstallString"
   ${If} $0 != ""
     DetailPrint "Đang gỡ phiên bản cũ trước khi nâng cấp..."
-    ExecWait '$0 /S' $1
+    ExecWait '$0 /S _?=$INSTDIR' $1
     ${If} $1 != 0
-      MessageBox MB_ICONSTOP|MB_OK "Không thể gỡ phiên bản cũ (mã $1). Hãy đóng phần mềm rồi thử lại."
+      MessageBox MB_ICONSTOP|MB_OK "Không thể gỡ phiên bản cũ (mã $1). Hãy đóng phần mềm rồi thử lại." /SD IDOK
       Abort
     ${EndIf}
+    Delete "$INSTDIR\Uninstall.exe"
+    RMDir "$INSTDIR"
     IfFileExists "$INSTDIR\*.*" 0 +3
-      MessageBox MB_ICONSTOP|MB_OK "Một số tệp phiên bản cũ vẫn đang được sử dụng. Hãy đóng phần mềm rồi thử lại."
+      MessageBox MB_ICONSTOP|MB_OK "Một số tệp phiên bản cũ vẫn đang được sử dụng. Hãy đóng phần mềm rồi thử lại." /SD IDOK
       Abort
   ${EndIf}
 FunctionEnd
