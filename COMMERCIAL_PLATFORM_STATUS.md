@@ -49,6 +49,13 @@ independently controlled by authorized Admin users.
 - Stable releases publish the NSIS installer together with the ZIP, checksum and signed
   manifest. Authorized admins can read the complete decrypted key; short custom keys such as
   `CIYE` are not masked in the dashboard/API.
+- Admin key creation now handles duplicate-key races as a controlled conflict instead of an
+  Internal Server Error. If a legacy license Fernet setting is malformed but the compatible
+  payment Fernet key is valid, the service safely falls back to that key; both-invalid remains
+  an explicit `LICENSE_KEY_STORAGE_UNAVAILABLE` response.
+- Public support details are reused on the payment page, the support page renders the configured
+  Zalo/phone value instead of a hard-coded contact, and `/buy` explains when automatic payment
+  is intentionally disabled.
 - VPS HTTPS deployment, migrations, backup retention, restore procedure and monitoring.
 - Machine-bound Windows admin-account utility for creating administrators and resetting
   passwords.
@@ -94,6 +101,12 @@ two-character invalid value, so the Admin create-license form raised a 500 while
 the new key. The value was backed up and replaced with the already-valid payment Fernet key
 to preserve compatibility with existing encrypted license records; the API container was
 recreated and `/health` remained healthy. A real `CIYE` create/read/delete smoke test passed.
+
+The latest support/payment patch was deployed to `/opt/hpnet-license-platform` on 2026-09-22
+after backing up the three changed runtime files. The API image was rebuilt from the patched
+source; the first health probe caught the normal startup window (502), and a retry after the
+container became healthy returned HTTP 200. Public `/`, `/buy`, and `/support` then returned
+HTTP 200, and the live buy page exposed the monthly/perpetual plans and submit guard.
 
 ## Database Schema
 
@@ -210,8 +223,8 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 559 passed, 4 skipped, 108 subtests passed
-  (`--import-mode=importlib --basetemp .pytest-full-auto-recovery`).
+- Full desktop/QA/server suite: 563 passed, 4 skipped, 108 subtests passed
+  (`--import-mode=importlib --basetemp .pytest-full-support-payment`).
 - Dashboard/API license-management regression includes web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
 - Full regression after license-list pagination: 558 passed, 4 skipped, 108 subtests passed.
