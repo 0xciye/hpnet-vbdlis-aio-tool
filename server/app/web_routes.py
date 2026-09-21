@@ -20,6 +20,7 @@ from sqlalchemy.orm import selectinload
 from .admin_service import (audit, change_seats, create_license, create_organization,
                             renew_license, reset_device, set_device_status,
                             set_license_status, update_organization)
+from .licensing import decrypt_license_key
 from .database import SessionLocal
 from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
@@ -120,6 +121,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         now = datetime.now(timezone.utc)
         licenses = (select(License).join(Organization)
                     .options(selectinload(License.organization), selectinload(License.activations))
+                    .where(License.deleted_at.is_(None))
                     .order_by(License.created_at.desc()).limit(100))
         if q.strip():
             term = f"%{q.strip()}%"
@@ -144,6 +146,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
                             .join(License.organization)
                             .options(selectinload(LicenseActivation.device),
                                      selectinload(LicenseActivation.license))
+                            .where(License.deleted_at.is_(None))
                             .order_by(LicenseActivation.last_seen.desc()).limit(100))
         if q.strip():
             term = f"%{q.strip()}%"
@@ -172,21 +175,27 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "can_manage": user.role in (AdminRole.ADMIN, AdminRole.SUPER_ADMIN),
             "can_support": user.role != AdminRole.READ_ONLY,
             "can_manage_products": user.role == AdminRole.SUPER_ADMIN,
-            "organization_count": session.scalar(select(func.count()).select_from(Organization)) or 0,
-            "license_count": session.scalar(select(func.count()).select_from(License)) or 0,
+            "organization_count": session.scalar(select(func.count()).select_from(Organization).where(
+                Organization.organization_code != "NO-ORGANIZATION")) or 0,
+            "license_count": session.scalar(select(func.count()).select_from(License).where(
+                License.deleted_at.is_(None))) or 0,
             "active_count": session.scalar(select(func.count()).select_from(License).where(
-                License.status == LicenseStatus.ACTIVE)) or 0,
+                License.status == LicenseStatus.ACTIVE, License.deleted_at.is_(None))) or 0,
             "expiring_count": session.scalar(select(func.count()).select_from(License).where(
                 License.expires_at.is_not(None), License.expires_at <= now + timedelta(days=30),
-                License.expires_at >= now)) or 0,
+                License.expires_at >= now, License.deleted_at.is_(None))) or 0,
             "device_count": session.scalar(select(func.count()).select_from(LicenseActivation).where(
-                LicenseActivation.status == DeviceStatus.ACTIVE)) or 0,
+                LicenseActivation.status == DeviceStatus.ACTIVE,
+                LicenseActivation.license.has(License.deleted_at.is_(None)))) or 0,
             "update_failure_count": update_failures,
             "latest_release": latest_release,
             "licenses": rows,
+            "license_keys": {item.id: decrypt_license_key(item.encrypted_license_key) for item in rows},
             "activations": activations,
             "updates": updates,
-            "organizations": list(session.scalars(select(Organization).order_by(Organization.organization_name))),
+            "organizations": list(session.scalars(select(Organization).where(
+                Organization.organization_code != "NO-ORGANIZATION").order_by(
+                    Organization.organization_name))),
             "products": list(session.scalars(select(Product).order_by(Product.name))),
             "audit_logs": list(session.scalars(
                 select(AuditLog).order_by(AuditLog.timestamp.desc()).limit(50))),
@@ -209,7 +218,7 @@ def payments_page(request: Request, message: str = ""):
         ))
         licenses = list(session.scalars(
             select(License).options(selectinload(License.organization), selectinload(License.product))
-            .where(License.status != LicenseStatus.PENDING)
+            .where(License.status != LicenseStatus.PENDING, License.deleted_at.is_(None))
             .order_by(License.created_at.desc()).limit(200)
         ))
         return templates.TemplateResponse(request, "payments.html", {
@@ -418,7 +427,7 @@ def organization_update_web(organization_id: str, request: Request, csrf: str = 
 
 
 @router.post("/admin/licenses")
-def license_create_web(request: Request, csrf: str = Form(...), organization_id: str = Form(...),
+def license_create_web(request: Request, csrf: str = Form(...), organization_id: str = Form(""),
                        product_id: str = Form(...), seats: int = Form(1), duration_days: int = Form(365),
                        custom_key: str = Form(""), key_prefix: str = Form("HPNET"),
                        device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
@@ -449,11 +458,31 @@ def license_status_web(license_id: str, request: Request, csrf: str = Form(...),
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
         authorize_web(user, AdminRole.ADMIN)
-        license = session.get(License, license_id)
+        license = session.scalar(select(License).where(
+            License.id == license_id, License.deleted_at.is_(None)).with_for_update())
         if not license:
             raise HTTPException(404)
         set_license_status(session, license, LicenseStatus(new_status), actor_id=user.id)
     return redirect("/admin", "Đã cập nhật trạng thái license.")
+
+
+@router.post("/admin/licenses/{license_id}/delete")
+def license_delete_web(license_id: str, request: Request, csrf: str = Form(...)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        license = session.scalar(select(License).where(
+            License.id == license_id, License.deleted_at.is_(None)).with_for_update())
+        if not license:
+            raise HTTPException(404)
+        set_license_status(session, license, LicenseStatus.REVOKED, actor_id=user.id,
+                           ip=request.client.host if request.client else "")
+        license.deleted_at = datetime.now(timezone.utc)
+        audit(session, actor_id=user.id, action="LICENSE_HIDDEN",
+              target_type="license", target_id=license.id,
+              new={"status": LicenseStatus.REVOKED, "deleted_at": str(license.deleted_at)},
+              ip=request.client.host if request.client else "")
+    return redirect("/admin", "Đã xóa key khỏi danh sách (lịch sử vẫn được giữ lại).")
 
 
 @router.post("/admin/licenses/{license_id}/renew")
@@ -462,7 +491,8 @@ def license_renew_web(license_id: str, request: Request, csrf: str = Form(...),
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
         authorize_web(user, AdminRole.ADMIN)
-        license = session.get(License, license_id)
+        license = session.scalar(select(License).where(
+            License.id == license_id, License.deleted_at.is_(None)).with_for_update())
         if not license:
             raise HTTPException(404)
         try:
@@ -478,7 +508,8 @@ def license_seats_web(license_id: str, request: Request, csrf: str = Form(...), 
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
         authorize_web(user, AdminRole.ADMIN)
-        license = session.get(License, license_id)
+        license = session.scalar(select(License).where(
+            License.id == license_id, License.deleted_at.is_(None)).with_for_update())
         if not license:
             raise HTTPException(404)
         try:
@@ -523,6 +554,7 @@ def export_licenses(request: Request):
         items = list(session.scalars(
             select(License).options(selectinload(License.organization),
                                     selectinload(License.activations))
+            .where(License.deleted_at.is_(None))
             .order_by(License.created_at.desc())
         ).unique())
         output = io.StringIO(newline="")
@@ -557,6 +589,23 @@ def releases_page(request: Request, message: str = ""):
             "products": list(session.scalars(select(Product).order_by(Product.name))),
             "can_publish": user.role == AdminRole.SUPER_ADMIN,
         })
+
+
+@router.post("/admin/products/{product_id}/force-update")
+def product_force_update(product_id: str, request: Request, csrf: str = Form(...),
+                         enabled: bool = Form(False)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.SUPER_ADMIN)
+        product = session.get(Product, product_id)
+        if not product:
+            raise HTTPException(404)
+        product.force_update = enabled
+        audit(session, actor_id=user.id, action="PRODUCT_FORCE_UPDATE_CHANGED",
+              target_type="product", target_id=product.id,
+              new={"force_update": enabled}, ip=request.client.host if request.client else "")
+    state = "bật" if enabled else "tắt"
+    return redirect("/admin/releases", f"Đã {state} kill switch cập nhật cho {product.name}.")
 
 
 @router.post("/admin/releases")

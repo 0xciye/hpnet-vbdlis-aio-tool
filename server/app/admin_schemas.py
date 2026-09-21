@@ -49,10 +49,11 @@ class ProductCreate(BaseModel):
     minimum_supported_version: str = Field(default="0.0.0", max_length=40)
     latest_launcher_version: str = Field(default="0.0.0", max_length=40)
     minimum_launcher_version: str = Field(default="0.0.0", max_length=40)
+    force_update: bool = False
 
 
 class LicenseCreate(BaseModel):
-    organization_id: str
+    organization_id: str | None = None
     product_id: str
     seats: int = Field(default=1, ge=1, le=10_000)
     starts_at: datetime

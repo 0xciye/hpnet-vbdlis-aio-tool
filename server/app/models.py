@@ -109,6 +109,7 @@ class Product(Base):
     minimum_supported_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
     latest_launcher_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
     minimum_launcher_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
+    force_update: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class License(Base):
@@ -119,6 +120,7 @@ class License(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
     license_key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     license_key_hint: Mapped[str] = mapped_column(String(32), index=True)
+    encrypted_license_key: Mapped[str] = mapped_column(Text, default="")
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), index=True)
     product_id: Mapped[str] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
     license_type: Mapped[str] = mapped_column(String(20), default=LicenseType.TERM)
@@ -135,6 +137,7 @@ class License(Base):
     created_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     last_validation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     organization: Mapped[Organization] = relationship(back_populates="licenses")
     product: Mapped[Product] = relationship()
     activations: Mapped[list["LicenseActivation"]] = relationship(back_populates="license")

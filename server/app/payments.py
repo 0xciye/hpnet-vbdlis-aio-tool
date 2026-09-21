@@ -277,7 +277,8 @@ def process_sepay_transaction(session: Session, payload: dict,
         return {"processed": False, "reason": reason}
 
     license = (session.scalar(select(License).where(
-        License.id == order.license_id).with_for_update()) if order.license_id else None)
+        License.id == order.license_id, License.deleted_at.is_(None)).with_for_update())
+               if order.license_id else None)
     if order.purpose == PaymentPurpose.NEW_LICENSE:
         if license:
             if license.status != LicenseStatus.PENDING:

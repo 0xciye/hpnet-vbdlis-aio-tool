@@ -94,7 +94,8 @@ def heartbeat(payload: ActivationRequest, request: Request, session: DatabaseSes
 @app.post("/api/v1/license/deactivate")
 def deactivate(payload: DeactivationRequest, session: DatabaseSession):
     license = session.scalar(select(License).where(
-        License.license_key_hash == license_key_hash(payload.license_key)
+        License.license_key_hash == license_key_hash(payload.license_key),
+        License.deleted_at.is_(None)
     ).with_for_update())
     if not license:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "LICENSE_INVALID"})
@@ -107,7 +108,8 @@ def deactivate(payload: DeactivationRequest, session: DatabaseSession):
 @app.post("/api/v1/license/status")
 def license_status(payload: LicenseStatusRequest, session: DatabaseSession):
     license = session.scalar(select(License).where(
-        License.license_key_hash == license_key_hash(payload.license_key)
+        License.license_key_hash == license_key_hash(payload.license_key),
+        License.deleted_at.is_(None)
     ))
     if not license:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "LICENSE_INVALID"})

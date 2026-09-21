@@ -16,6 +16,7 @@ from .admin_schemas import (AdminPasswordReset, AdminUserCreate, DeviceStatusReq
 from .admin_service import (audit, change_seats, create_license, create_organization,
                             renew_license, reset_device, set_device_status,
                             set_license_status, update_organization)
+from .licensing import decrypt_license_key
 from .database import session_dependency
 from .models import (AdminRole, AdminSession, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
@@ -220,7 +221,8 @@ def license_create(payload: LicenseCreate, request: Request,
 
 @router.get("/licenses")
 def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter: str = ""):
-    statement = select(License).join(Organization).order_by(License.created_at.desc())
+    statement = (select(License).join(Organization)
+                 .where(License.deleted_at.is_(None)).order_by(License.created_at.desc()))
     if q.strip():
         term = f"%{q.strip()}%"
         statement = statement.where(or_(License.license_key_hint.ilike(term),
@@ -229,6 +231,7 @@ def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter:
     if status_filter:
         statement = statement.where(License.status == status_filter)
     return [{"id": item.id, "key_hint": item.license_key_hint,
+             "license_key": decrypt_license_key(item.encrypted_license_key),
              "organization": item.organization.organization_name, "status": item.status,
              "type": item.license_type, "expires_at": item.expires_at,
              "seats": item.seat_limit, "device_policy": item.device_policy,
@@ -236,8 +239,29 @@ def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter:
             for item in session.scalars(statement).unique()]
 
 
+@router.post("/licenses/{license_id}/delete")
+def license_delete(license_id: str, request: Request, session: DatabaseSession, admin: Admin):
+    """Hide a license from active admin lists without destroying its history."""
+    authorize(admin, AdminRole.ADMIN)
+    item = session.scalar(select(License).where(
+        License.id == license_id, License.deleted_at.is_(None)).with_for_update())
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND,
+                            detail={"code": "LICENSE_NOT_FOUND"})
+    set_license_status(session, item, LicenseStatus.REVOKED,
+                       actor_id=admin.id, ip=client_ip(request))
+    item.deleted_at = datetime.now(timezone.utc)
+    audit(session, actor_id=admin.id, action="LICENSE_HIDDEN",
+          target_type="license", target_id=item.id,
+          new={"status": item.status, "deleted_at": item.deleted_at.isoformat()},
+          ip=client_ip(request))
+    session.commit()
+    return {"id": item.id, "status": item.status, "deleted": True}
+
+
 def locked_license(session: Session, license_id: str) -> License:
-    item = session.scalar(select(License).where(License.id == license_id).with_for_update())
+    item = session.scalar(select(License).where(
+        License.id == license_id, License.deleted_at.is_(None)).with_for_update())
     if not item:
         raise HTTPException(404, detail={"code": "LICENSE_NOT_FOUND"})
     return item

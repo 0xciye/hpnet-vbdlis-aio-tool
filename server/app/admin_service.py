@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .licensing import generate_license_key, license_key_hash, mask_license_key
+from .licensing import encrypt_license_key, generate_license_key, license_key_hash, mask_license_key
 from .models import (AuditLog, Device, DevicePolicy, DeviceStatus, License, LicenseActivation, LicenseEvent,
                      LicenseStatus, LicenseType, Organization, Product)
 
@@ -43,7 +43,7 @@ def update_organization(session: Session, organization: Organization, *, actor_i
           old=old, new=changes, ip=ip)
 
 
-def create_license(session: Session, *, actor_id: str | None, organization_id: str,
+def create_license(session: Session, *, actor_id: str | None, organization_id: str | None,
                    product_id: str, seats: int, starts_at: datetime,
                    expires_at: datetime | None, perpetual: bool = False,
                    custom_key: str | None = None, offline_grace_seconds: int = 259200,
@@ -59,18 +59,34 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
         DevicePolicy.SEAT_LIMITED if seats > 1 else DevicePolicy.DEVICE_LOCKED)
     if policy == DevicePolicy.DEVICE_LOCKED and seats != 1:
         raise ValueError("License khóa theo máy chỉ được phép có 1 thiết bị.")
-    prefix = (key_prefix or "HPNET").strip().upper()
-    if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", prefix) or not 2 <= len(prefix) <= 40:
-        raise ValueError("Prefix phải dài 2–40 ký tự, chỉ gồm A-Z, 0-9 và dấu gạch ngang.")
-    key = custom_key.strip().upper() if custom_key else generate_license_key(prefix)
+    if custom_key:
+        key = custom_key.strip().upper()
+    else:
+        prefix = (key_prefix or "HPNET").strip().upper()
+        if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", prefix) or not 2 <= len(prefix) <= 40:
+            raise ValueError("Prefix phải dài 2–40 ký tự, chỉ gồm A-Z, 0-9 và dấu gạch ngang.")
+        key = generate_license_key(prefix)
     if len(key) < 3 or len(key) > 160:
         raise ValueError("License key phải dài từ 3 đến 160 ký tự.")
-    if not session.get(Organization, organization_id) or not session.get(Product, product_id):
-        raise ValueError("Tổ chức hoặc sản phẩm không tồn tại.")
+    if organization_id:
+        if not session.get(Organization, organization_id):
+            raise ValueError("Tổ chức không tồn tại.")
+    else:
+        organization = session.scalar(select(Organization).where(
+            Organization.organization_code == "NO-ORGANIZATION").with_for_update())
+        if not organization:
+            organization = Organization(organization_code="NO-ORGANIZATION",
+                                        organization_name="Không gắn tổ chức")
+            session.add(organization)
+            session.flush()
+        organization_id = organization.id
+    if not session.get(Product, product_id):
+        raise ValueError("Sản phẩm không tồn tại.")
     if not perpetual and (expires_at is None or expires_at <= starts_at):
         raise ValueError("Ngày hết hạn phải sau ngày bắt đầu.")
     license = License(
         license_key_hash=license_key_hash(key), license_key_hint=mask_license_key(key),
+        encrypted_license_key=encrypt_license_key(key),
         organization_id=organization_id, product_id=product_id,
         license_type=LicenseType.PERPETUAL if perpetual else LicenseType.TERM,
         status=LicenseStatus.ACTIVE, starts_at=starts_at,

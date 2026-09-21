@@ -412,6 +412,7 @@ class ToolLauncher(QMainWindow):
             note_sections.append(f"{item.get('version', release['version'])}\n{notes}")
         notes = "\n\n".join(note_sections)
         mandatory = bool(release.get("mandatory"))
+        self.mandatory_update_active = mandatory
         message = QMessageBox(self)
         message.setIcon(QMessageBox.Question)
         message.setWindowTitle("Bắt buộc cập nhật" if mandatory else "Có phiên bản mới")
@@ -431,6 +432,10 @@ class ToolLauncher(QMainWindow):
         if answer != QMessageBox.Yes:
             if not mandatory:
                 self._set_update_actions_enabled(True)
+            else:
+                QMessageBox.critical(self, "Không thể tiếp tục",
+                    "Phiên bản này đã bị ngừng hỗ trợ. Bạn phải cập nhật trước khi sử dụng phần mềm.")
+                QApplication.quit()
             return
         from auto_update import download_update
         from tools.qt_worker import Worker
@@ -479,7 +484,8 @@ class ToolLauncher(QMainWindow):
         if getattr(self, "update_progress", None):
             self.update_progress.close()
             self.update_progress = None
-        self.setEnabled(True)
+        mandatory = bool(getattr(self, "mandatory_update_active", False))
+        self.setEnabled(not mandatory)
         self._set_update_actions_enabled(True)
         details = str(message)
         if "Mã lỗi:" not in details:

@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
+import base64
+import os
+from cryptography.fernet import Fernet, InvalidToken
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -47,6 +50,30 @@ def license_key_hash(value: str) -> str:
     return hashlib.sha256(normalize_license_key(value).encode("utf-8")).hexdigest()
 
 
+def _license_key_cipher() -> Fernet:
+    configured = os.environ.get("LICENSE_KEY_ENCRYPTION_KEY") or os.environ.get("PAYMENT_KEY_ENCRYPTION_KEY")
+    if configured:
+        try:
+            return Fernet(configured.encode())
+        except (ValueError, TypeError) as error:
+            raise RuntimeError("LICENSE_KEY_ENCRYPTION_KEY không hợp lệ") from error
+    seed = os.environ.get("SESSION_SECRET", "hpnet-local-development").encode()
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(seed).digest()))
+
+
+def encrypt_license_key(value: str) -> str:
+    return _license_key_cipher().encrypt(normalize_license_key(value).encode()).decode()
+
+
+def decrypt_license_key(value: str) -> str:
+    if not value:
+        return ""
+    try:
+        return _license_key_cipher().decrypt(value.encode()).decode()
+    except (InvalidToken, ValueError, TypeError):
+        return ""
+
+
 def mask_license_key(value: str) -> str:
     normalized = normalize_license_key(value)
     return f"••••-{normalized[-4:]}" if len(normalized) >= 4 else "••••"
@@ -77,7 +104,8 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
                      launcher_version: str, ip: str = "", now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     license = session.scalar(
-        select(License).where(License.license_key_hash == license_key_hash(key)).with_for_update()
+        select(License).where(License.license_key_hash == license_key_hash(key),
+                              License.deleted_at.is_(None)).with_for_update()
     )
     if not license:
         raise LicenseServiceError(LicenseErrorCode.INVALID_KEY, "License key không tồn tại.")
@@ -169,8 +197,11 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
         "expires_at": lease_expires.isoformat(),
         "license_expiration": license_expires.isoformat() if license_expires else None,
         "license_type": license.license_type,
-        "minimum_app_version": license.product.minimum_supported_version,
-        "minimum_launcher_version": license.product.minimum_launcher_version,
+        "minimum_app_version": (license.product.latest_version if license.product.force_update
+                                else license.product.minimum_supported_version),
+        "minimum_launcher_version": (license.product.latest_version if license.product.force_update
+                                     else license.product.minimum_launcher_version),
+        "force_update": license.product.force_update,
         "features": {},
     }
     session.add(LicenseEvent(license_id=license.id, action="ACTIVATED_OR_VALIDATED",

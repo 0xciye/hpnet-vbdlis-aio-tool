@@ -68,7 +68,7 @@ def test_admin_end_to_end_create_custom_license_and_manage_it(tmp_path, monkeypa
 
     listing = client.get("/api/v1/admin/licenses", headers=headers).json()
     assert listing[0]["key_hint"].endswith("2026")
-    assert "license_key" not in listing[0]
+    assert listing[0]["license_key"] == "XA-TANPHU-2026"
 
     seats = client.post(f"/api/v1/admin/licenses/{license_id}/seats", headers=headers,
                         json={"seats": 5})
@@ -115,6 +115,49 @@ def test_admin_creates_prefixed_locked_and_unlimited_custom_keys(tmp_path, monke
     assert unlimited.status_code == 201
     assert unlimited.json()["license_key"] == "CIYE"
     assert unlimited.json()["device_policy"] == "UNLIMITED"
+    app.dependency_overrides.clear()
+
+
+def test_admin_can_create_key_without_organization(tmp_path, monkeypatch):
+    client, factory = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "NOORG", "name": "Không gắn tổ chức",
+    }).json()
+    created = client.post("/api/v1/admin/licenses", headers=headers, json={
+        "product_id": product["id"], "starts_at": datetime.now(timezone.utc).isoformat(),
+        "duration_days": 30, "custom_key": "CIYE",
+    })
+    assert created.status_code == 201
+    with factory() as session:
+        item = session.get(License, created.json()["id"])
+        assert item.organization.organization_code == "NO-ORGANIZATION"
+        assert item.encrypted_license_key and item.encrypted_license_key != "CIYE"
+    assert client.get("/api/v1/admin/licenses", headers=headers).json()[0]["license_key"] == "CIYE"
+    app.dependency_overrides.clear()
+
+
+def test_admin_can_hide_license_and_history_is_retained(tmp_path, monkeypatch):
+    client, factory = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "HIDE", "name": "Hide test",
+    }).json()
+    created = client.post("/api/v1/admin/licenses", headers=headers, json={
+        "product_id": product["id"], "starts_at": datetime.now(timezone.utc).isoformat(),
+        "duration_days": 30, "custom_key": "HIDE-ME",
+    }).json()
+    license_id = created["id"]
+    deleted = client.post(f"/api/v1/admin/licenses/{license_id}/delete", headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json() == {"id": license_id, "status": "REVOKED", "deleted": True}
+    assert client.get("/api/v1/admin/licenses", headers=headers).json() == []
+    assert client.post(f"/api/v1/admin/licenses/{license_id}/delete", headers=headers).status_code == 404
+    with factory() as session:
+        item = session.get(License, license_id)
+        assert item.status == "REVOKED" and item.deleted_at is not None
+        assert session.scalar(select(AuditLog).where(
+            AuditLog.target_id == license_id, AuditLog.action == "LICENSE_HIDDEN"))
     app.dependency_overrides.clear()
 
 

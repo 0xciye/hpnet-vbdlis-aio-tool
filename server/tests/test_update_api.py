@@ -83,6 +83,17 @@ def test_update_manifest_is_signed_and_cache_revalidated(tmp_path, monkeypatch):
     app.dependency_overrides.clear()
 
 
+def test_product_force_update_turns_manifest_mandatory(tmp_path, monkeypatch):
+    client, factory, _, _, _ = setup_update_api(tmp_path, monkeypatch)
+    with factory.begin() as session:
+        product = session.scalar(select(Product).where(Product.code == "HPNET-VBDLIS"))
+        product.force_update = True
+    response = client.get("/api/v1/updates/HPNET-VBDLIS/stable/manifest")
+    assert response.status_code == 200
+    assert response.json()["mandatory"] is True
+    app.dependency_overrides.clear()
+
+
 def test_update_package_sizes_use_bigint_columns():
     assert isinstance(UpdateRelease.__table__.c.package_size.type, BigInteger)
     assert isinstance(UpdateRelease.__table__.c.required_disk_space.type, BigInteger)

@@ -14,14 +14,14 @@
     .metric{font-size:28px;font-weight:800;margin-top:6px}.muted{color:var(--muted)}.bad{color:var(--bad)}
     .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
     h2{font-size:17px;margin:0 0 14px}input,select,button,a.button{padding:9px 10px;border:1px solid #cbd4e1;border-radius:7px;font:inherit}
-    button,a.button{background:var(--blue);border:0;color:white;font-weight:650;cursor:pointer;text-decoration:none;display:inline-block}
+    button,a.button{background:var(--blue);border:0;color:white;font-weight:650;cursor:pointer;text-decoration:none;display:inline-block}.danger{background:var(--bad)}
     .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.row>*{flex:1;min-width:120px}
     .message{background:#e9f7ed;color:#176b31;padding:12px;border-radius:8px;margin-bottom:14px;white-space:pre-wrap}
     table{width:100%;border-collapse:collapse;margin-top:16px;background:white}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
     th{color:var(--muted);font-size:12px;text-transform:uppercase}.actions form{display:inline-flex;margin:2px}.actions input{width:70px}
     .search{display:flex;gap:8px;margin:18px 0}.search input{flex:1}.section-title{display:flex;align-items:center;justify-content:space-between;margin-top:24px}
     .section-title h2{margin:0}.pill{display:inline-block;border-radius:20px;background:#eef3fa;padding:3px 8px;font-size:12px}
-    .org-form{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:6px}.org-form button{grid-column:span 1}
+    .org-form{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:6px}.org-form button{grid-column:span 1}.key-choice{display:flex;gap:18px;border:1px solid var(--line);border-radius:8px;margin:0 0 10px;padding:10px}.key-choice label{display:flex;align-items:center;gap:6px}.key-choice input{width:auto}.license-key{user-select:all;font-weight:750;white-space:nowrap}
     @media(max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}.table-wrap{overflow:auto}}
     @media(max-width:600px){.cards{grid-template-columns:repeat(2,1fr)}}
   </style>
@@ -59,10 +59,13 @@
       <h2>Tạo license</h2>
       <form method="post" action="/admin/licenses">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <div class="row"><select name="organization_id" required><option value="">Chọn tổ chức</option>{% for o in organizations %}<option value="{{ o.id }}">{{ o.organization_name }}</option>{% endfor %}</select><select name="product_id" required><option value="">Chọn sản phẩm</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
-        <div class="row"><input name="key_prefix" value="HPNET" pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" placeholder="Prefix, ví dụ MAODIEN"><input name="custom_key" placeholder="Custom key, ví dụ CIYE"><input name="duration_days" type="number" min="1" value="365" placeholder="Số ngày"></div>
+        <div class="row"><select name="organization_id"><option value="">Không gắn tổ chức</option>{% for o in organizations %}<option value="{{ o.id }}">{{ o.organization_name }}</option>{% endfor %}</select><select name="product_id" required><option value="">Chọn sản phẩm</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+        <fieldset class="key-choice"><legend>Cách tạo key</legend><label><input type="radio" name="key_mode" value="generated" checked> Sinh key theo prefix</label><label><input type="radio" name="key_mode" value="custom"> Key custom</label></fieldset>
+        <div class="row" data-key-generated><input name="key_prefix" value="HPNET" pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" placeholder="Prefix, ví dụ MAODIEN"></div>
+        <div class="row" data-key-custom hidden><input name="custom_key" placeholder="Key custom, ví dụ CIYE"></div>
+        <div class="row"><input name="duration_days" type="number" min="1" value="365" placeholder="Số ngày"></div>
         <div class="row"><select name="device_policy"><option value="DEVICE_LOCKED">Khóa HWID · 1 key / 1 máy</option><option value="UNLIMITED">Không khóa HWID · nhiều máy</option></select><input name="seats" type="hidden" value="1"></div>
-        <p class="hint">Để trống custom key, hệ thống sinh PREFIX + 9 ký tự ngẫu nhiên an toàn, ví dụ MAODIEN-XXXXXXXXX.</p>
+        <p class="hint">Key sinh tự động có dạng PREFIX-XXXXXXXXX với 9 ký tự ngẫu nhiên. Key custom không cần prefix.</p>
         <label><input name="perpetual" type="checkbox" value="true" style="width:auto"> Vĩnh viễn</label>
         <button>Tạo license</button>
       </form>
@@ -112,8 +115,8 @@
     <table>
       <thead><tr><th>License</th><th>Tổ chức</th><th>Trạng thái</th><th>Hết hạn</th><th>Thiết bị</th><th>Thao tác</th></tr></thead>
       <tbody>{% for l in licenses %}<tr>
-        <td>{{ l.license_key_hint }}<br><span class="muted">{{ l.license_type }}</span></td><td>{{ l.organization.organization_name }}</td><td><span class="pill">{{ l.status }}</span></td><td>{{ l.expires_at or 'Vĩnh viễn' }}</td><td>{% set active_count = l.activations|selectattr('status','equalto','ACTIVE')|list|length %}{% if l.device_policy == 'UNLIMITED' %}{{ active_count }} · Không khóa{% elif l.device_policy == 'DEVICE_LOCKED' %}{{ active_count }}/1 · Khóa HWID{% else %}{{ active_count }}/{{ l.seat_limit }} · Seat cũ{% endif %}</td>
-        <td class="actions">{% if can_manage %}<form method="post" action="/admin/licenses/{{ l.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><select name="new_status"><option>ACTIVE</option><option>SUSPENDED</option><option>REVOKED</option><option>BLOCKED</option></select><button>Lưu</button></form><form method="post" action="/admin/licenses/{{ l.id }}/renew"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="days" type="number" min="0" value="30"><input name="months" type="hidden" value="0"><button>Gia hạn</button></form>{% if l.device_policy == 'SEAT_LIMITED' %}<form method="post" action="/admin/licenses/{{ l.id }}/seats"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="seats" type="number" min="1" value="{{ l.seat_limit }}"><button>Seat</button></form>{% endif %}{% else %}<span class="muted">Chỉ đọc</span>{% endif %}</td>
+        <td><code class="license-key">{{ license_keys.get(l.id) or 'Key cũ chưa được lưu lại' }}</code><br><span class="muted">{{ l.license_type }}</span></td><td>{{ l.organization.organization_name }}</td><td><span class="pill">{{ l.status }}</span></td><td>{{ l.expires_at or 'Vĩnh viễn' }}</td><td>{% set active_count = l.activations|selectattr('status','equalto','ACTIVE')|list|length %}{% if l.device_policy == 'UNLIMITED' %}{{ active_count }} · Không khóa{% elif l.device_policy == 'DEVICE_LOCKED' %}{{ active_count }}/1 · Khóa HWID{% else %}{{ active_count }}/{{ l.seat_limit }} · Seat cũ{% endif %}</td>
+        <td class="actions">{% if can_manage %}<form method="post" action="/admin/licenses/{{ l.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><select name="new_status"><option>ACTIVE</option><option>SUSPENDED</option><option>REVOKED</option><option>BLOCKED</option></select><button>Lưu</button></form><form method="post" action="/admin/licenses/{{ l.id }}/renew"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="days" type="number" min="0" value="30"><input name="months" type="hidden" value="0"><button>Gia hạn</button></form>{% if l.device_policy == 'SEAT_LIMITED' %}<form method="post" action="/admin/licenses/{{ l.id }}/seats"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="seats" type="number" min="1" value="{{ l.seat_limit }}"><button>Seat</button></form>{% endif %}<form method="post" action="/admin/licenses/{{ l.id }}/delete" data-confirm="Thu hồi và xóa key này khỏi danh sách? Lịch sử kiểm toán vẫn được giữ lại."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Xóa key</button></form>{% else %}<span class="muted">Chỉ đọc</span>{% endif %}</td>
       </tr>{% else %}<tr><td colspan="6">Chưa có dữ liệu.</td></tr>{% endfor %}</tbody>
     </table>
   </div>
@@ -136,5 +139,6 @@
     <tbody>{% for event in audit_logs %}<tr><td>{{ event.timestamp }}</td><td>{{ event.action }}</td><td>{{ event.target_type }} · {{ event.target_id }}</td><td>{{ event.actor_id or 'system' }}</td><td>{{ event.ip or '-' }}</td></tr>{% else %}<tr><td colspan="5">Chưa có nhật ký quản trị.</td></tr>{% endfor %}</tbody>
   </table></div>
 </main>
+<script src="/static/admin.js" defer></script>
 </body>
 </html>
