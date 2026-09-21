@@ -14,10 +14,12 @@ from .licensing import (LicenseServiceError, activate_license, deactivate_device
 from .models import License
 from .schemas import ActivationRequest, ActivationResponse, DeactivationRequest
 from .admin_routes import router as admin_router
+from .observability import event, request_logging
 
 
 app = FastAPI(title="HPNet License API", version="1.0.0", docs_url=None, redoc_url=None)
 app.include_router(admin_router)
+app.middleware("http")(request_logging)
 DatabaseSession = Annotated[Session, Depends(session_dependency)]
 
 
@@ -52,9 +54,13 @@ def activate(payload: ActivationRequest, request: Request, session: DatabaseSess
             ip=request.client.host if request.client else "",
         )
         session.commit()
+        event("license_validation", outcome="SUCCESS", device_id_suffix=payload.device_id[-8:],
+              app_version=payload.app_version, launcher_version=payload.launcher_version)
         return result
     except LicenseServiceError as error:
         session.rollback()
+        event("license_validation", outcome="DENIED", code=error.code,
+              device_id_suffix=payload.device_id[-8:])
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             detail={"code": error.code, "message": error.message}) from error
     except Exception:

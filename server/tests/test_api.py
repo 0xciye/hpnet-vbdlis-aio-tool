@@ -57,7 +57,9 @@ def request(key, device):
 
 def test_health_is_minimal_and_does_not_disclose_infrastructure(tmp_path, monkeypatch):
     client, _ = setup_api(tmp_path, monkeypatch)
-    assert client.get("/health").json() == {"status": "ok"}
+    response = client.get("/health", headers={"X-Request-ID": "test-request-123"})
+    assert response.json() == {"status": "ok"}
+    assert response.headers["X-Request-ID"] == "test-request-123"
     app.dependency_overrides.clear()
 
 
