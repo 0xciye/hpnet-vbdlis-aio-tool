@@ -73,6 +73,9 @@ def load_update_config():
         config = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         config = {}
+    # Tests must not open a network update worker or modal update UI.
+    if os.environ.get("HPNET_TEST_MODE") == "1":
+        config["enabled"] = False
     urls = os.environ.get("HPNET_UPDATE_MANIFEST_URLS", "").strip()
     public_key = os.environ.get("HPNET_UPDATE_PUBLIC_KEY_B64", "").strip()
     if urls:

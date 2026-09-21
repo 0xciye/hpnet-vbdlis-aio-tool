@@ -136,6 +136,10 @@ def load_license_config() -> dict:
         config = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         config = {}
+    # Keep the Qt test suite deterministic without changing the customer build
+    # configuration that is bundled into releases.
+    if os.environ.get("HPNET_TEST_MODE") == "1":
+        config["enabled"] = False
     if override_url:
         config["server_url"] = override_url
         config["enabled"] = True

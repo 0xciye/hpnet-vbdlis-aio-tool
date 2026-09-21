@@ -26,9 +26,9 @@ the immutable baseline of the old architecture.
 ## GitHub Latest Source
 
 The feature branch is pushed to GitHub after every completed increment. Production source
-on the VPS is deployed from the same committed files. The desktop customer rollout remains
-disabled in `src/license_config.json` and `src/update_config.json` until the remaining gates
-below are closed.
+on the VPS is deployed from the same committed files. The desktop customer rollout is enabled
+in the release configuration; the server-side kill switch and minimum-version policy remain
+independently controlled by authorized Admin users.
 
 ## Changes Merged
 
@@ -106,8 +106,8 @@ PostgreSQL is reachable only on the private Compose network.
 
 The launcher has a license status/activation UI, organization/expiration/seat/offline display,
 minimum-version enforcement, non-blocking update progress, retry, copy diagnostics, open logs,
-diagnostic bundle and repair actions. License and update rollout switches remain off in the
-current customer build by design.
+diagnostic bundle and repair actions. The commercial release configuration enables both license
+validation and signed stable updates; the server kill switch remains off until an Admin enables it.
 
 ## Bootstrapper / Updater Changes
 
@@ -291,5 +291,6 @@ The host monitor timer runs every five minutes.
    `/health` return HTTP 200 from the VPS.
 4. Public support contact fields are configured and live: phone `0325616882`, email
    `hoangv2917@gmail.com`, Zalo `0325616882`, Facebook link and support hours 07:00–24:00 ICT.
-5. Customer rollout remains disabled until a deliberate license-enforcement decision is made;
-   `src/license_config.json` and `src/update_config.json` are still off in the customer build.
+5. The commercial rollout is now enabled in source and release configuration. Before distributing
+   broadly, create/verify customer licenses and keep the server kill switch off unless a mandatory
+   security or compatibility update is required.
