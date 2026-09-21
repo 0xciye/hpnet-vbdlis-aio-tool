@@ -14,7 +14,8 @@ from .leases import LeaseSigner
 from .licensing import (LicenseServiceError, activate_license, deactivate_device,
                         license_key_hash)
 from .models import License
-from .schemas import ActivationRequest, ActivationResponse, DeactivationRequest
+from .schemas import (ActivationRequest, ActivationResponse, DeactivationRequest,
+                      LicenseStatusRequest)
 from .admin_routes import router as admin_router
 from .observability import event, request_logging
 from .public_routes import router as public_router
@@ -101,10 +102,10 @@ def deactivate(payload: DeactivationRequest, session: DatabaseSession):
     return {"status": "DEACTIVATED" if changed else "ALREADY_INACTIVE"}
 
 
-@app.get("/api/v1/license/status")
-def license_status(license_key: str, session: DatabaseSession):
+@app.post("/api/v1/license/status")
+def license_status(payload: LicenseStatusRequest, session: DatabaseSession):
     license = session.scalar(select(License).where(
-        License.license_key_hash == license_key_hash(license_key)
+        License.license_key_hash == license_key_hash(payload.license_key)
     ))
     if not license:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "LICENSE_INVALID"})

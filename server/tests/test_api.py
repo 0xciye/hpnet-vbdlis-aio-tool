@@ -92,3 +92,13 @@ def test_api_rejects_unhashed_raw_hardware_identifiers(tmp_path, monkeypatch):
     response = client.post("/api/v1/license/activate", json=request(key, "raw serial number!"))
     assert response.status_code == 422
     app.dependency_overrides.clear()
+
+
+def test_license_status_keeps_license_key_out_of_the_url(tmp_path, monkeypatch):
+    client, key = setup_api(tmp_path, monkeypatch)
+    response = client.post("/api/v1/license/status", json={"license_key": key})
+    assert response.status_code == 200
+    assert response.json()["license_key_hint"].endswith(key[-4:])
+    assert key not in response.text
+    assert client.get("/api/v1/license/status", params={"license_key": key}).status_code == 405
+    app.dependency_overrides.clear()
