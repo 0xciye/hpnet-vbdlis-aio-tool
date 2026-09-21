@@ -73,3 +73,31 @@ class StatusRequest(BaseModel):
 
 class SeatRequest(BaseModel):
     seats: int = Field(ge=1, le=10_000)
+
+
+class UpdateReleaseCreate(BaseModel):
+    product_code: str = Field(min_length=2, max_length=80)
+    channel: Literal["stable", "beta", "internal"] = "stable"
+    version: str = Field(pattern=r"^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$", max_length=40)
+    mandatory: bool = False
+    minimum_launcher_version: str = Field(
+        default="0.0.0", pattern=r"^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$", max_length=40)
+    minimum_supported_version: str = Field(
+        default="0.0.0", pattern=r"^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$", max_length=40)
+    package_url: str = Field(min_length=10, max_length=2000)
+    package_size: int = Field(gt=0, le=10_000_000_000)
+    required_disk_space: int = Field(gt=0, le=50_000_000_000)
+    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    architecture: Literal["win-x64", "win-arm64"] = "win-x64"
+    minimum_os: str = Field(default="Windows 10", max_length=80)
+    required_runtime: str = Field(default="", max_length=120)
+    release_notes: str = Field(default="", max_length=20_000)
+    released_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def validate_release(self):
+        if not self.package_url.startswith("https://"):
+            raise ValueError("Package URL phải dùng HTTPS.")
+        if self.required_disk_space < self.package_size:
+            raise ValueError("Dung lượng yêu cầu phải lớn hơn hoặc bằng package.")
+        return self

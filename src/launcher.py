@@ -354,19 +354,26 @@ class ToolLauncher(QMainWindow):
             notes = str(item.get("release_notes", "")).strip() or "Chưa có ghi chú chi tiết."
             note_sections.append(f"{item.get('version', release['version'])}\n{notes}")
         notes = "\n\n".join(note_sections)
+        mandatory = bool(release.get("mandatory"))
         message = QMessageBox(self)
         message.setIcon(QMessageBox.Question)
-        message.setWindowTitle("Có phiên bản mới")
-        message.setText(f"Phiên bản {release['version']} đã sẵn sàng.")
+        message.setWindowTitle("Bắt buộc cập nhật" if mandatory else "Có phiên bản mới")
+        message.setText(
+            f"Phiên bản {release['version']} là bản cập nhật bắt buộc."
+            if mandatory else f"Phiên bản {release['version']} đã sẵn sàng."
+        )
         message.setInformativeText(
             f"Nội dung cập nhật từ các phiên bản còn thiếu:\n{notes}\n\nBạn có muốn tải xuống và cài đặt ngay không?"
+            if not mandatory else
+            f"Phiên bản hiện tại không còn được hỗ trợ.\n\nNội dung cập nhật:\n{notes}"
         )
         message.setTextFormat(Qt.PlainText)
-        message.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        message.setStandardButtons(QMessageBox.Yes if mandatory else QMessageBox.Yes | QMessageBox.No)
         message.setDefaultButton(QMessageBox.Yes)
         answer = message.exec()
         if answer != QMessageBox.Yes:
-            self.update_now_button.setEnabled(True)
+            if not mandatory:
+                self.update_now_button.setEnabled(True)
             return
         from auto_update import download_update
         from tools.qt_worker import Worker

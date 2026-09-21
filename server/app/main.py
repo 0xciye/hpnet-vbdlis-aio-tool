@@ -16,11 +16,13 @@ from .schemas import ActivationRequest, ActivationResponse, DeactivationRequest
 from .admin_routes import router as admin_router
 from .observability import event, request_logging
 from .web_routes import router as web_router
+from .update_routes import router as update_router
 
 
 app = FastAPI(title="HPNet License API", version="1.0.0", docs_url=None, redoc_url=None)
 app.include_router(admin_router)
 app.include_router(web_router)
+app.include_router(update_router)
 app.middleware("http")(request_logging)
 DatabaseSession = Annotated[Session, Depends(session_dependency)]
 

@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from uuid import uuid4
 
-from sqlalchemy import (Boolean, DateTime, ForeignKey, Index, Integer, JSON,
+from sqlalchemy import (BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, JSON,
                         String, Text, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -205,10 +205,15 @@ class UpdateRelease(Base):
     channel: Mapped[str] = mapped_column(String(20), index=True)
     version: Mapped[str] = mapped_column(String(40), index=True)
     mandatory: Mapped[bool] = mapped_column(Boolean, default=False)
+    minimum_launcher_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
     minimum_supported_version: Mapped[str] = mapped_column(String(40), default="0.0.0")
     package_url: Mapped[str] = mapped_column(Text)
-    package_size: Mapped[int] = mapped_column(Integer)
+    package_size: Mapped[int] = mapped_column(BigInteger)
+    required_disk_space: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))
+    architecture: Mapped[str] = mapped_column(String(20), default="win-x64")
+    minimum_os: Mapped[str] = mapped_column(String(80), default="Windows 10")
+    required_runtime: Mapped[str] = mapped_column(String(120), default="")
     release_notes: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE", index=True)
     released_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

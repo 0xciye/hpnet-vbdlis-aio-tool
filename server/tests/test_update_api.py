@@ -1,0 +1,110 @@
+import base64
+from datetime import datetime, timedelta, timezone
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
+from sqlalchemy import BigInteger
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from server.app.database import Base, session_dependency
+from server.app.licensing import license_key_hash, mask_license_key
+from server.app.main import app
+from server.app.models import (DeviceUpdateStatus, License, LicenseStatus, LicenseType,
+                               Organization, Product, UpdateRelease)
+from update_manifest import UpdateManifest
+
+
+def setup_update_api(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'updates.db'}",
+                           connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    license_private = Ed25519PrivateKey.generate()
+    update_private = Ed25519PrivateKey.generate()
+    raw = lambda key: key.private_bytes(
+        serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+        serialization.NoEncryption())
+    monkeypatch.setenv("LICENSE_SIGNING_PRIVATE_KEY_B64",
+                       base64.b64encode(raw(license_private)).decode())
+    monkeypatch.setenv("UPDATE_SIGNING_PRIVATE_KEY_B64",
+                       base64.b64encode(raw(update_private)).decode())
+
+    def override():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[session_dependency] = override
+    key = "APP-UPDATE-TEST-KEY"
+    with factory.begin() as session:
+        organization = Organization(organization_code="UPDATE-TEST", organization_name="UBND Test")
+        product = Product(code="HPNET-VBDLIS", name="HPNet VBDLIS")
+        session.add_all((organization, product))
+        session.flush()
+        session.add(License(
+            organization=organization, product=product,
+            license_key_hash=license_key_hash(key), license_key_hint=mask_license_key(key),
+            license_type=LicenseType.TERM, status=LicenseStatus.ACTIVE,
+            starts_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=7), seat_limit=1,
+        ))
+        session.add(UpdateRelease(
+            product_id=product.id, channel="stable", version="1.10.0", mandatory=False,
+            minimum_launcher_version="1.5.0", minimum_supported_version="1.3.0",
+            package_url="https://github.com/example/releases/download/v1.10.0/app.zip",
+            package_size=100, required_disk_space=400, sha256="a" * 64,
+            architecture="win-x64", release_notes="Đã ký.", status="ACTIVE",
+        ))
+    public = update_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return TestClient(app), factory, key, base64.b64encode(public).decode()
+
+
+def activation_payload(key):
+    return {
+        "license_key": key, "product_code": "HPNET-VBDLIS", "device_id": "A" * 64,
+        "device_name": "PC01", "os_version": "Windows 11", "architecture": "AMD64",
+        "app_version": "1.0.0", "launcher_version": "1.0.0",
+    }
+
+
+def test_update_manifest_is_signed_and_cache_revalidated(tmp_path, monkeypatch):
+    client, _, _, public = setup_update_api(tmp_path, monkeypatch)
+    response = client.get("/api/v1/updates/HPNET-VBDLIS/stable/manifest")
+
+    assert response.status_code == 200
+    manifest = UpdateManifest.from_dict(response.json())
+    manifest.verify(public)
+    assert manifest.version == "1.10.0"
+    assert response.headers["cache-control"] == "no-cache, max-age=60"
+    app.dependency_overrides.clear()
+
+
+def test_update_package_sizes_use_bigint_columns():
+    assert isinstance(UpdateRelease.__table__.c.package_size.type, BigInteger)
+    assert isinstance(UpdateRelease.__table__.c.required_disk_space.type, BigInteger)
+
+
+def test_update_telemetry_requires_valid_lease_and_updates_device(tmp_path, monkeypatch):
+    client, factory, key, _ = setup_update_api(tmp_path, monkeypatch)
+    activated = client.post("/api/v1/license/activate", json=activation_payload(key))
+    assert activated.status_code == 200
+
+    response = client.post("/api/v1/updates/status", json={
+        "lease": activated.json()["lease"], "old_version": "1.0.0",
+        "target_version": "1.10.0", "result": "FAILED_DOWNLOAD",
+        "error_code": "UPDATE_NETWORK_ERROR",
+    })
+
+    assert response.status_code == 202
+    with factory() as session:
+        record = session.scalar(select(DeviceUpdateStatus))
+        assert record.result == "FAILED_DOWNLOAD"
+        assert record.error_code == "UPDATE_NETWORK_ERROR"
+        assert record.last_update_attempt is not None
+    denied = client.post("/api/v1/updates/status", json={
+        "lease": activated.json()["lease"] + "tampered", "result": "SUCCESS",
+    })
+    assert denied.status_code == 403
+    app.dependency_overrides.clear()

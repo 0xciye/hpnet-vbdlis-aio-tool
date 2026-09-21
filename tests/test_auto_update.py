@@ -1,5 +1,7 @@
 import os
+import base64
 from io import BytesIO
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -7,9 +9,13 @@ from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 import auto_update
 from auto_update import APP_FOLDER, ASSET_NAME, EXE_NAME, REMOTE_ASSET_NAME, _safe_extract, parse_release, parse_release_history
+from update_diagnostics import UpdateErrorCode, UpdaterError
+from update_manifest import UpdateManifest
 
 
 def payload(tag="v1.0.1"):
@@ -80,6 +86,7 @@ def test_safe_extract_accepts_app_and_rejects_traversal(tmp_path):
 
 
 def test_download_verifies_checksum_and_returns_extracted_app(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     package = tmp_path / "source.zip"
     with ZipFile(package, "w") as archive:
         archive.writestr(f"{APP_FOLDER}/{EXE_NAME}", b"exe")
@@ -102,6 +109,97 @@ def test_download_verifies_checksum_and_returns_extracted_app(tmp_path, monkeypa
     )
     assert (app / EXE_NAME).read_bytes() == b"exe"
     assert progress_events and progress_events[-1][0] == progress_events[-1][1]
+
+
+def test_signed_manifest_uses_verified_fallback_and_enforces_minimum_version(monkeypatch):
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    payload = {
+        "product": "HPNET-VBDLIS", "channel": "stable", "version": "1.10.0",
+        "minimum_launcher_version": "1.0.0", "minimum_supported_version": "1.9.0",
+        "mandatory": False, "release_date": "2026-09-21T03:00:00Z",
+        "package_url": "https://github.com/0xciye/hpnet-vbdlis-aio-tool/releases/download/v1.10.0/app.zip",
+        "package_size": 100, "sha256": "a" * 64,
+        "signature": base64.b64encode(b"0" * 64).decode(),
+        "release_notes": "Bản đã ký.", "required_disk_space": 400,
+        "architecture": "win-x64",
+    }
+    unsigned = UpdateManifest.from_dict(payload)
+    payload["signature"] = base64.b64encode(private.sign(unsigned.signed_payload())).decode()
+
+    class Response(BytesIO):
+        status = 200
+        def getcode(self):
+            return self.status
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            self.close()
+
+    calls = []
+    def open_manifest(request, timeout):
+        calls.append((request.full_url, timeout))
+        if len(calls) == 1:
+            raise OSError("primary unavailable")
+        return Response(json.dumps(payload).encode())
+
+    monkeypatch.setattr(auto_update, "urlopen", open_manifest)
+    monkeypatch.setattr(auto_update.platform, "machine", lambda: "AMD64")
+    release = auto_update._check_signed_manifest({
+        "enabled": True, "product": "HPNET-VBDLIS", "channel": "stable",
+        "manifest_urls": ["https://primary.test/manifest.json", "https://fallback.test/manifest.json"],
+        "public_key": base64.b64encode(public).decode(), "timeout_seconds": 9,
+    }, "1.8.0")
+
+    assert release["version"] == "1.10.0"
+    assert release["mandatory"] is True
+    assert release["sha256"] == "a" * 64
+    assert [item[0] for item in calls] == [
+        "https://primary.test/manifest.json", "https://fallback.test/manifest.json"]
+
+
+def test_signed_package_uses_durable_download_and_manifest_hash(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    package = tmp_path / "signed.zip"
+    with ZipFile(package, "w") as archive:
+        archive.writestr(f"{APP_FOLDER}/{EXE_NAME}", b"exe")
+        archive.writestr(
+            f"{APP_FOLDER}/_internal/build_info.json",
+            '{"version":"1.4.0","repository":"0xciye/hpnet-vbdlis-aio-tool"}',
+        )
+    calls = []
+
+    def copy_download(url, target, limit=auto_update.MAX_DOWNLOAD_BYTES, progress=None):
+        calls.append(url)
+        shutil.copy2(package, target)
+
+    monkeypatch.setattr(auto_update, "_download", copy_download)
+    release = {
+        "version": "1.4.0", "zip_url": "https://updates.test/app.zip",
+        "sha256": auto_update.hashlib.sha256(package.read_bytes()).hexdigest(),
+        "package_size": package.stat().st_size,
+        "required_disk_space": package.stat().st_size * 3,
+    }
+    first = auto_update.download_update(release)
+    second = auto_update.download_update(release)
+
+    assert first == second
+    assert (first / EXE_NAME).read_bytes() == b"exe"
+    assert calls == ["https://updates.test/app.zip"]
+    assert "Updater" in str(first) and "Staging" in str(first)
+
+
+def test_download_refuses_to_start_without_required_disk_space(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr(auto_update.shutil, "disk_usage",
+                        lambda _path: SimpleNamespace(total=1_000, used=900, free=100))
+    with pytest.raises(UpdaterError) as caught:
+        auto_update.download_update({
+            "version": "1.4.0", "zip_url": "https://updates.test/app.zip",
+            "sha256": "a" * 64, "package_size": 200, "required_disk_space": 600,
+        })
+    assert caught.value.code == UpdateErrorCode.DISK_FULL
 
 
 def test_download_resumes_after_connection_is_interrupted(tmp_path, monkeypatch):

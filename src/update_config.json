@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "product": "HPNET-VBDLIS",
+  "channel": "stable",
+  "manifest_urls": [],
+  "public_key": "",
+  "timeout_seconds": 12
+}

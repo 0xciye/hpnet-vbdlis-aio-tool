@@ -10,12 +10,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .admin_schemas import (LicenseCreate, LoginRequest, OrganizationCreate,
-                            ProductCreate, RenewalRequest, SeatRequest, StatusRequest)
-from .admin_service import (change_seats, create_license, create_organization,
+                            ProductCreate, RenewalRequest, SeatRequest, StatusRequest,
+                            UpdateReleaseCreate)
+from .admin_service import (audit, change_seats, create_license, create_organization,
                             renew_license, reset_device, set_license_status)
 from .database import session_dependency
 from .models import (AdminRole, AdminUser, License, LicenseActivation, LicenseStatus,
-                     Organization, Product)
+                     Organization, Product, UpdateRelease)
 from .security import (create_admin_session, require_role, resolve_admin_session,
                        verify_password, login_identity, check_login_rate_limit,
                        record_login_failure, clear_login_failures, DUMMY_PASSWORD_HASH)
@@ -218,3 +219,49 @@ def activation_reset(activation_id: str, request: Request,
     reset_device(session, activation, actor_id=admin.id, ip=client_ip(request))
     session.commit()
     return {"id": activation.id, "status": activation.status}
+
+
+@router.post("/update-releases", status_code=201)
+def update_release_create(payload: UpdateReleaseCreate, request: Request,
+                          session: DatabaseSession, admin: Admin):
+    authorize(admin, AdminRole.SUPER_ADMIN)
+    product = session.scalar(select(Product).where(Product.code == payload.product_code.strip().upper()))
+    if not product:
+        raise HTTPException(404, detail={"code": "PRODUCT_NOT_FOUND"})
+    data = payload.model_dump(exclude={"product_code"})
+    item = UpdateRelease(product_id=product.id, released_at=data.pop("released_at") or datetime.now(timezone.utc),
+                         status="ACTIVE", **data)
+    session.add(item)
+    try:
+        session.flush()
+        if item.channel == "stable":
+            product.latest_version = item.version
+            product.minimum_supported_version = item.minimum_supported_version
+            product.minimum_launcher_version = item.minimum_launcher_version
+        audit(session, actor_id=admin.id, action="UPDATE_RELEASE_CREATED",
+              target_type="update_release", target_id=item.id,
+              new={"product": product.code, "channel": item.channel,
+                   "version": item.version, "mandatory": item.mandatory},
+              ip=client_ip(request))
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(409, detail={"code": "UPDATE_RELEASE_EXISTS"}) from error
+    return {"id": item.id, "product": product.code, "channel": item.channel,
+            "version": item.version, "status": item.status}
+
+
+@router.get("/update-releases")
+def update_releases(session: DatabaseSession, admin: Admin, product_code: str = "",
+                    channel: str = ""):
+    statement = (select(UpdateRelease, Product).join(Product)
+                 .order_by(UpdateRelease.released_at.desc()))
+    if product_code.strip():
+        statement = statement.where(Product.code == product_code.strip().upper())
+    if channel.strip():
+        statement = statement.where(UpdateRelease.channel == channel.strip())
+    return [{"id": item.id, "product": product.code, "channel": item.channel,
+             "version": item.version, "mandatory": item.mandatory,
+             "minimum_supported_version": item.minimum_supported_version,
+             "released_at": item.released_at, "status": item.status}
+            for item, product in session.execute(statement)]

@@ -24,3 +24,11 @@ class ActivationResponse(BaseModel):
 class DeactivationRequest(BaseModel):
     license_key: str = Field(min_length=3, max_length=160)
     device_id: str = Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class UpdateStatusRequest(BaseModel):
+    lease: str = Field(min_length=20, max_length=20_000)
+    old_version: str = Field(default="", max_length=40)
+    target_version: str = Field(default="", max_length=40)
+    result: str = Field(min_length=2, max_length=40, pattern=r"^[A-Z0-9_]+$")
+    error_code: str = Field(default="", max_length=80, pattern=r"^[A-Z0-9_]*$")

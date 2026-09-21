@@ -29,6 +29,7 @@ datas = [
     ('tools/data_normalizer/assets', 'tools/data_normalizer/assets'),
     ('tools/vbdlis_validation/assets', 'tools/vbdlis_validation/assets'),
     ('license_config.json', '.'),
+    ('update_config.json', '.'),
 ]
 if os.environ.get('SUITE_BUILD_INFO'):
     datas.append((os.environ['SUITE_BUILD_INFO'], '.'))

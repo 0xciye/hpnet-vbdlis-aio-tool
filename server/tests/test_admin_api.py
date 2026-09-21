@@ -116,6 +116,30 @@ def test_logout_revokes_server_side_session(tmp_path, monkeypatch):
     app.dependency_overrides.clear()
 
 
+def test_super_admin_can_publish_update_release_metadata(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    assert client.post("/api/v1/admin/products", headers=headers,
+                       json={"code": "HPNET-VBDLIS", "name": "HPNet VBDLIS"}).status_code == 201
+    payload = {
+        "product_code": "HPNET-VBDLIS", "channel": "stable", "version": "1.10.0",
+        "minimum_launcher_version": "1.5.0", "minimum_supported_version": "1.3.0",
+        "package_url": "https://github.com/example/releases/download/v1.10.0/app.zip",
+        "package_size": 100, "required_disk_space": 400, "sha256": "a" * 64,
+        "architecture": "win-x64", "release_notes": "Bản đã ký.",
+    }
+    created = client.post("/api/v1/admin/update-releases", headers=headers, json=payload)
+    assert created.status_code == 201
+    assert created.json()["version"] == "1.10.0"
+    assert client.post("/api/v1/admin/update-releases", headers=headers,
+                       json=payload).status_code == 409
+    listing = client.get("/api/v1/admin/update-releases", headers=headers,
+                         params={"product_code": "HPNET-VBDLIS"})
+    assert listing.status_code == 200
+    assert listing.json()[0]["minimum_supported_version"] == "1.3.0"
+    app.dependency_overrides.clear()
+
+
 def test_admin_login_is_rate_limited_by_hashed_identity(tmp_path, monkeypatch):
     client, _ = setup_admin_api(tmp_path, monkeypatch)
     for _ in range(5):

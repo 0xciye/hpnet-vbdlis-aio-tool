@@ -3,6 +3,7 @@ import hashlib
 from http.client import IncompleteRead
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -14,7 +15,9 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from update_diagnostics import UpdaterDiagnostics, updater_data_dir
+from update_diagnostics import (UpdateErrorCode, UpdaterDiagnostics, UpdaterError,
+                                updater_data_dir)
+from update_manifest import SemanticVersion, UpdateManifest
 
 
 REPOSITORY = "0xciye/hpnet-vbdlis-aio-tool"
@@ -29,6 +32,7 @@ MAX_EXTRACTED_BYTES = 2_000_000_000
 MAX_DOWNLOAD_SECONDS = 20 * 60
 MAX_DOWNLOAD_ATTEMPTS = 5
 MAX_RELEASE_NOTES_CHARS = 8_000
+UPDATE_CONFIG_NAME = "update_config.json"
 
 
 def _semantic_version(value):
@@ -59,6 +63,91 @@ def build_info():
         return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {"version": "development", "commit": ""}
+
+
+def load_update_config():
+    path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / UPDATE_CONFIG_NAME
+    try:
+        config = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        config = {}
+    urls = os.environ.get("HPNET_UPDATE_MANIFEST_URLS", "").strip()
+    public_key = os.environ.get("HPNET_UPDATE_PUBLIC_KEY_B64", "").strip()
+    if urls:
+        config["manifest_urls"] = [item.strip() for item in urls.split(";") if item.strip()]
+        config["enabled"] = True
+    if public_key:
+        config["public_key"] = public_key
+        config["enabled"] = True
+    return config
+
+
+def _windows_architecture():
+    machine = platform.machine().casefold()
+    return "win-arm64" if machine in {"arm64", "aarch64"} else "win-x64"
+
+
+def _check_signed_manifest(config, current_version, diagnostics=None):
+    diagnostics = diagnostics or UpdaterDiagnostics()
+    urls = config.get("manifest_urls")
+    if not isinstance(urls, list) or not urls or not str(config.get("public_key", "")).strip():
+        raise diagnostics.failure(ValueError("Cấu hình manifest ký số chưa đầy đủ."), phase="manifest")
+    timeout = float(config.get("timeout_seconds", 12))
+    last_error = None
+    for url in urls:
+        diagnostics.event("manifest_request_start", url=url, timeout_seconds=timeout,
+                          source="signed")
+        try:
+            request = Request(str(url), headers={
+                "Accept": "application/json",
+                "Cache-Control": "no-cache",
+                "User-Agent": "HPNet-VBDLIS-AIO-Updater/2",
+            })
+            with urlopen(request, timeout=timeout) as response:
+                status = getattr(response, "status", response.getcode())
+                payload = json.loads(response.read(2_000_000))
+            manifest = UpdateManifest.from_dict(payload)
+            manifest.verify(str(config["public_key"]))
+            if manifest.product != str(config.get("product", "")):
+                raise ValueError("Manifest không thuộc đúng sản phẩm.")
+            if manifest.channel != str(config.get("channel", "stable")):
+                raise ValueError("Manifest không thuộc đúng kênh phát hành.")
+            if manifest.architecture != _windows_architecture():
+                raise UpdaterError(UpdateErrorCode.ARCHITECTURE_MISMATCH,
+                                   f"Cần {manifest.architecture}, máy hiện tại là {_windows_architecture()}.")
+            diagnostics.event("manifest_http_result", url=url, status=status,
+                              source="signed", signature="VALID",
+                              target_version=manifest.version)
+            if not manifest.is_newer_than(current_version):
+                diagnostics.event("update_check_complete", result="NO_UPDATE",
+                                  current_version=current_version,
+                                  latest_version=manifest.version)
+                return None
+            current = SemanticVersion.parse(current_version)
+            minimum = SemanticVersion.parse(manifest.minimum_supported_version)
+            return {
+                "version": manifest.version,
+                "zip_url": manifest.package_url,
+                "sha256": manifest.sha256.casefold(),
+                "package_size": manifest.package_size,
+                "required_disk_space": manifest.required_disk_space,
+                "release_notes": _release_notes(manifest.release_notes),
+                "release_history": [{"version": manifest.version,
+                                     "release_notes": _release_notes(manifest.release_notes)}],
+                "mandatory": bool(manifest.mandatory or current < minimum),
+                "minimum_supported_version": manifest.minimum_supported_version,
+                "minimum_launcher_version": manifest.minimum_launcher_version,
+                "architecture": manifest.architecture,
+                "manifest_url": str(url),
+            }
+        except UpdaterError:
+            raise
+        except Exception as error:
+            last_error = error
+            diagnostics.event("manifest_source_failed", url=url,
+                              exception=type(error).__name__, detail=str(error))
+    raise diagnostics.failure(last_error or ValueError("Không có nguồn manifest hợp lệ."),
+                              phase="manifest")
 
 
 def cleanup_legacy_previous_dirs(current=None):
@@ -143,6 +232,15 @@ def check_for_update():
         launcher_dir=app_dir,
         application_dir=app_dir,
     )
+    current_version = info.get("version", "development")
+    config = load_update_config()
+    if config.get("enabled"):
+        release = _check_signed_manifest(config, current_version, diagnostics)
+        if release:
+            diagnostics.event("update_check_complete", result="UPDATE_AVAILABLE",
+                              current_version=current_version,
+                              target_version=release["version"], source="signed")
+        return release
     request = Request(API_URL, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": "HPNet-VBDLIS-AIO-Updater",
@@ -156,7 +254,6 @@ def check_for_update():
             payload = json.loads(response.read(2_000_000))
     except Exception as error:
         raise diagnostics.failure(error, phase="manifest") from error
-    current_version = info.get("version", "development")
     release = parse_release(payload, current_version)
     if not release:
         diagnostics.event("update_check_complete", result="NO_UPDATE", current_version=current_version)
@@ -295,16 +392,45 @@ def _safe_extract(archive, destination, expected_version=None):
 
 def download_update(release, progress=None):
     diagnostics = UpdaterDiagnostics()
-    root = Path(tempfile.mkdtemp(prefix="hpnet-vbdlis-update-"))
+    version = re.sub(r"[^0-9A-Za-z._-]", "_", str(release.get("version", "unknown")))
+    data_root = updater_data_dir()
+    root = data_root / "Downloads" / version
+    staging = data_root / "Staging" / version
+    root.mkdir(parents=True, exist_ok=True)
+    required = int(release.get("required_disk_space") or 0)
+    available = shutil.disk_usage(data_root).free
+    if required and available < required:
+        raise diagnostics.failure(UpdaterError(
+            UpdateErrorCode.DISK_FULL,
+            f"Cần {required / 1024 / 1024:.0f} MB, hiện còn {available / 1024 / 1024:.0f} MB.",
+        ), phase="download")
+    if staging.exists():
+        if staging.is_symlink():
+            raise diagnostics.failure(ValueError("Thư mục staging không an toàn."), phase="extract")
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
     archive = root / ASSET_NAME
     checksum = root / f"{ASSET_NAME}.sha256"
     diagnostics.event("update_download_prepare", target_version=release.get("version"),
-                      temporary_directory=root, package_url=release.get("zip_url"),
-                      checksum_url=release.get("checksum_url"))
+                      download_directory=root, staging_directory=staging,
+                      package_url=release.get("zip_url"), available_disk_space=available,
+                      required_disk_space=required)
+    phase = "download"
     try:
-        _download(release["zip_url"], archive, progress=progress)
-        _download(release["checksum_url"], checksum, 4096)
-        expected = checksum.read_text(encoding="ascii").strip().split()[0].lower()
+        package_size = int(release.get("package_size") or 0)
+        if archive.exists() and package_size and archive.stat().st_size > package_size:
+            archive.unlink()
+        if not (archive.exists() and package_size and archive.stat().st_size == package_size):
+            _download(release["zip_url"], archive, progress=progress)
+        elif progress:
+            progress(package_size, package_size)
+        if package_size and archive.stat().st_size != package_size:
+            raise UpdaterError(UpdateErrorCode.DOWNLOAD_CORRUPTED,
+                               f"Cần {package_size} byte, nhận {archive.stat().st_size} byte.")
+        expected = str(release.get("sha256", "")).casefold()
+        if not expected:
+            _download(release["checksum_url"], checksum, 4096)
+            expected = checksum.read_text(encoding="ascii").strip().split()[0].lower()
         digest = hashlib.sha256()
         with archive.open("rb") as source:
             while chunk := source.read(1024 * 1024):
@@ -314,12 +440,16 @@ def download_update(release, progress=None):
             raise ValueError("Mã SHA-256 của bản cập nhật không khớp.")
         diagnostics.event("checksum_verified", algorithm="SHA-256", package_size=archive.stat().st_size,
                           target_version=release.get("version"))
-        app = _safe_extract(archive, root / "extracted", release["version"])
+        phase = "extract"
+        app = _safe_extract(archive, staging, release["version"])
         diagnostics.event("extraction_complete", target_version=release.get("version"), staged_app=app)
         return app
     except Exception as error:
-        converted = diagnostics.failure(error, phase="extract" if archive.exists() else "download")
-        shutil.rmtree(root, ignore_errors=True)
+        converted = diagnostics.failure(error, phase=phase)
+        shutil.rmtree(staging, ignore_errors=True)
+        if converted.code in {UpdateErrorCode.CHECKSUM_MISMATCH,
+                              UpdateErrorCode.DOWNLOAD_CORRUPTED}:
+            archive.unlink(missing_ok=True)
         raise converted from error
 
 
