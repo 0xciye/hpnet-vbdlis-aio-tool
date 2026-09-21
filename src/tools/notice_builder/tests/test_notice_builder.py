@@ -524,6 +524,15 @@ def test_default_template_spacing_is_normalized_and_research_copy_matches():
     assert checked==set(evidence["changed_paragraphs"])
 
 
+def test_template_sync_preserves_original_provenance_on_repeat_build():
+    import tools.sync_notice_template as sync
+    current=json.loads(sync.EVIDENCE.read_text(encoding="utf-8-sig"))
+    before=current["source_original_sha256"]
+    sync.main()
+    after=json.loads(sync.EVIDENCE.read_text(encoding="utf-8-sig"))
+    assert after["source_original_sha256"]==before
+
+
 @pytest.fixture(scope="module")
 def app():
     from PySide6.QtWidgets import QApplication

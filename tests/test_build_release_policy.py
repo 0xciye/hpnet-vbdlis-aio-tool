@@ -5,6 +5,8 @@ def test_successful_build_replaces_old_staging_and_copies_default_zip_to_desktop
     script = (Path(__file__).parents[1] / "build_release.ps1").read_text(encoding="utf-8-sig")
     assert "$productName = 'HPNet VBDLIS AIO Tool'" in script
     assert "[switch]$SkipDesktopCopy" in script
+    assert "[switch]$ValidationOnly" in script
+    assert "[switch]$RequireAuthenticode" in script
     assert "$env:SUITE_BUILD_INFO = $buildInfo" in script
     assert script.index("sync_notice_template.py") < script.index("run_tests.py")
     assert "[Environment]::GetFolderPath('Desktop')" in script
@@ -15,6 +17,9 @@ def test_successful_build_replaces_old_staging_and_copies_default_zip_to_desktop
     assert "Get-ChildItem -LiteralPath $buildBase -Directory" in script
     assert "Get-ChildItem -LiteralPath $releaseBase -Directory" in script
     assert script.index("ZIP verification failed") < script.index("A successful release supersedes")
+    assert script.index("if ($ValidationOnly)") < script.index("A successful release supersedes")
+    assert "VALIDATION_RELEASE_PASS" in script and "VALIDATION_CHECKSUM_PASS" in script
+    assert "sign_windows_binaries.ps1" in script
 
 
 def test_packaged_launcher_contains_build_metadata_and_updater():
@@ -27,6 +32,8 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert "contents: write" in workflow
     assert "HPNet.VBDLIS.AIO.Tool.zip.sha256" in workflow
     assert "UPDATE_SIGNING_PRIVATE_KEY_B64" in workflow
+    assert "AUTHENTICODE_PFX_B64" in workflow and "AUTHENTICODE_PFX_PASSWORD" in workflow
+    assert "-RequireAuthenticode" in workflow
     assert "sign_update_manifest.py" in workflow
     assert workflow.index("Publish package before manifest") < workflow.index("gh release upload")
     assert workflow.index("gh release upload") < workflow.index("--draft=false --latest")
@@ -42,4 +49,7 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert 'REMOTE_ASSET_NAME = "HPNet.VBDLIS.AIO.Tool.zip"' in updater
     assert "HPNet Updater.exe" in build_script
     assert (root / "src/HPNet_Updater.spec").is_file()
+    signer = (root / "tools/sign_windows_binaries.ps1").read_text(encoding="utf-8-sig")
+    assert "signtool.exe" in signer and "AUTHENTICODE_PASS" in signer
+    assert "HPNet Updater.exe" in signer and "node.exe" not in signer
     assert "external_bootstrapper_started" in updater

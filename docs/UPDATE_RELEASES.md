@@ -4,6 +4,8 @@ Production clients consume a signed JSON manifest. The GitHub workflow builds an
 
 Keep `UPDATE_SIGNING_PRIVATE_KEY_B64` and `RELEASE_PUBLISH_TOKEN` only in the release environment. The launcher contains only the Ed25519 public key. Never publish the manifest before its package is available.
 
+Production CI also requires `AUTHENTICODE_PFX_B64` and `AUTHENTICODE_PFX_PASSWORD`. The build signs and verifies the launcher, external updater, and three HPNet helper executables before smoke testing or packaging. The OpenJS `node.exe` keeps its vendor signature. A missing or invalid code-signing certificate stops the workflow before any GitHub Release is created. A local certificate-store signing environment may use `AUTHENTICODE_CERT_THUMBPRINT` instead.
+
 ## Compatibility fields
 
 - `architecture`: `win-x64` or `win-arm64`.
@@ -23,5 +25,13 @@ Run the repository test suite with the project virtual environment and importlib
 $env:PYTHONPATH = 'src'
 .\.venv\Scripts\python.exe -m pytest -q --import-mode=importlib
 ```
+
+Before publishing, run a non-destructive packaged dry run with a unique ID:
+
+```powershell
+.\build_release.ps1 -ReleaseId validation-YYYYMMDD-HHMMSS -SkipDesktopCopy -ValidationOnly
+```
+
+This leaves the verified package under `release/<ID>/` for inspection and does not replace the stable ZIP, copy to Desktop, or recycle older build/release artifacts.
 
 Create production releases through `.github/workflows/auto-release.yml`; do not upload a hand-edited manifest. Keep client licensing and update configuration disabled until rollout licenses, support procedures, and the signed production package are ready.

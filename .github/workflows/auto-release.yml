@@ -69,9 +69,12 @@ jobs:
 
       - name: Build and verify release
         shell: pwsh
+        env:
+          AUTHENTICODE_PFX_B64: ${{ secrets.AUTHENTICODE_PFX_B64 }}
+          AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
         run: |
           try {
-            .\build_release.ps1 -ReleaseId $env:RELEASE_ID -SkipDesktopCopy
+            .\build_release.ps1 -ReleaseId $env:RELEASE_ID -SkipDesktopCopy -RequireAuthenticode
           } catch {
             Write-Output "::error title=Release build failed::$($_.Exception.Message)"
             throw

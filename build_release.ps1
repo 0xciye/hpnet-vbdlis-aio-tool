@@ -1,6 +1,8 @@
 param(
     [string]$ReleaseId = (Get-Date -Format 'yyyy.MM.dd-HHmmss'),
-    [switch]$SkipDesktopCopy
+    [switch]$SkipDesktopCopy,
+    [switch]$ValidationOnly,
+    [switch]$RequireAuthenticode
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
@@ -93,6 +95,14 @@ try {
     $updaterExecutable = Join-Path $updaterDist 'HPNet Updater.exe'
     if (-not (Test-Path -LiteralPath $updaterExecutable -PathType Leaf)) { throw 'Build thiếu HPNet Updater.exe.' }
     Copy-Item -LiteralPath $updaterExecutable -Destination (Join-Path $appFolder '_internal\HPNet Updater.exe')
+    $signingConfigured = -not [string]::IsNullOrWhiteSpace($env:AUTHENTICODE_CERT_THUMBPRINT) -or
+                         -not [string]::IsNullOrWhiteSpace($env:AUTHENTICODE_PFX_B64)
+    if ($RequireAuthenticode -or $signingConfigured) {
+        & (Join-Path $projectRoot 'tools\sign_windows_binaries.ps1') `
+            -AppFolder $appFolder -Require:$RequireAuthenticode
+    } elseif ($ValidationOnly) {
+        Write-Warning 'Validation build chưa ký Authenticode; production workflow bắt buộc phải ký.'
+    }
     $env:APPDATA = (New-Item -ItemType Directory -Path (Join-Path $buildRoot 'smoke-appdata')).FullName
     $env:QT_QPA_PLATFORM = 'offscreen'
     $smokeReport = Join-Path $releaseRoot 'frozen-smoke.json'
@@ -116,6 +126,16 @@ try {
     [IO.Compression.ZipFile]::CreateFromDirectory($appFolder, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $true)
     & $python -X utf8 (Join-Path $projectRoot 'verify_release.py') --folder $appFolder --zip $zipPath
     if ($LASTEXITCODE -ne 0) { throw 'ZIP verification failed.' }
+    if ($ValidationOnly) {
+        $validationHash = Get-FileHash -LiteralPath $zipPath -Algorithm SHA256
+        $validationChecksum = "$zipPath.sha256"
+        $validationLine = "$($validationHash.Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($zipPath))"
+        [IO.File]::WriteAllText($validationChecksum, $validationLine + [Environment]::NewLine,
+            [Text.Encoding]::ASCII)
+        Write-Host "VALIDATION_RELEASE_PASS: $zipPath"
+        Write-Host "VALIDATION_CHECKSUM_PASS: $validationChecksum"
+        return
+    }
     # Publish one stable name only after the new package is fully verified.
     $releaseBase = (Resolve-Path -LiteralPath (Join-Path $projectRoot 'release')).Path
     $buildBase = (Resolve-Path -LiteralPath (Join-Path $projectRoot 'build')).Path

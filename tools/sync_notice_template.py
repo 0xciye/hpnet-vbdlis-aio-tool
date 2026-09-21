@@ -178,7 +178,14 @@ def main():
     PACKAGED.write_bytes(normalized)
 
     # Rebuild evidence with current hashes and slots
-    evidence = build_evidence(normalized, source_sha)
+    try:
+        previous_evidence = json.loads(EVIDENCE.read_text(encoding="utf-8-sig"))
+        original_source_sha = str(previous_evidence.get("source_original_sha256", ""))
+    except (OSError, ValueError, TypeError):
+        original_source_sha = ""
+    if not re.fullmatch(r"[0-9a-f]{64}", original_source_sha):
+        original_source_sha = source_sha
+    evidence = build_evidence(normalized, original_source_sha)
     tmp = EVIDENCE.with_suffix(".tmp.json")
     tmp.write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(EVIDENCE)
