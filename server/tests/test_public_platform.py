@@ -96,6 +96,34 @@ def test_release_publish_drives_website_download_manifest_and_changelog(tmp_path
     app.dependency_overrides.clear()
 
 
+def test_internal_release_does_not_replace_stable_product_versions(tmp_path, monkeypatch):
+    client, factory = setup_platform(tmp_path, monkeypatch)
+    csrf = login(client)
+    with factory.begin() as session:
+        product = session.scalar(select(Product))
+        product.latest_version = "1.4.0"
+        product.minimum_supported_version = "1.2.0"
+        product.minimum_launcher_version = "1.1.0"
+        product_id = product.id
+    response = client.post("/admin/releases", data={
+        "csrf": csrf, "product_id": product_id, "version": "1.5.0-preview.1",
+        "channel": "internal", "minimum_supported_version": "1.3.0",
+        "minimum_launcher_version": "1.2.0", "action": "publish",
+    }, files={
+        "installer": ("HPNet-Setup.exe", b"MZinternal", "application/octet-stream"),
+        "update_package": ("HPNet-Update.zip", b"PKinternal", "application/zip"),
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    with factory() as session:
+        product = session.get(Product, product_id)
+        assert (product.latest_version, product.minimum_supported_version,
+                product.minimum_launcher_version) == ("1.4.0", "1.2.0", "1.1.0")
+    assert client.get("/api/v1/updates/HPNET-VBDLIS/stable/manifest").status_code == 404
+    assert client.get("/api/v1/updates/HPNET-VBDLIS/internal/manifest").status_code == 200
+    assert "1.5.0-preview.1" not in client.get("/download").text
+    app.dependency_overrides.clear()
+
+
 def test_support_stays_empty_until_admin_explicitly_publishes_channel(tmp_path, monkeypatch):
     client, factory = setup_platform(tmp_path, monkeypatch)
     page = client.get("/support")

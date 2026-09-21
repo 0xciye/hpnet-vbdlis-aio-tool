@@ -467,9 +467,10 @@ def release_create_web(
                     raise ValueError("Cần tải lên cả bộ cài và gói cập nhật trước khi phát hành.")
                 release.status = ReleaseStatus.PUBLISHED
                 release.published_at = now
-                product.latest_version = release.version
-                product.minimum_supported_version = release.minimum_supported_version
-                product.minimum_launcher_version = release.minimum_launcher_version
+                if release.channel == "stable":
+                    product.latest_version = release.version
+                    product.minimum_supported_version = release.minimum_supported_version
+                    product.minimum_launcher_version = release.minimum_launcher_version
             audit(session, actor_id=user.id,
                   action="RELEASE_PUBLISHED" if action == "publish" else "RELEASE_DRAFT_CREATED",
                   target_type="update_release", target_id=release.id,
