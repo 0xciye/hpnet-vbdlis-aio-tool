@@ -82,10 +82,10 @@ machine; that diagnostic gap itself was a confirmed root cause.
 
 ## Database Schema
 
-Alembic head is `4d7c68a56fd2`. Core tables cover organizations, products, licenses,
+Alembic head is `c7e2f1a9b3d5`. Core tables cover organizations, products, licenses,
 activations, devices, license events, admin users/sessions/login throttles, audit logs, update
-releases, device update status and public support settings. PostgreSQL is reachable only on the
-private Compose network.
+releases, device update status, public support settings and payment recovery attempts.
+PostgreSQL is reachable only on the private Compose network.
 
 ## Launcher Changes
 
@@ -160,12 +160,17 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   creates one organization and one device-locked license; duplicate webhook delivery cannot issue
   a second license. The key is encrypted at rest with a dedicated Fernet key and is revealed only
   through the unguessable paid-order URL.
+- Malformed, underpaid and overpaid events are persisted with explicit status/reason instead of
+  becoming an untraceable 500. A license-side failure is committed as `MANUAL_REVIEW`; Admin can
+  retry it safely, or explicitly reconcile a linked amount mismatch with a required note and audit
+  event. No amount mismatch is auto-credited.
 - Live payment configuration remains environment-only. No bank details, HMAC secret or encryption
   key are stored in Git.
 
 ## Tests Executed
 
-- Full repository: 539 passed, 4 skipped, 108 subtests passed.
+- Full desktop/QA suite: 500 passed, 4 skipped, 108 subtests passed (`--import-mode=importlib`).
+- Server regression: 45 passed; SePay recovery tests: 7 passed.
 - Production license E2E: PASS.
 - Production release-upload E2E: PASS.
 - Production signed network update E2E: PASS.
@@ -234,7 +239,7 @@ The host monitor timer runs every five minutes.
 3. `ciyetools.me` and `www.ciyetools.me` still point away from the VPS. Browser automation was
    unavailable (`Codex auth token is unavailable`); production release URLs therefore use the
    working `license.ciyetools.me` origin.
-4. Public support contact fields intentionally remain blank until the owner supplies and approves
-   real contact details.
+4. Public support contact fields are configured and live: phone `0325616882`, email
+   `hoangv2917@gmail.com`, Zalo `0325616882`, Facebook link and support hours 07:00–24:00 ICT.
 5. Customer rollout remains disabled until the stable installer is accepted and a deliberate
    stable release is published. Do not enable it from an internal preview.
