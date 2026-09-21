@@ -26,6 +26,7 @@ class LicenseErrorCode:
     ORGANIZATION_DISABLED = "ORGANIZATION_DISABLED"
     SEAT_LIMIT_REACHED = "SEAT_LIMIT_REACHED"
     DEVICE_BLOCKED = "DEVICE_BLOCKED"
+    PRODUCT_MISMATCH = "LICENSE_PRODUCT_MISMATCH"
 
 
 @dataclass(slots=True)
@@ -69,7 +70,8 @@ def license_state(license: License, now: datetime) -> str:
     return license.status
 
 
-def activate_license(session: Session, signer: LeaseSigner, *, key: str, device_identifier: str,
+def activate_license(session: Session, signer: LeaseSigner, *, key: str, product_code: str,
+                     device_identifier: str,
                      device_name: str, os_version: str, architecture: str, app_version: str,
                      launcher_version: str, ip: str = "", now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
@@ -78,6 +80,9 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, device_
     )
     if not license:
         raise LicenseServiceError(LicenseErrorCode.INVALID_KEY, "License key không tồn tại.")
+    if license.product.code.casefold() != product_code.strip().casefold():
+        raise LicenseServiceError(LicenseErrorCode.PRODUCT_MISMATCH,
+                                  "License không dành cho sản phẩm này.")
     state = license_state(license, now)
     errors = {
         LicenseStatus.PENDING: (LicenseErrorCode.NOT_ACTIVE, "License chưa được kích hoạt."),

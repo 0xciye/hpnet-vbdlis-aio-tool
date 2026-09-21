@@ -46,6 +46,7 @@ def setup_api(tmp_path, monkeypatch):
 def request(key, device):
     return {
         "license_key": key,
+        "product_code": "APP",
         "device_id": device * 64,
         "device_name": f"PC{device}",
         "os_version": "Windows 11",
@@ -71,6 +72,18 @@ def test_activation_api_returns_signed_lease_and_structured_seat_error(tmp_path,
     second = client.post("/api/v1/license/activate", json=request(key, "B"))
     assert second.status_code == 403
     assert second.json()["detail"]["code"] == "SEAT_LIMIT_REACHED"
+    app.dependency_overrides.clear()
+
+
+def test_activation_api_rejects_license_for_another_product(tmp_path, monkeypatch):
+    client, key = setup_api(tmp_path, monkeypatch)
+    payload = request(key, "A")
+    payload["product_code"] = "ANOTHER-APP"
+
+    response = client.post("/api/v1/license/activate", json=payload)
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "LICENSE_PRODUCT_MISMATCH"
     app.dependency_overrides.clear()
 
 

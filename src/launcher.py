@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QAbstractItemView, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QMainWindow, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 from auto_update import build_info, cleanup_legacy_previous_dirs
+from license_client import LicenseClient, LicenseClientError
 
 EXTERNAL_TOOLS = {
     "downloader": ("Downloader/HPNet PDF Downloader - VNEID APP", "HPNet PDF Downloader.exe"),
@@ -46,12 +47,23 @@ class ToolLauncher(QMainWindow):
         self.update_worker = None
         self.latest_worker = None
         self.current_version = str(build_info().get("version", "development"))
+        self.license_worker = None
+        self.license_status = None
+        self.license_error = ""
+        self.license_client = None
+        try:
+            self.license_client = LicenseClient(app_version=self.current_version,
+                                                launcher_version=self.current_version)
+            self.license_status = self.license_client.cached_status()
+        except LicenseClientError as error:
+            self.license_error = str(error)
         # Remove only backup directories created by legacy updater versions.
         # The current updater replaces the app in place and never creates them.
         cleanup_legacy_previous_dirs()
         self.setup_ui()
         self.statusBar().showMessage("Chọn công cụ để bắt đầu. Việc mở công cụ không tự động tải lên, duyệt hoặc xóa dữ liệu.")
         self._setup_version_status()
+        self._update_license_label()
 
     @staticmethod
     def label(text, name=None):
@@ -99,9 +111,73 @@ class ToolLauncher(QMainWindow):
         self.update_now_button.setObjectName("updateNow")
         self.update_now_button.setAccessibleName("Cập nhật ngay")
         self.update_now_button.clicked.connect(lambda: self.check_for_updates(manual=True))
+        self.license_status_label = QLabel()
+        self.license_status_label.setObjectName("versionStatus")
+        self.license_button = QPushButton("License")
+        self.license_button.setObjectName("updateNow")
+        self.license_button.clicked.connect(self.show_license_dialog)
         self.statusBar().addPermanentWidget(self.current_version_status)
         self.statusBar().addPermanentWidget(self.latest_version_status)
+        self.statusBar().addPermanentWidget(self.license_status_label)
+        self.statusBar().addPermanentWidget(self.license_button)
         self.statusBar().addPermanentWidget(self.update_now_button)
+
+    def _update_license_label(self):
+        if not getattr(self, "license_client", None):
+            text = "License: lỗi cấu hình"
+        elif not self.license_client.enabled:
+            text = "License: chưa bật"
+        elif self.license_status and self.license_status.valid:
+            offline = " · offline" if self.license_status.source == "OFFLINE" else ""
+            organization = self.license_status.claims.get("organization_name", "Đang hoạt động")
+            text = f"License: {organization}{offline}"
+        else:
+            text = "License: cần kích hoạt"
+        if hasattr(self, "license_status_label"):
+            self.license_status_label.setText(text)
+
+    def _license_activated(self, status):
+        self.license_status = status
+        self.license_error = ""
+        self._update_license_label()
+
+    def show_license_dialog(self):
+        if not getattr(self, "license_client", None):
+            QMessageBox.warning(self, "License", self.license_error or "Không khởi tạo được license client.")
+            return False
+        from license_ui import LicenseDialog
+        dialog = LicenseDialog(self.license_client, self.license_status, self.license_error, self)
+        dialog.activated.connect(self._license_activated)
+        dialog.exec()
+        return bool(self.license_status and self.license_status.valid)
+
+    def ensure_license(self):
+        if not getattr(self, "license_client", None):
+            QMessageBox.warning(self, "License", self.license_error or
+                                "Không khởi tạo được hệ thống license.")
+            return False
+        if not self.license_client.enabled:
+            return True
+        if self.license_status and self.license_status.valid:
+            return True
+        self.statusBar().showMessage("Cần license hợp lệ trước khi mở công cụ.", 5000)
+        return self.show_license_dialog()
+
+    def refresh_license_background(self):
+        if (not getattr(self, "license_client", None) or not self.license_client.enabled or
+                not self.license_client.stored_key() or
+                (self.license_worker is not None and self.license_worker.isRunning())):
+            return
+        from tools.qt_worker import Worker
+        self.license_worker = Worker(self.license_client.activate, self)
+        self.license_worker.succeeded.connect(self._license_activated)
+        self.license_worker.failed.connect(self._license_refresh_failed)
+        self.license_worker.start()
+
+    def _license_refresh_failed(self, message):
+        self.license_status = None
+        self.license_error = str(message)
+        self._update_license_label()
 
     def set_latest_version(self, version, error=False):
         text = f"Mới nhất: {version or 'không xác định'}"
@@ -110,6 +186,8 @@ class ToolLauncher(QMainWindow):
         self.latest_version_status.setText(text)
 
     def _open_python(self, key, factory):
+        if not self.ensure_license():
+            return False
         window = self.tool_windows.get(key)
         if window is not None:
             try:
@@ -213,6 +291,8 @@ class ToolLauncher(QMainWindow):
             QMessageBox.critical(self, "Không thể mở công cụ chuẩn hóa dữ liệu", str(error))
 
     def launch_external_tool(self, tool_dir, tool_exe):
+        if not self.ensure_license():
+            return False
         try:
             exe_path = Path(resource_path(tool_dir)) / tool_exe
             if not exe_path.is_file():
@@ -429,6 +509,7 @@ def main():
     else:
         window.show()
     QTimer.singleShot(1500, lambda: window.check_for_updates(manual=False))
+    QTimer.singleShot(500, window.refresh_license_background)
     return app.exec()
 
 if __name__ == "__main__":

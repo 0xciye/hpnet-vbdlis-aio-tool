@@ -49,7 +49,8 @@ def activate(payload: ActivationRequest, request: Request, session: DatabaseSess
              signer: Annotated[LeaseSigner, Depends(signing_service)]):
     try:
         result = activate_license(
-            session, signer, key=payload.license_key, device_identifier=payload.device_id,
+            session, signer, key=payload.license_key, product_code=payload.product_code,
+            device_identifier=payload.device_id,
             device_name=payload.device_name, os_version=payload.os_version,
             architecture=payload.architecture, app_version=payload.app_version,
             launcher_version=payload.launcher_version,

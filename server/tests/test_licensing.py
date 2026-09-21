@@ -39,8 +39,10 @@ def seed_license(session, *, seats=3, license_type=LicenseType.TERM,
                  expires_at=None, status=LicenseStatus.ACTIVE):
     sequence = session.scalar(select(func.count()).select_from(Organization)) or 0
     organization = Organization(organization_code=f"TEST-XA-{sequence}", organization_name="TEST UBND Xã")
-    product = Product(code=f"HPNET-VBDLIS-{sequence}", name="HPNet VBDLIS",
-                      minimum_supported_version="1.0.0", minimum_launcher_version="1.0.0")
+    product = session.scalar(select(Product).where(Product.code == "HPNET-VBDLIS"))
+    if not product:
+        product = Product(code="HPNET-VBDLIS", name="HPNet VBDLIS",
+                          minimum_supported_version="1.0.0", minimum_launcher_version="1.0.0")
     key = f"HPNET-TEST-{sequence}-7DAY-3SEAT"
     license = License(
         license_key_hash=license_key_hash(key), license_key_hint=mask_license_key(key),
@@ -56,7 +58,8 @@ def seed_license(session, *, seats=3, license_type=LicenseType.TERM,
 
 def activate(session, signer, key, device):
     return activate_license(
-        session, signer, key=key, device_identifier=(device * 64)[:64],
+        session, signer, key=key, product_code="HPNET-VBDLIS",
+        device_identifier=(device * 64)[:64],
         device_name=device, os_version="Windows 11", architecture="AMD64",
         app_version="1.0.0", launcher_version="1.0.0",
     )

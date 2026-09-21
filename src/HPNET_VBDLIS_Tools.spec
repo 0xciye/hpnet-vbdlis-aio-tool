@@ -28,12 +28,15 @@ datas = [
     ('tools/duplicate_parcel/assets', 'tools/duplicate_parcel/assets'),
     ('tools/data_normalizer/assets', 'tools/data_normalizer/assets'),
     ('tools/vbdlis_validation/assets', 'tools/vbdlis_validation/assets'),
+    ('license_config.json', '.'),
 ]
 if os.environ.get('SUITE_BUILD_INFO'):
     datas.append((os.environ['SUITE_BUILD_INFO'], '.'))
 
 hiddenimports = [
     'auto_update',
+    'license_client',
+    'license_ui',
     'tools.notice_builder.ui',
     'tools.notice_builder.smoke',
     'tools.duplicate_parcel.ui',

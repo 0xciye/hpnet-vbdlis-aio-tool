@@ -229,6 +229,14 @@ def test_successful_update_handoff_uses_pending_version_without_crashing(hub, tm
     delayed_exit.assert_called_once()
 
 
+def test_invalid_license_configuration_blocks_tools_instead_of_bypassing(hub):
+    hub.license_client = None
+    hub.license_error = "Cấu hình license không hợp lệ."
+    with patch("launcher.QMessageBox.warning") as warning:
+        assert hub.ensure_license() is False
+    warning.assert_called_once()
+
+
 def test_all_tabs_editor_heights_under_dark_desktop(hub, app):
     hub.launch_excel_builder()
     window = hub.tool_windows["excel"]

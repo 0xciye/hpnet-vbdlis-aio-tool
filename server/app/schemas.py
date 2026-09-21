@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class ActivationRequest(BaseModel):
     license_key: str = Field(min_length=3, max_length=160)
+    product_code: str = Field(min_length=1, max_length=80)
     device_id: str = Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     device_name: str = Field(default="", max_length=255)
     os_version: str = Field(default="", max_length=120)
