@@ -133,6 +133,10 @@ try {
 
     $uninstaller = Join-Path $installDir 'Uninstall.exe'
     Invoke-Installer $uninstaller @('/S') 'Gỡ cài đặt'
+    $uninstallDeadline = [DateTime]::UtcNow.AddSeconds(10)
+    while ((Test-Path -LiteralPath $installDir) -and [DateTime]::UtcNow -lt $uninstallDeadline) {
+        Start-Sleep -Milliseconds 200
+    }
     if (Test-Path -LiteralPath $installDir) { throw 'Gỡ cài đặt còn sót thư mục chương trình.' }
     if (Test-Path -LiteralPath $desktopShortcut) { throw 'Gỡ cài đặt còn shortcut Desktop.' }
     if (Test-Path -LiteralPath $startMenu) { throw 'Gỡ cài đặt còn shortcut Start Menu.' }
