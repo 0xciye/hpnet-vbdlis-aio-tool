@@ -132,8 +132,14 @@ jobs:
           $notesPath = Join-Path $env:RUNNER_TEMP 'hpnet-release-notes.md'
           $notes = @('## Thay đổi', '')
           if ($env:PREVIOUS_RELEASE_TAG) {
-            $subjects = @(git log --pretty=format:'- %s' "$env:PREVIOUS_RELEASE_TAG..$env:GITHUB_SHA")
-            if ($subjects.Count) { $notes += $subjects }
+            $previousRef = "$env:PREVIOUS_RELEASE_TAG^{commit}"
+            $previousExists = git rev-parse --verify $previousRef 2>$null
+            if ($LASTEXITCODE -eq 0 -and $previousExists) {
+              $subjects = @(git log --pretty=format:'- %s' "$env:PREVIOUS_RELEASE_TAG..$env:GITHUB_SHA")
+              if ($subjects.Count) { $notes += $subjects }
+            } else {
+              $notes += "- Không tìm thấy tag phát hành trước; build từ commit $env:GITHUB_SHA."
+            }
           }
           if ($notes.Count -eq 2) { $notes += "- Cập nhật từ commit $env:GITHUB_SHA." }
           $notes | Set-Content -LiteralPath $notesPath -Encoding utf8
