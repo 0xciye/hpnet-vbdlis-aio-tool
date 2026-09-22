@@ -29,7 +29,8 @@ from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      PaymentPlan, PaymentPurpose, PaymentTransaction,
                      PaymentTransactionStatus, Product, ReleaseStatus, SupportSetting,
                      UpdateRelease)
-from .payments import create_payment_order, decrypt_license_keys, sepay_enabled
+from .payments import (create_payment_order, decrypt_license_keys,
+                       is_sellable_plan, sepay_enabled)
 from .release_storage import delete_release_files, save_upload
 from .security import (DUMMY_PASSWORD_HASH, check_login_rate_limit, clear_login_failures,
                        create_admin_session, csrf_for_token, login_identity,
@@ -426,11 +427,16 @@ def payment_plans_update_web(
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
         authorize_web(user, AdminRole.ADMIN)
-        if not session.get(Product, product_id):
+        product = session.get(Product, product_id)
+        if not product:
             raise HTTPException(404)
         for code, name, days, perpetual, amount, display_order in definitions:
             plan = session.scalar(select(PaymentPlan).where(
                 PaymentPlan.product_id == product_id, PaymentPlan.code == code).with_for_update())
+            if not is_sellable_plan(product.code, code):
+                if plan:
+                    plan.active = False
+                continue
             if amount is None:
                 # Keep the DB check constraint valid while marking an unpriced
                 # plan unavailable. The placeholder is never exposed publicly.

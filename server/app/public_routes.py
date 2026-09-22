@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from .database import SessionLocal
 from .models import PaymentPlan, Product, ReleaseStatus, SupportSetting, UpdateRelease
+from .payments import is_sellable_plan
 from .release_storage import stored_path
 
 
@@ -44,6 +45,8 @@ def homepage(request: Request):
             PaymentPlan.active.is_(True), PaymentPlan.amount >= 1_000,
             Product.active.is_(True)).options(selectinload(PaymentPlan.product))
             .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
+        plans = [plan for plan in plans
+                 if is_sellable_plan(plan.product.code, plan.code)]
         return templates.TemplateResponse(request, "public/home.html",
                                           _page_context(
                                               session, request, plans=plans,

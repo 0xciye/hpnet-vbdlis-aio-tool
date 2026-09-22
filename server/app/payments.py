@@ -35,6 +35,18 @@ templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / 
 ORDER_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 SUPPORT_ADDON_AMOUNT = 500_000
 
+# Standalone products are intentionally sold as one-month licenses only.
+# The combined product is the only catalog entry that has tiered terms.
+SELLABLE_PLAN_CODES = {
+    "HPNET": frozenset({"MONTH"}),
+    "VBDLIS": frozenset({"MONTH"}),
+    "HPNET-VBDLIS": frozenset({"MONTH", "MONTH_2", "MONTH_3", "PERPETUAL"}),
+}
+
+
+def is_sellable_plan(product_code: str, plan_code: str) -> bool:
+    return plan_code in SELLABLE_PLAN_CODES.get(product_code.upper(), frozenset())
+
 
 def sepay_enabled() -> bool:
     return os.environ.get("SEPAY_ENABLED", "false").casefold() == "true"
@@ -688,6 +700,8 @@ def buy_page(request: Request, error: str = ""):
             PaymentPlan.active.is_(True), PaymentPlan.amount >= 1_000,
             Product.active.is_(True)).options(selectinload(PaymentPlan.product))
             .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
+        plans = [plan for plan in plans
+                 if is_sellable_plan(plan.product.code, plan.code)]
         support = session.scalar(select(SupportSetting).where(
             SupportSetting.setting_key == "public"))
         return templates.TemplateResponse(request, "public/buy.html", {

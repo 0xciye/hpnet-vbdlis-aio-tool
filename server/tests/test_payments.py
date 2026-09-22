@@ -924,3 +924,54 @@ def test_blank_admin_price_disables_plan_from_public_buy_page(tmp_path, monkeypa
     landing = client.get("/")
     assert "Gói 2 tháng" not in landing.text
     assert "Gói 3 tháng" in landing.text
+
+
+def test_standalone_product_tiers_are_not_publicly_duplicated(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    with factory.begin() as session:
+        product = Product(code="VBDLIS", name="Chuẩn bị dữ liệu VBDLIS")
+        session.add(product)
+        session.flush()
+        session.add_all([
+            PaymentPlan(product_id=product.id, code="MONTH", name="VBDLIS - 1 tháng",
+                        amount=1_500_000, duration_days=30, display_order=31),
+            PaymentPlan(product_id=product.id, code="MONTH_2", name="VBDLIS - 2 tháng",
+                        amount=3_500_000, duration_days=60, display_order=32),
+            PaymentPlan(product_id=product.id, code="MONTH_3", name="VBDLIS - 3 tháng",
+                        amount=5_000_000, duration_days=90, display_order=33),
+        ])
+
+    buy = client.get("/buy")
+    landing = client.get("/")
+    assert "VBDLIS - 1 tháng" in buy.text
+    assert "VBDLIS - 2 tháng" not in buy.text
+    assert "VBDLIS - 3 tháng" not in buy.text
+    assert landing.text.count("VBDLIS Personal") == 1
+    assert "VBDLIS - 2 tháng" not in landing.text
+    assert "VBDLIS - 3 tháng" not in landing.text
+
+
+def test_admin_disables_unsupported_standalone_tiers(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    with factory.begin() as session:
+        product = Product(code="HPNET", name="HPNet Tools")
+        session.add(product)
+        session.flush()
+        session.add_all([
+            PaymentPlan(product_id=product.id, code="MONTH", name="HPNet - 1 tháng",
+                        amount=1_500_000, duration_days=30, display_order=30),
+            PaymentPlan(product_id=product.id, code="MONTH_2", name="Gói 2 tháng",
+                        amount=3_500_000, duration_days=60, display_order=32),
+        ])
+    csrf = admin_csrf(client)
+    response = client.post("/admin/payments/plans", data={
+        "csrf": csrf, "product_id": product.id,
+        "month_amount": "1500000", "month_2_amount": "3500000",
+        "month_3_amount": "5000000", "perpetual_amount": "4000000",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    with factory() as session:
+        plans = {item.code: item for item in session.scalars(
+            select(PaymentPlan).where(PaymentPlan.product_id == product.id))}
+        assert plans["MONTH"].active is True
+        assert plans["MONTH_2"].active is False

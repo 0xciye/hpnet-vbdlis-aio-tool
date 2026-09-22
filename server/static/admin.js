@@ -1,11 +1,21 @@
 const priceProduct = document.querySelector('#price-product');
 if (priceProduct) {
   const priceFields = [...document.querySelectorAll('[data-price-field]')];
+  const priceWrappers = Object.fromEntries([...document.querySelectorAll('[data-price-wrapper]')]
+    .map((wrapper) => [wrapper.dataset.priceWrapper, wrapper]));
+  const standaloneProducts = new Set(['HPNET', 'VBDLIS']);
   const camel = (value) => value.replace(/(^|-)([a-z])/g, (_, __, letter) => letter.toUpperCase());
   const syncPrices = () => {
     const option = priceProduct.selectedOptions[0];
+    const standalone = standaloneProducts.has(option?.dataset.productCode);
     for (const field of priceFields) {
-      field.value = option?.dataset[`price${camel(field.dataset.priceField)}`] || '';
+      const unsupported = standalone && field.dataset.priceField !== 'month';
+      field.disabled = unsupported;
+      if (unsupported) field.value = '';
+      else field.value = option?.dataset[`price${camel(field.dataset.priceField)}`] || '';
+      if (priceWrappers[field.dataset.priceField]) {
+        priceWrappers[field.dataset.priceField].hidden = unsupported;
+      }
     }
   };
   priceProduct.addEventListener('change', syncPrices);
