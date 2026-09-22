@@ -413,13 +413,12 @@ def payments_page(request: Request, message: str = "", q: str = "",
 def payment_plans_update_web(
     request: Request, csrf: str = Form(...), product_id: str = Form(...),
     month_amount: int | None = Form(None), month_2_amount: int | None = Form(None),
-    month_3_amount: int | None = Form(None), perpetual_amount: int | None = Form(None),
+    month_3_amount: int | None = Form(None),
 ):
     definitions = (
         ("MONTH", "Gói 1 tháng", 30, False, month_amount, 10),
         ("MONTH_2", "Gói 2 tháng", 60, False, month_2_amount, 15),
         ("MONTH_3", "Gói 3 tháng", 90, False, month_3_amount, 18),
-        ("PERPETUAL", "Gói vĩnh viễn", 0, True, perpetual_amount, 20),
     )
     entered_amounts = [amount for *_, amount, _ in definitions if amount is not None]
     if any(amount < 0 or amount > 10_000_000_000 for amount in entered_amounts):
@@ -430,6 +429,10 @@ def payment_plans_update_web(
         product = session.get(Product, product_id)
         if not product:
             raise HTTPException(404)
+        for lifetime in session.scalars(select(PaymentPlan).where(
+                PaymentPlan.product_id == product_id,
+                PaymentPlan.code == "PERPETUAL").with_for_update()).all():
+            session.delete(lifetime)
         for code, name, days, perpetual, amount, display_order in definitions:
             plan = session.scalar(select(PaymentPlan).where(
                 PaymentPlan.product_id == product_id, PaymentPlan.code == code).with_for_update())

@@ -40,7 +40,7 @@ SUPPORT_ADDON_AMOUNT = 500_000
 SELLABLE_PLAN_CODES = {
     "HPNET": frozenset({"MONTH"}),
     "VBDLIS": frozenset({"MONTH"}),
-    "HPNET-VBDLIS": frozenset({"MONTH", "MONTH_2", "MONTH_3", "PERPETUAL"}),
+    "HPNET-VBDLIS": frozenset({"MONTH", "MONTH_2", "MONTH_3"}),
 }
 
 
@@ -721,10 +721,6 @@ def buy_page(request: Request, error: str = ""):
                     "header": "Office", "subtitle": "5M / 1 license key",
                     "features": ["Ưu tiên hỗ trợ", "Hỗ trợ cài đặt và sử dụng",
                                  "Xử lý lỗi dữ liệu và template mẫu"],
-                },
-                "HPNET-VBDLIS:PERPETUAL": {
-                    "header": "Lifetime", "subtitle": "Sử dụng vĩnh viễn",
-                    "features": ["Đầy đủ chức năng", "Cập nhật theo chính sách sản phẩm"],
                 },
                 "HPNET:MONTH": {
                     "header": "HPNet Personal", "subtitle": "1.5M / 1 license key",

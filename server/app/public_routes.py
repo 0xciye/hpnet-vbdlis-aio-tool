@@ -54,7 +54,6 @@ def homepage(request: Request):
                                                   "HPNET-VBDLIS:MONTH": ("Personal", "Gói 1 tháng", ["Đầy đủ chức năng", "Không hỗ trợ ngoài giờ hành chính"]),
                                                   "HPNET-VBDLIS:MONTH_2": ("Professional", "Gói 2 tháng", ["Đầy đủ chức năng", "Hỗ trợ kỹ thuật và hướng dẫn sử dụng"]),
                                                   "HPNET-VBDLIS:MONTH_3": ("Office", "Gói 3 tháng", ["Ưu tiên hỗ trợ", "Hỗ trợ cài đặt và sử dụng", "Xử lý lỗi dữ liệu và template mẫu"]),
-                                                  "HPNET-VBDLIS:PERPETUAL": ("Lifetime", "Gói vĩnh viễn", ["Đầy đủ chức năng", "Cập nhật theo chính sách sản phẩm"]),
                                                   "HPNET:MONTH": ("HPNet Personal", "Gói HPNet", ["Chỉ sử dụng các phần mềm HPNet", "Không bao gồm công cụ VBDLIS"]),
                                                   "VBDLIS:MONTH": ("VBDLIS Personal", "Gói chuẩn bị dữ liệu", ["Chỉ sử dụng công cụ chuẩn bị dữ liệu VBDLIS", "Không bao gồm phần mềm HPNet"]),
                                               }))

@@ -133,7 +133,7 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
     buy = client.get("/buy")
     assert buy.status_code == 200
     assert "Gói 1 tháng" in buy.text and "Gói 2 tháng" in buy.text
-    assert "Gói 3 tháng" in buy.text and "Gói vĩnh viễn" in buy.text
+    assert "Gói 3 tháng" in buy.text and "Gói vĩnh viễn" not in buy.text
     assert "Personal" in buy.text and "Professional" in buy.text and "Office" in buy.text
     assert "HPNet Personal" in buy.text and "VBDLIS Personal" in buy.text
     assert "Gói 1 ngày" not in buy.text and "Gói 1 tuần" not in buy.text
@@ -883,7 +883,7 @@ def test_webhook_rejects_missing_transaction_id_without_server_error(tmp_path, m
     assert response.json()["detail"]["code"] == "SEPAY_TRANSACTION_ID_MISSING"
 
 
-def test_admin_can_price_monthly_tiers_and_perpetual_plan(tmp_path, monkeypatch):
+def test_admin_can_price_monthly_tiers_without_lifetime_package(tmp_path, monkeypatch):
     client, factory = setup_payments(tmp_path, monkeypatch)
     csrf = admin_csrf(client)
     with factory() as session:
@@ -891,16 +891,19 @@ def test_admin_can_price_monthly_tiers_and_perpetual_plan(tmp_path, monkeypatch)
     response = client.post("/admin/payments/plans", data={
         "csrf": csrf, "product_id": product.id,
         "month_amount": "2000000", "month_2_amount": "3500000",
-        "month_3_amount": "5000000", "perpetual_amount": "2999000",
+        "month_3_amount": "5000000",
     }, follow_redirects=False)
     assert response.status_code == 303
     with factory() as session:
         prices = {item.code: item.amount for item in session.scalars(select(PaymentPlan))}
-    assert prices == {"MONTH": 2000000, "MONTH_2": 3500000,
-                      "MONTH_3": 5000000, "PERPETUAL": 2999000}
+    assert prices["MONTH"] == 2000000
+    assert prices["MONTH_2"] == 3500000
+    assert prices["MONTH_3"] == 5000000
+    with factory() as session:
+        assert session.scalar(select(PaymentPlan).where(PaymentPlan.code == "PERPETUAL")) is None
     page = client.get("/admin/payments")
     assert "Gói 1 tháng" in page.text and "Gói 2 tháng" in page.text
-    assert "Gói 3 tháng" in page.text and "Gói vĩnh viễn" in page.text
+    assert "Gói 3 tháng" in page.text and "Gói vĩnh viễn" not in page.text
     assert "Gói 1 ngày" not in page.text and "Gói 1 tuần" not in page.text
 
 
