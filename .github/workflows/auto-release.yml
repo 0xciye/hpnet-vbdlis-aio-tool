@@ -1,8 +1,12 @@
 name: Build and publish Windows update
 
 on:
-  # Releases are intentionally manual. A push must not build/publish a ZIP or
-  # create a GitHub release automatically.
+  # A version tag builds and publishes the installer, update ZIP, checksum and
+  # signed manifest automatically. Manual dispatch remains available for a
+  # controlled rebuild.
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -58,9 +62,14 @@ jobs:
             Sort-Object { [version]$_.Substring(1) } -Descending |
             Select-Object -First 1
           $latest = if ($latestTag) { [version]$latestTag.Substring(1) } else { $null }
-          # Start the commercial platform line at v2.0.0, then increment patches.
-          $releaseId = if (-not $latest -or $latest -lt [version]'2.0.0') {
-            'v2.0.0'
+          $tagVersion = if ($env:GITHUB_REF -match '^refs/tags/v\d+\.\d+\.\d+$') {
+            $env:GITHUB_REF.Substring(10)
+          } else { $null }
+          # Start the commercial platform line at v2.1.0, then increment patches.
+          $releaseId = if ($tagVersion) {
+            $tagVersion
+          } elseif (-not $latest -or $latest -lt [version]'2.1.0') {
+            'v2.1.0'
           } else {
             "v$($latest.Major).$($latest.Minor).$($latest.Build + 1)"
           }
