@@ -86,7 +86,7 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     exported = client.get("/admin/export/licenses.csv")
     assert exported.status_code == 200
     assert "CUSTOM-COMMERCIAL-KEY" not in exported.text
-    assert "Không gắn tổ chức" in exported.text
+    assert "organization" not in exported.text.splitlines()[0]
     with factory() as session:
         item = session.scalar(select(License))
         assert item.license_key_hash != "CUSTOM-COMMERCIAL-KEY"

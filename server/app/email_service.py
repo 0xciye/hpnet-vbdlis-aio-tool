@@ -68,8 +68,6 @@ def _public_url(path: str) -> str:
 
 def _message_for_order(order: PaymentOrder, keys: list[str]) -> EmailMessage:
     customer = (order.customer_name or "Quý khách").strip()
-    organization = (order.customer_organization_name or
-                    (order.organization.organization_name if order.organization else "")).strip()
     product_name = (order.product.name if order.product else "HPNet VBDLIS").strip()
     plan_name = (order.plan.name if order.plan else product_name).strip()
     expiry = _local_datetime(order.license.expires_at if order.license else None)
@@ -90,7 +88,7 @@ def _message_for_order(order: PaymentOrder, keys: list[str]) -> EmailMessage:
 Cảm ơn bạn đã lựa chọn {product_name}. Thanh toán của bạn đã được xác nhận và mã bản quyền đã sẵn sàng.
 
 THÔNG TIN BẢN QUYỀN
-Đơn vị: {organization or 'Không cung cấp'}
+Người mua: {customer or 'Quý khách'}
 Gói sử dụng: {plan_name}
 Mã đơn hàng: {order.order_code}
 Thời hạn: {expiry}
@@ -126,7 +124,7 @@ Trân trọng,
       <p>Cảm ơn bạn đã lựa chọn <strong>{esc(product_name)}</strong>. Thanh toán đã được xác nhận và mã bản quyền đã được kích hoạt.</p>
       <div style="background:#f6f9fc;border:1px solid #e4ebf3;border-radius:12px;padding:16px 18px;margin:22px 0">
         <div style="font-size:13px;color:#64748b">THÔNG TIN BẢN QUYỀN</div>
-        <p style="margin:8px 0 0"><strong>Đơn vị:</strong> {esc(organization or 'Không cung cấp')}<br>
+        <p style="margin:8px 0 0"><strong>Người mua:</strong> {esc(customer or 'Quý khách')}<br>
         <strong>Gói sử dụng:</strong> {esc(plan_name)}<br>
         <strong>Mã đơn hàng:</strong> {esc(order.order_code)}<br>
         <strong>Thời hạn:</strong> {esc(expiry)}</p>
@@ -166,8 +164,7 @@ def deliver_license_email(order_id: str) -> str:
         order = session.scalar(select(PaymentOrder).where(PaymentOrder.id == order_id)
                                .options(selectinload(PaymentOrder.product),
                                         selectinload(PaymentOrder.plan),
-                                        selectinload(PaymentOrder.license),
-                                        selectinload(PaymentOrder.organization))
+                                        selectinload(PaymentOrder.license))
                                .with_for_update())
         if not order:
             return "NOT_FOUND"

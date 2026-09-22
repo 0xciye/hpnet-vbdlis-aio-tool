@@ -112,7 +112,7 @@ def create_payment_order(
             Organization.organization_code == "NO-ORGANIZATION").with_for_update())
         if not organization:
             organization = Organization(organization_code="NO-ORGANIZATION",
-                                        organization_name="Không gắn tổ chức")
+                                        organization_name="Khách cá nhân")
             session.add(organization)
             session.flush()
     now = datetime.now(timezone.utc)
@@ -133,7 +133,7 @@ def create_payment_order(
             License.product_id == product.id, License.deleted_at.is_(None),
         ).with_for_update())
         if not license:
-            raise ValueError("License cần gia hạn không tồn tại hoặc không thuộc tổ chức đã chọn.")
+            raise ValueError("License cần gia hạn không tồn tại hoặc không thuộc tài khoản này.")
     ttl_minutes = max(5, min(int(os.environ.get("PAYMENT_ORDER_TTL_MINUTES", "10")), 1440))
     order = PaymentOrder(
         public_token=secrets.token_urlsafe(24), order_code=order_code(session),
@@ -160,7 +160,8 @@ def create_public_payment_order(
 ) -> PaymentOrder:
     # Public checkout is for individuals; keep an internal label only because
     # the existing license schema still requires an organization relation.
-    organization_name = (organization_name or "Khách mua lẻ").strip() or "Khách mua lẻ"
+    # Organization is a legacy database field only; public checkout is personal.
+    organization_name = (organization_name or "").strip()
     customer_name = customer_name.strip()
     customer_phone = re.sub(r"[^0-9+]", "", customer_phone)
     customer_email = customer_email.strip().lower()
@@ -207,7 +208,7 @@ def create_public_payment_order(
         product_id=plan.product_id, plan_id=plan.id, purpose=PaymentPurpose.NEW_LICENSE,
         amount=total_amount, quantity=quantity,
         duration_days=plan.duration_days, perpetual=plan.perpetual,
-        customer_organization_name=organization_name, customer_name=customer_name,
+        customer_organization_name="", customer_name=customer_name,
         customer_phone=customer_phone, customer_email=customer_email,
         encrypted_license_key=encrypt_license_key(
             keys[0] if len(keys) == 1 else json.dumps(keys, ensure_ascii=False)),
@@ -411,28 +412,20 @@ def process_sepay_transaction(session: Session, payload: dict,
                 else:
                     if not order.encrypted_license_key:
                         raise RuntimeError("Đơn thanh toán thiếu dữ liệu cấp license.")
-                    organization = Organization(
-                        organization_code=f"WEB-{order.order_code}",
-                        organization_name=(order.customer_organization_name or "Khách mua lẻ"),
-                        contact_name=order.customer_name, contact_phone=order.customer_phone,
-                        contact_email=order.customer_email,
-                    )
-                    session.add(organization)
-                    session.flush()
                     keys = decrypt_license_keys(order.encrypted_license_key)
                     if len(keys) != max(1, order.quantity or 1):
                         raise RuntimeError("Đơn thanh toán thiếu đủ số mã bản quyền.")
                     created_ids = []
                     for key in keys:
                         license, _ = create_license(
-                            session, actor_id=None, organization_id=organization.id,
+                            session, actor_id=None, organization_id="",
                             product_id=order.product_id, seats=1, starts_at=now,
                             expires_at=None if order.perpetual else now + timedelta(days=order.duration_days),
                             perpetual=order.perpetual, custom_key=key,
                             device_policy=order.device_policy,
                         )
                         created_ids.append(license.id)
-                    order.organization_id = organization.id
+                    order.organization_id = session.get(License, created_ids[0]).organization_id
                     order.license_id = created_ids[0]
                     order.license_ids = json.dumps(created_ids)
                 audit(session, actor_id=None, action="LICENSE_PAYMENT_ACTIVATED",

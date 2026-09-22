@@ -135,11 +135,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         license_filters = [License.deleted_at.is_(None)]
         if q.strip():
             term = f"%{q.strip()}%"
-            license_filters.append(or_(Organization.organization_name.ilike(term),
-                                       Organization.organization_code.ilike(term),
-                                       Organization.contact_phone.ilike(term),
-                                       Organization.contact_email.ilike(term),
-                                       License.license_key_hint.ilike(term)))
+            license_filters.append(License.license_key_hint.ilike(term))
         if status_filter:
             license_filters.append(License.status == status_filter)
         if expiry == "expired":
@@ -173,7 +169,6 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             activation_query = activation_query.where(or_(
                 Device.device_id.ilike(term), Device.device_name.ilike(term),
                 Device.app_version.ilike(term), Device.launcher_version.ilike(term),
-                Organization.organization_name.ilike(term),
             ))
         activations = list(session.scalars(activation_query))
         device_ids = [item.device_id for item in activations]
@@ -209,8 +204,6 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "can_manage": can_manage,
             "can_support": user.role != AdminRole.READ_ONLY,
             "can_manage_products": user.role == AdminRole.SUPER_ADMIN,
-            "organization_count": session.scalar(select(func.count()).select_from(Organization).where(
-                Organization.organization_code != "NO-ORGANIZATION")) or 0,
             "license_count": session.scalar(select(func.count()).select_from(License).where(
                 License.deleted_at.is_(None))) or 0,
             "active_count": session.scalar(select(func.count()).select_from(License).where(
@@ -235,7 +228,6 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
                 "EXPIRED": "Đã hết hạn", "SUSPENDED": "Tạm dừng",
                 "REVOKED": "Đã thu hồi", "BLOCKED": "Đã khóa",
             },
-            "organization_status_labels": {"ACTIVE": "Đang hoạt động", "DISABLED": "Đã tắt"},
             "license_type_labels": {"TERM": "Có thời hạn", "PERPETUAL": "Vĩnh viễn"},
             "device_status_labels": {"ACTIVE": "Đang hoạt động", "BLOCKED": "Đã khóa"},
             "update_result_labels": {
@@ -251,9 +243,6 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             },
             "activations": activations,
             "updates": updates,
-            "organizations": list(session.scalars(select(Organization).where(
-                Organization.organization_code != "NO-ORGANIZATION").order_by(
-                    Organization.organization_name))),
             "products": list(session.scalars(select(Product).order_by(Product.name))),
             "audit_logs": list(session.scalars(
                 select(AuditLog).order_by(AuditLog.timestamp.desc()).limit(50))),
@@ -286,11 +275,9 @@ def payments_page(request: Request, message: str = "", q: str = "",
         if query:
             order_query = order_query.where(or_(
                 PaymentOrder.order_code.ilike(pattern),
-                PaymentOrder.customer_organization_name.ilike(pattern),
                 PaymentOrder.customer_name.ilike(pattern),
                 PaymentOrder.customer_phone.ilike(pattern),
                 PaymentOrder.customer_email.ilike(pattern),
-                Organization.organization_name.ilike(pattern),
                 License.license_key_hint.ilike(pattern),
                 License.license_key_hash == license_key_hash(query),
             ))
@@ -300,10 +287,8 @@ def payments_page(request: Request, message: str = "", q: str = "",
                 PaymentTransaction.payment_code.ilike(pattern),
                 PaymentTransaction.content.ilike(pattern),
                 PaymentOrder.order_code.ilike(pattern),
-                PaymentOrder.customer_organization_name.ilike(pattern),
                 PaymentOrder.customer_name.ilike(pattern),
                 PaymentOrder.customer_phone.ilike(pattern),
-                Organization.organization_name.ilike(pattern),
                 License.license_key_hint.ilike(pattern),
                 License.license_key_hash == license_key_hash(query),
             ))
@@ -365,9 +350,6 @@ def payments_page(request: Request, message: str = "", q: str = "",
                 "FAILED": "Gửi lỗi · sẽ thử lại",
                 "NOT_CONFIGURED": "Chưa cấu hình email",
             },
-            "organizations": list(session.scalars(
-                select(Organization).where(Organization.status == OrganizationStatus.ACTIVE)
-                .order_by(Organization.organization_name))),
             "products": list(session.scalars(
                 select(Product).where(Product.active.is_(True)).order_by(Product.name))),
             "can_manage": user.role in (AdminRole.ADMIN, AdminRole.SUPER_ADMIN),
@@ -862,11 +844,10 @@ def export_licenses(request: Request):
         ).unique())
         output = io.StringIO(newline="")
         writer = csv.writer(output)
-        writer.writerow(("license", "organization", "status", "type", "expires_at",
+        writer.writerow(("license", "status", "type", "expires_at",
                          "active_devices", "seat_limit", "device_policy"))
         for item in items:
-            writer.writerow((item.license_key_hint, item.organization.organization_name,
-                             item.status, item.license_type, item.expires_at or "PERPETUAL",
+            writer.writerow((item.license_key_hint, item.status, item.license_type, item.expires_at or "PERPETUAL",
                              sum(a.status == DeviceStatus.ACTIVE for a in item.activations),
                              item.seat_limit, item.device_policy))
     payload = "\ufeff" + output.getvalue()

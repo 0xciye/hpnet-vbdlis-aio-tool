@@ -25,7 +25,7 @@ def test_remaining_time_is_human_readable():
 def test_dialog_activates_in_worker_and_never_echoes_stored_key(app):
     now = datetime.now(timezone.utc)
     status = LicenseStatus(True, "ONLINE", {
-        "organization_name": "TEST UBND Xã", "license_expiration": None,
+        "customer_name": "Cá nhân", "license_expiration": None,
         "seat_used": 2, "seat_limit": 3, "device_id": "d" * 64,
         "issued_at": now.isoformat(),
     }, "••••-TEST")
@@ -46,7 +46,7 @@ def test_dialog_activates_in_worker_and_never_echoes_stored_key(app):
         time.sleep(0.01)
     assert emitted == [status]
     assert dialog.key.text() == ""
-    assert dialog.values["organization"].text() == "TEST UBND Xã"
+    assert dialog.values["holder"].text() == "Cá nhân"
     assert dialog.values["expiration"].text() == "Vĩnh viễn"
     assert dialog.values["seats"].text() == "2 / 3"
     dialog.close()

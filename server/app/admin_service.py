@@ -76,7 +76,7 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
             Organization.organization_code == "NO-ORGANIZATION").with_for_update())
         if not organization:
             organization = Organization(organization_code="NO-ORGANIZATION",
-                                        organization_name="Không gắn tổ chức")
+                                        organization_name="Khách cá nhân")
             session.add(organization)
             session.flush()
         organization_id = organization.id

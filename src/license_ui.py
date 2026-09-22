@@ -52,8 +52,8 @@ class LicenseDialog(QDialog):
         layout.addWidget(heading)
         self.form = QFormLayout()
         self.values = {name: QLabel("—") for name in (
-            "organization", "status", "expiration", "remaining", "seats", "device", "validation")}
-        for title, name in (("Tổ chức", "organization"), ("Trạng thái", "status"),
+            "holder", "status", "expiration", "remaining", "seats", "device", "validation")}
+        for title, name in (("Người dùng", "holder"), ("Trạng thái", "status"),
                             ("Hết hạn", "expiration"), ("Còn lại", "remaining"),
                             ("Thiết bị", "seats"), ("Mã máy", "device"),
                             ("Xác minh gần nhất", "validation")):
@@ -89,7 +89,7 @@ class LicenseDialog(QDialog):
             return
         claims = status.claims
         expiration = claims.get("license_expiration")
-        self.values["organization"].setText(claims.get("organization_name", "—"))
+        self.values["holder"].setText(claims.get("customer_name") or "Cá nhân")
         self.values["status"].setText("Đang hoạt động" +
                                       (" (offline)" if status.source == "OFFLINE" else ""))
         self.values["expiration"].setText("Vĩnh viễn" if not expiration else

@@ -18,8 +18,7 @@ def signer():
 
 def signed_response(private, device_id, now, *, expires=None, minimum="1.0.0"):
     claims = {
-        "schema": 1, "license_id": "license-id", "organization_id": "organization-id",
-        "organization_name": "TEST UBND Xã", "product_id": "product-id",
+        "schema": 1, "license_id": "license-id", "customer_name": "Cá nhân", "product_id": "product-id",
         "device_id": device_id, "activation_id": "activation-id",
         "seat_used": 1, "seat_limit": 3, "issued_at": now.isoformat(),
         "server_time": now.isoformat(),
@@ -63,7 +62,7 @@ def test_online_activation_encrypts_key_and_accepts_signed_server_claims(tmp_pat
         private, payload["device_id"], clock[0])
     result = client.activate("HPNET-CUSTOM-KEY")
     assert result.valid and result.source == "ONLINE"
-    assert result.claims["organization_name"] == "TEST UBND Xã"
+    assert result.claims["customer_name"] == "Cá nhân"
     assert result.claims.get("untrusted") is None
     assert b"HPNET-CUSTOM-KEY" not in client.cache_path.read_bytes()
     assert client.stored_key() == "HPNET-CUSTOM-KEY"

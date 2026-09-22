@@ -90,7 +90,7 @@ def test_signed_offline_lease_verifies_and_tampering_fails(database, signer):
     _, key = seed_license(database)
     response = activate(database, signer, key, "A")
     claims = verify_lease(response["lease"], signer.public_key_base64())
-    assert claims["organization_name"] == "TEST UBND Xã"
+    assert claims["customer_name"] == "Cá nhân"
     assert claims["expires_at"] < claims["license_expiration"]
     payload, signature = response["lease"].split(".")
     with pytest.raises(ValueError, match="chữ ký"):

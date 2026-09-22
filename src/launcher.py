@@ -137,8 +137,8 @@ class ToolLauncher(QMainWindow):
             text = "License: chưa bật"
         elif self.license_status and self.license_status.valid:
             offline = " · offline" if self.license_status.source == "OFFLINE" else ""
-            organization = self.license_status.claims.get("organization_name", "Đang hoạt động")
-            text = f"License: {organization}{offline}"
+            holder = self.license_status.claims.get("customer_name") or "Cá nhân"
+            text = f"License: {holder}{offline}"
         else:
             text = "License: cần kích hoạt"
         if hasattr(self, "license_status_label"):

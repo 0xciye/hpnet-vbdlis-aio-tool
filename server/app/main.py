@@ -115,7 +115,6 @@ def license_status(payload: LicenseStatusRequest, session: DatabaseSession):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "LICENSE_INVALID"})
     active = sum(activation.status == "ACTIVE" for activation in license.activations)
     return {
-        "organization": license.organization.organization_name,
         "status": license.status,
         "license_type": license.license_type,
         "expires_at": license.expires_at,

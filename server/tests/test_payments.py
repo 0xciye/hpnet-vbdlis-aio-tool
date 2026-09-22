@@ -80,7 +80,7 @@ def create_public_order(client, factory):
     request_token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"',
                               buy_page.text).group(1)
     response = client.post("/buy", data={
-        "plan_id": plan.id, "organization_name": "UBND Xã kiểm thử",
+        "plan_id": plan.id,
         "customer_name": "Nguyễn Văn A", "customer_phone": "0325616882",
         "customer_email": "customer@example.test", "request_token": request_token,
         "website": "",
@@ -158,7 +158,8 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
         order = session.get(PaymentOrder, order_id)
         assert order.status == "PAID"
         assert session.get(License, order.license_id).status == "ACTIVE"
-        assert session.get(Organization, order.organization_id).contact_phone == "0325616882"
+        assert order.customer_name == "Nguyễn Văn A"
+        assert order.customer_phone == "0325616882"
         assert session.scalar(select(func.count()).select_from(PaymentTransaction)) == 1
         assert session.scalar(select(func.count()).select_from(License)) == 1
         assert session.scalar(select(func.count()).select_from(AuditLog).where(
@@ -401,7 +402,7 @@ def test_admin_searches_and_filters_payment_history(tmp_path, monkeypatch):
     admin_csrf(client)
     by_transaction = client.get("/admin/payments?q=BANK-SEARCH-001")
     assert code_a in by_transaction.text and code_b not in by_transaction.text
-    by_customer = client.get("/admin/payments?q=UBND+Xã+kiểm+thử")
+    by_customer = client.get("/admin/payments?q=Nguyễn+Văn+A")
     assert token_a in by_customer.text and token_b in by_customer.text
     by_license = client.get(f"/admin/payments?q={key}")
     assert code_a in by_license.text and code_b not in by_license.text

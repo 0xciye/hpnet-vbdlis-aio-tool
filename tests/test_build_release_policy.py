@@ -29,7 +29,7 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     build_script = (root / "build_release.ps1").read_text(encoding="utf-8-sig")
     assert "'auto_update'" in spec and "SUITE_BUILD_INFO" in spec
     assert "workflow_dispatch:" in workflow
-    assert "  push:" not in workflow
+    assert "  push:" in workflow and "tags:" in workflow
     assert "contents: write" in workflow
     assert "HPNet.VBDLIS.AIO.Tool.zip.sha256" in workflow
     assert "UPDATE_SIGNING_PRIVATE_KEY_B64" in workflow
@@ -46,7 +46,7 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert "RELEASE_PUBLISH_TOKEN" in workflow
     assert "/api/v1/updates/releases/publish" in workflow
     assert "^v\\d+\\.\\d+\\.\\d+$" in workflow
-    assert "v2.0.0" in workflow
+    assert "v2.1.0" in workflow
     assert "gh release delete" not in workflow
     assert "fetch-depth: 0" in workflow and "--notes-file" in workflow
     assert "auto-$env:GITHUB_RUN_NUMBER" not in workflow

@@ -209,8 +209,8 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
     claims = {
         "schema": 1,
         "license_id": license.id,
-        "organization_id": license.organization_id,
-        "organization_name": license.organization.organization_name,
+        # Kept schema-compatible; the commercial product now licenses individuals.
+        "customer_name": "Cá nhân",
         "product_id": license.product_id,
         "device_id": device_identifier,
         "activation_id": activation.id,

@@ -19,7 +19,7 @@
 <div><label class="check"><input type="checkbox" name="perpetual" value="true"> Vĩnh viễn</label></div>
 </div><div class="actions"><button>Tạo link và key chờ thanh toán</button></div></form></section>
 <section class="panel"><h2>Gia hạn license</h2><form method="post" action="/admin/payments/renewal"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
-<div class="full"><label for="renew-license">Mã cần gia hạn</label><select id="renew-license" name="license_id" required><option value="">Chọn mã</option>{% for item in licenses %}<option value="{{ item.id }}">{{ item.license_key_hint }} · {{ item.organization.organization_name }} · {{ item.product.name }}</option>{% endfor %}</select></div>
+<div class="full"><label for="renew-license">Mã cần gia hạn</label><select id="renew-license" name="license_id" required><option value="">Chọn mã</option>{% for item in licenses %}<option value="{{ item.id }}">{{ item.license_key_hint }} · {{ item.product.name }}</option>{% endfor %}</select></div>
 <div><label for="renew-amount">Số tiền (VND)</label><input id="renew-amount" name="amount" type="number" min="1000" step="1000" required></div>
 <div><label for="renew-days">Gia hạn (ngày)</label><input id="renew-days" name="duration_days" type="number" min="1" max="3650" value="365" required></div>
 <div><label class="check"><input type="checkbox" name="perpetual" value="true"> Chuyển thành vĩnh viễn</label></div>
@@ -43,7 +43,7 @@
 {% if can_manage and item.status in ['UNMATCHED', 'REJECTED'] and item.rejection_reason == 'PAYMENT_ORDER_NOT_FOUND' and not item.order %}
 <form class="reconcile-form" method="post" action="/admin/payments/transactions/{{ item.id }}/match" data-confirm="Ghép giao dịch này vào đơn đã chọn? Hãy đối chiếu khách hàng, số tiền và ghi rõ lý do.">
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<select name="order_id" required><option value="">Chọn đúng đơn</option>{% for order in matchable_orders %}<option value="{{ order.id }}">{{ order.order_code }} · {{ order.customer_organization_name or (order.organization.organization_name if order.organization else 'Khách hàng') }} · {{ '{:,.0f}'.format(order.amount) }} đ</option>{% endfor %}</select>
+<select name="order_id" required><option value="">Chọn đúng đơn</option>{% for order in matchable_orders %}<option value="{{ order.id }}">{{ order.order_code }} · {{ order.customer_name or 'Khách cá nhân' }} · {{ order.quantity }} key · {{ '{:,.0f}'.format(order.amount) }} đ</option>{% endfor %}</select>
 <input name="note" minlength="5" placeholder="Lý do ghép giao dịch" required><button>Ghép vào đơn</button></form>
 {% elif can_manage and item.status == 'MANUAL_REVIEW' and item.rejection_reason == 'PAYMENT_ORDER_EXPIRED' %}
 <form class="inline-form reconcile-form" method="post" action="/admin/payments/transactions/{{ item.id }}/reconcile" data-confirm="Duyệt giao dịch đến sau khi đơn hết hạn? Hãy kiểm tra kỹ trước khi tiếp tục."><input type="hidden" name="csrf" value="{{ csrf }}"><input name="note" minlength="5" placeholder="Lý do duyệt thanh toán trễ" required><button>Duyệt thanh toán trễ</button></form>
