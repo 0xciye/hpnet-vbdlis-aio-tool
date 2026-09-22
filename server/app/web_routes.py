@@ -87,6 +87,26 @@ def public_url(request: Request, path: str) -> str:
     return f"{base}/{path.lstrip('/')}"
 
 
+def _ensure_standard_payment_plans(session: Session) -> None:
+    """Backfill the two standard term plans from the configured monthly price."""
+    monthly_plans = list(session.scalars(select(PaymentPlan).where(
+        PaymentPlan.code == "MONTH", PaymentPlan.active.is_(True))))
+    for monthly in monthly_plans:
+        for code, name, days, amount, display_order in (
+            ("MONTH_2", "Gói 2 tháng", 60, 3_500_000, 15),
+            ("MONTH_3", "Gói 3 tháng", 90, 5_000_000, 18),
+        ):
+            exists = session.scalar(select(PaymentPlan.id).where(
+                PaymentPlan.product_id == monthly.product_id,
+                PaymentPlan.code == code))
+            if not exists:
+                session.add(PaymentPlan(
+                    product_id=monthly.product_id, code=code, name=name,
+                    amount=amount, duration_days=days,
+                    perpetual=False, active=True, display_order=display_order,
+                ))
+
+
 @router.get("/admin/login", response_class=HTMLResponse)
 def login_page(request: Request):
     return templates.TemplateResponse(request, "login.html", {"error": ""})
@@ -276,6 +296,8 @@ def payments_page(request: Request, message: str = "", q: str = "",
             user, token = web_session(request, session)
         except HTTPException:
             return redirect("/admin/login")
+        _ensure_standard_payment_plans(session)
+        session.commit()
         query = q.strip()
         selected_status = status_filter.strip().upper()
         pattern = f"%{query}%"
@@ -381,13 +403,16 @@ def payments_page(request: Request, message: str = "", q: str = "",
 @router.post("/admin/payments/plans")
 def payment_plans_update_web(
     request: Request, csrf: str = Form(...), product_id: str = Form(...),
-    month_amount: int = Form(...), perpetual_amount: int = Form(...),
+    month_amount: int = Form(...), month_2_amount: int = Form(0),
+    month_3_amount: int = Form(0), perpetual_amount: int = Form(...),
 ):
     definitions = (
         ("MONTH", "Gói 1 tháng", 30, False, month_amount, 10),
+        ("MONTH_2", "Gói 2 tháng", 60, False, month_2_amount, 15),
+        ("MONTH_3", "Gói 3 tháng", 90, False, month_3_amount, 18),
         ("PERPETUAL", "Gói vĩnh viễn", 0, True, perpetual_amount, 20),
     )
-    if any(amount < 1_000 or amount > 10_000_000_000 for *_, amount, _ in definitions):
+    if any(amount < 0 or amount > 10_000_000_000 for *_, amount, _ in definitions):
         return redirect("/admin/payments", "Mỗi mức giá phải từ 1.000 đến 10 tỷ đồng.")
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
@@ -397,6 +422,10 @@ def payment_plans_update_web(
         for code, name, days, perpetual, amount, display_order in definitions:
             plan = session.scalar(select(PaymentPlan).where(
                 PaymentPlan.product_id == product_id, PaymentPlan.code == code).with_for_update())
+            if amount == 0:
+                continue
+            if amount < 1_000:
+                return redirect("/admin/payments", "Mỗi gói đang bật phải từ 1.000 đồng.")
             if not plan:
                 plan = PaymentPlan(product_id=product_id, code=code, name=name)
                 session.add(plan)

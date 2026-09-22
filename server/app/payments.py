@@ -636,7 +636,24 @@ def payment_status(public_token: str):
 
 @router.get("/buy", response_class=HTMLResponse, include_in_schema=False)
 def buy_page(request: Request, error: str = ""):
-    with SessionLocal() as session:
+    with SessionLocal.begin() as session:
+        # Older databases only contain MONTH and PERPETUAL.  Create the new
+        # term plans from the configured monthly price on first public visit.
+        monthly_plans = list(session.scalars(select(PaymentPlan).where(
+            PaymentPlan.code == "MONTH", PaymentPlan.active.is_(True))))
+        for monthly in monthly_plans:
+            for code, name, days, amount, display_order in (
+                ("MONTH_2", "Gói 2 tháng", 60, 3_500_000, 15),
+                ("MONTH_3", "Gói 3 tháng", 90, 5_000_000, 18),
+            ):
+                if not session.scalar(select(PaymentPlan.id).where(
+                        PaymentPlan.product_id == monthly.product_id,
+                        PaymentPlan.code == code)):
+                    session.add(PaymentPlan(
+                        product_id=monthly.product_id, code=code, name=name,
+                        amount=amount, duration_days=days,
+                        perpetual=False, active=True, display_order=display_order,
+                    ))
         plans = list(session.scalars(select(PaymentPlan).where(
             PaymentPlan.active.is_(True)).options(selectinload(PaymentPlan.product))
             .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
@@ -646,6 +663,25 @@ def buy_page(request: Request, error: str = ""):
             "plans": plans, "error": error, "support": support, "latest": None,
             "sepay_enabled": sepay_enabled(), "request_token": secrets.token_urlsafe(24),
             "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
+            "plan_presentation": {
+                "MONTH": {
+                    "header": "Personal", "subtitle": "2M / 1 license key",
+                    "features": ["Đầy đủ chức năng", "Không hỗ trợ ngoài giờ hành chính"],
+                },
+                "MONTH_2": {
+                    "header": "Professional", "subtitle": "3.5M / 1 license key",
+                    "features": ["Đầy đủ chức năng", "Hỗ trợ kỹ thuật và hướng dẫn sử dụng"],
+                },
+                "MONTH_3": {
+                    "header": "Office", "subtitle": "5M / 1 license key",
+                    "features": ["Ưu tiên hỗ trợ", "Hỗ trợ cài đặt và sử dụng",
+                                 "Xử lý lỗi dữ liệu và template mẫu"],
+                },
+                "PERPETUAL": {
+                    "header": "Lifetime", "subtitle": "Sử dụng vĩnh viễn",
+                    "features": ["Đầy đủ chức năng", "Cập nhật theo chính sách sản phẩm"],
+                },
+            },
         })
 
 
