@@ -271,6 +271,59 @@ def test_webhook_rejects_bad_signature_and_wrong_amount_without_activating(tmp_p
         assert session.scalar(select(func.count()).select_from(License)) == 1
 
 
+@pytest.mark.parametrize(("changes", "reason", "transaction_status"), [
+    ({"currency": "USD"}, "CURRENCY_UNSUPPORTED", PaymentTransactionStatus.REJECTED),
+    ({"accountNumber": "9999999999"}, "BANK_ACCOUNT_MISMATCH", PaymentTransactionStatus.REJECTED),
+    ({"transferType": "out"}, "TRANSFER_NOT_INCOMING", PaymentTransactionStatus.REJECTED),
+    ({"amount_delta": 1_000}, "PAYMENT_OVERPAID", PaymentTransactionStatus.OVERPAID),
+])
+def test_webhook_rejects_unsafe_financial_variants(
+    tmp_path, monkeypatch, changes, reason, transaction_status,
+):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    _, order_id, code, amount = create_public_order(client, factory)
+    changes = dict(changes)
+    payload = webhook_payload(f"tx-{reason.lower()}", code,
+                              amount + changes.pop("amount_delta", 0))
+    payload.update(changes)
+    raw = json.dumps(payload, separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.status_code == 200
+    assert response.json()["reason"] == reason
+    with factory() as session:
+        assert session.get(PaymentOrder, order_id).status == "PENDING"
+        transaction = session.scalar(select(PaymentTransaction))
+        assert transaction.status == transaction_status
+        assert session.scalar(select(func.count()).select_from(License)) == 0
+
+
+def test_public_checkout_uses_server_price_and_rate_limits_new_orders(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    with factory() as session:
+        plan = session.scalar(select(PaymentPlan).where(PaymentPlan.code == "MONTH"))
+        plan_id = plan.id
+    for index in range(6):
+        page = client.get("/buy")
+        token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"', page.text).group(1)
+        response = client.post("/buy", data={
+            "plan_id": plan_id, "organization_name": f"Khách hàng {index}",
+            "customer_name": "Nguyễn Văn A", "customer_phone": "0325616882",
+            "customer_email": "", "request_token": token, "website": "",
+            "amount": "1", "duration_days": "36500", "seats": "10000",
+        }, follow_redirects=False)
+        assert response.status_code == 303
+        if index < 5:
+            assert response.headers["location"].startswith("/pay/")
+        else:
+            assert response.headers["location"].startswith("/buy?error=")
+    with factory() as session:
+        orders = list(session.scalars(select(PaymentOrder)))
+        assert len(orders) == 5
+        assert all(order.amount == 120_000 and order.duration_days == 30 and
+                   order.device_policy == "DEVICE_LOCKED" for order in orders)
+
+
 def test_malformed_amount_is_recorded_without_activating(tmp_path, monkeypatch):
     client, factory = setup_payments(tmp_path, monkeypatch)
     _, order_id, code, _ = create_public_order(client, factory)

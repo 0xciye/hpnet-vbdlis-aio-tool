@@ -239,7 +239,7 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 568 passed, 4 skipped, 108 subtests passed
+- Full desktop/QA/server suite: 573 passed, 4 skipped, 108 subtests passed
   (`--import-mode=importlib --basetemp .pytest-full-support-payment`).
 - Dashboard/API license-management regression includes web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
@@ -271,6 +271,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   PostgreSQL constraints are present at Alembic `b8e4d2a6c1f0`, the API is healthy, and a disposable
   PostgreSQL database passed full upgrade, downgrade to `c7e2f1a9b3d5`, and re-upgrade before being
   dropped. A fresh verified production backup was created after migration.
+- Payment trust-boundary matrix: PASS for unsupported currency, wrong destination account,
+  outgoing transfer, overpayment, server-authoritative price/duration/device policy, and the
+  five-new-orders-per-IP hourly limit. Every rejected variant left the order pending and issued
+  no license.
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
 - Live website browser smoke: PASS on Chrome at 1366×768 and 390×844. Home, download, buy and
   support pages returned HTTP 200 without horizontal overflow; the mobile menu exposed Product,
