@@ -154,11 +154,13 @@ def create_payment_order(
 
 
 def create_public_payment_order(
-    session: Session, *, plan_id: str, organization_name: str, customer_name: str,
+    session: Session, *, plan_id: str, organization_name: str = "", customer_name: str,
     customer_phone: str, customer_email: str, quantity: int = 1,
     request_ip: str, request_token: str,
 ) -> PaymentOrder:
-    organization_name = organization_name.strip()
+    # Public checkout is for individuals; keep an internal label only because
+    # the existing license schema still requires an organization relation.
+    organization_name = (organization_name or "Khách mua lẻ").strip() or "Khách mua lẻ"
     customer_name = customer_name.strip()
     customer_phone = re.sub(r"[^0-9+]", "", customer_phone)
     customer_email = customer_email.strip().lower()
@@ -166,8 +168,6 @@ def create_public_payment_order(
         quantity = int(quantity)
     except (TypeError, ValueError) as error:
         raise ValueError("Số lượng mã không hợp lệ.") from error
-    if not 2 <= len(organization_name) <= 255:
-        raise ValueError("Tên đơn vị phải dài từ 2 đến 255 ký tự.")
     if not 2 <= len(customer_name) <= 160:
         raise ValueError("Tên người liên hệ phải dài từ 2 đến 160 ký tự.")
     if not 8 <= len(customer_phone) <= 16:
@@ -409,11 +409,11 @@ def process_sepay_transaction(session: Session, payload: dict,
                         new_value={"order_id": order.id, "expires_at": str(license.expires_at)},
                     ))
                 else:
-                    if not order.customer_organization_name or not order.encrypted_license_key:
+                    if not order.encrypted_license_key:
                         raise RuntimeError("Đơn thanh toán thiếu dữ liệu cấp license.")
                     organization = Organization(
                         organization_code=f"WEB-{order.order_code}",
-                        organization_name=order.customer_organization_name,
+                        organization_name=(order.customer_organization_name or "Khách mua lẻ"),
                         contact_name=order.customer_name, contact_phone=order.customer_phone,
                         contact_email=order.customer_email,
                     )
@@ -658,7 +658,7 @@ def buy_page(request: Request, error: str = ""):
 
 @router.post("/buy", include_in_schema=False)
 def buy_submit(
-    request: Request, plan_id: str = Form(...), organization_name: str = Form(...),
+    request: Request, plan_id: str = Form(...), organization_name: str = Form(""),
     customer_name: str = Form(...), customer_phone: str = Form(...),
     customer_email: str = Form(""), quantity: int = Form(1), request_token: str = Form(...),
     website: str = Form(""),
