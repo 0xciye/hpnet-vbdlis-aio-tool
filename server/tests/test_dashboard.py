@@ -101,7 +101,7 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
         device_id = device.id
 
     page = client.get("/admin")
-    assert "Tổ chức / khách hàng" in page.text
+    assert "Tổ chức / khách hàng" not in page.text
     assert "Xóa mã" in page.text
     assert "Nhật ký quản trị gần đây" in page.text
     assert "PC Dashboard" in page.text
