@@ -19,6 +19,13 @@ EXTERNAL_TOOLS = {
     "approve": ("Duyet/HPNet Duyet VB Du Thao - VNEID APP", "HPNet Duyet VB Du Thao.exe"),
 }
 
+TOOL_FEATURES = {
+    "downloader": "hpnet", "upload": "hpnet", "approve": "hpnet",
+    "notice": "prepare", "excel": "prepare", "validation": "prepare",
+    "duplicate_parcel": "prepare", "data_normalizer": "prepare",
+    "rename": "prepare", "cleaner": "prepare",
+}
+
 def resource_path(relative_path):
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
     return str(base / relative_path)
@@ -206,7 +213,7 @@ class ToolLauncher(QMainWindow):
         dialog.exec()
         return bool(self.license_status and self.license_status.valid)
 
-    def ensure_license(self):
+    def ensure_license(self, feature=None):
         # Packaged smoke tests exercise every tool without interactive network/license UI.
         # This branch is only reachable with the explicit build-time smoke flag.
         if "--smoke-test" in sys.argv:
@@ -218,6 +225,12 @@ class ToolLauncher(QMainWindow):
         if not self.license_client.enabled:
             return True
         if self.license_status and self.license_status.valid:
+            features = self.license_status.claims.get("features") or {}
+            if feature and features and not features.get(feature, False):
+                label = "HPNet" if feature == "hpnet" else "chuẩn bị dữ liệu VBDLIS"
+                QMessageBox.warning(self, "Gói license không phù hợp",
+                                    f"Key hiện tại chỉ được phép dùng nhóm công cụ khác; không bao gồm {label}.")
+                return False
             return True
         self.statusBar().showMessage("Cần license hợp lệ trước khi mở công cụ.", 5000)
         return self.show_license_dialog()
@@ -245,7 +258,7 @@ class ToolLauncher(QMainWindow):
         self.latest_version_status.setText(text)
 
     def _open_python(self, key, factory):
-        if not self.ensure_license():
+        if not self.ensure_license(TOOL_FEATURES.get(key, "prepare")):
             return False
         window = self.tool_windows.get(key)
         if window is not None:
@@ -350,7 +363,8 @@ class ToolLauncher(QMainWindow):
             QMessageBox.critical(self, "Không thể mở công cụ chuẩn hóa dữ liệu", str(error))
 
     def launch_external_tool(self, tool_dir, tool_exe):
-        if not self.ensure_license():
+        tool_key = next((key for key, value in EXTERNAL_TOOLS.items() if value[1] == tool_exe), "")
+        if not self.ensure_license(TOOL_FEATURES.get(tool_key, "hpnet")):
             return False
         try:
             exe_path = Path(resource_path(tool_dir)) / tool_exe

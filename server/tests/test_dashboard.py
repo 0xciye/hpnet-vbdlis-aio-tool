@@ -260,6 +260,34 @@ def test_web_admin_sees_short_custom_key_in_full(tmp_path, monkeypatch):
     assert "••••-CIYE" not in dashboard.text
 
 
+def test_web_admin_can_disable_hwid_lock_for_existing_key(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, csrf = web_login(client)
+    assert client.post("/admin/products", data={
+        "csrf": csrf, "code": "HWID", "name": "HWID policy test",
+    }, follow_redirects=False).status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+    assert client.post("/admin/licenses", data={
+        "csrf": csrf, "organization_id": "", "product_id": product.id,
+        "duration_days": "30", "custom_key": "HWID-EXISTING",
+        "device_policy": "DEVICE_LOCKED",
+    }).status_code == 200
+    with factory() as session:
+        license_id = session.scalar(select(License.id))
+    response = client.post(f"/admin/licenses/{license_id}/device-policy", data={
+        "csrf": csrf, "device_policy": "UNLIMITED",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    with factory() as session:
+        item = session.get(License, license_id)
+        assert item.device_policy == DevicePolicy.UNLIMITED
+        assert session.scalar(select(AuditLog).where(
+            AuditLog.action == "LICENSE_DEVICE_POLICY_CHANGED"))
+    page = client.get("/admin")
+    assert 'value="UNLIMITED" selected' in page.text
+
+
 def test_web_admin_manages_exact_and_perpetual_expiration(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     page, csrf = web_login(client)

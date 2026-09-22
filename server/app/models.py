@@ -335,6 +335,7 @@ class PaymentOrder(Base):
     purpose: Mapped[str] = mapped_column(String(24), index=True)
     amount: Mapped[int] = mapped_column(BigInteger)
     quantity: Mapped[int] = mapped_column(Integer, default=1)
+    support_addon_amount: Mapped[int] = mapped_column(Integer, default=0)
     duration_days: Mapped[int] = mapped_column(Integer, default=0)
     perpetual: Mapped[bool] = mapped_column(Boolean, default=False)
     customer_organization_name: Mapped[str] = mapped_column(String(255), default="")

@@ -70,6 +70,8 @@ def _message_for_order(order: PaymentOrder, keys: list[str]) -> EmailMessage:
     customer = (order.customer_name or "Quý khách").strip()
     product_name = (order.product.name if order.product else "HPNet VBDLIS").strip()
     plan_name = (order.plan.name if order.plan else product_name).strip()
+    support_addon = (f"Hỗ trợ nâng cao · {order.support_addon_amount:,.0f} đ"
+                     if order.support_addon_amount else "")
     expiry = _local_datetime(order.license.expires_at if order.license else None)
     greeting = f"{customer}," if customer else "Quý khách,"
     download_url = _public_url("download")
@@ -84,6 +86,12 @@ def _message_for_order(order: PaymentOrder, keys: list[str]) -> EmailMessage:
         f'<code style="display:block;font-size:19px;line-height:1.45;font-weight:800;letter-spacing:.06em;color:#7b4f00;word-break:break-all">{escape(value)}</code></div>'
         for index, value in enumerate(keys, 1)
     )
+    esc = lambda value: escape(str(value))
+    support_row = (
+        f'<tr><td style="padding:4px 0;color:#718096">Gói hỗ trợ</td>'
+        f'<td style="padding:4px 0;text-align:right;font-weight:700">{esc(support_addon)}</td></tr>'
+        if support_addon else ""
+    )
 
     text = f"""Xin chào {greeting}
 
@@ -92,6 +100,7 @@ Cảm ơn bạn đã lựa chọn {product_name}. Thanh toán của bạn đã �
 THÔNG TIN BẢN QUYỀN
 Người mua: {customer or 'Quý khách'}
 Gói sử dụng: {plan_name}
+{f'Gói hỗ trợ: {support_addon}' if support_addon else ''}
 Mã đơn hàng: {order.order_code}
 Thời hạn: {expiry}
 
@@ -113,7 +122,6 @@ Trân trọng,
 Đội ngũ hỗ trợ HPNet VBDLIS
 """
 
-    esc = lambda value: escape(str(value))
     html = f"""<!doctype html>
 <html lang="vi"><body style="margin:0;background:#eef3f8;color:#172033;font-family:Segoe UI,Arial,sans-serif;line-height:1.6">
   <div style="max-width:650px;margin:24px auto;padding:0 12px">
@@ -128,7 +136,7 @@ Trân trọng,
       <p style="margin:0 0 22px;color:#526176">Cảm ơn bạn đã lựa chọn <strong style="color:#172033">{esc(product_name)}</strong>. Vui lòng giữ email này để tra cứu mã khi cần.</p>
       <div style="background:#f6f9fc;border:1px solid #e1e9f2;border-radius:14px;padding:18px 20px;margin:0 0 24px">
         <div style="font-size:11px;color:#718096;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Thông tin đơn hàng</div>
-        <table role="presentation" style="width:100%;border-collapse:collapse;margin-top:9px;font-size:14px"><tr><td style="padding:4px 0;color:#718096">Người mua</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(customer or 'Quý khách')}</td></tr><tr><td style="padding:4px 0;color:#718096">Gói sử dụng</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(plan_name)}</td></tr><tr><td style="padding:4px 0;color:#718096">Mã đơn hàng</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(order.order_code)}</td></tr><tr><td style="padding:4px 0;color:#718096">Thời hạn</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(expiry)}</td></tr></table>
+        <table role="presentation" style="width:100%;border-collapse:collapse;margin-top:9px;font-size:14px"><tr><td style="padding:4px 0;color:#718096">Người mua</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(customer or 'Quý khách')}</td></tr><tr><td style="padding:4px 0;color:#718096">Gói sử dụng</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(plan_name)}</td></tr>{support_row}<tr><td style="padding:4px 0;color:#718096">Mã đơn hàng</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(order.order_code)}</td></tr><tr><td style="padding:4px 0;color:#718096">Thời hạn</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(expiry)}</td></tr></table>
       </div>
       <div style="border:1px solid #f1d28a;border-radius:14px;padding:18px 18px 12px;background:#fffdf7">
         <div style="font-size:15px;font-weight:800;color:#7b4f00">Mã bản quyền của bạn</div>

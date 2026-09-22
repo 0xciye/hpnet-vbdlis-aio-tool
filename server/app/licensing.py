@@ -134,7 +134,12 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
     )
     if not license:
         raise LicenseServiceError(LicenseErrorCode.INVALID_KEY, "License key không tồn tại.")
-    if license.product.code.casefold() != product_code.strip().casefold():
+    requested_product = product_code.strip().upper()
+    licensed_product = license.product.code.strip().upper()
+    compatible_bundle = requested_product == "HPNET-VBDLIS" and licensed_product in {
+        "HPNET-VBDLIS", "HPNET", "VBDLIS",
+    }
+    if licensed_product != requested_product and not compatible_bundle:
         raise LicenseServiceError(LicenseErrorCode.PRODUCT_MISMATCH,
                                   "License không dành cho sản phẩm này.")
     state = license_state(license, now)
@@ -206,6 +211,11 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
         license_expires = license_expires.replace(tzinfo=timezone.utc)
     if license.license_type != LicenseType.PERPETUAL and license_expires:
         lease_expires = min(lease_expires, license_expires)
+    feature_matrix = {
+        "HPNET-VBDLIS": {"prepare": True, "hpnet": True},
+        "HPNET": {"prepare": False, "hpnet": True},
+        "VBDLIS": {"prepare": True, "hpnet": False},
+    }
     claims = {
         "schema": 1,
         "license_id": license.id,
@@ -227,7 +237,8 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
         "minimum_launcher_version": (license.product.latest_version if license.product.force_update
                                      else license.product.minimum_launcher_version),
         "force_update": license.product.force_update,
-        "features": {},
+        "licensed_product": licensed_product,
+        "features": feature_matrix.get(licensed_product, {}),
     }
     session.add(LicenseEvent(license_id=license.id, action="ACTIVATED_OR_VALIDATED",
                              new_value={"device_id": device_identifier, "seat_used": used}, ip=ip))

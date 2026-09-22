@@ -44,7 +44,7 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert workflow.index("gh release upload") < workflow.index("--draft=false --latest")
     assert "update-manifest.json" in workflow
     assert "RELEASE_PUBLISH_TOKEN" in workflow
-    assert "/api/v1/updates/releases/publish" in workflow
+    assert "/api/v1/updates/releases/upload" in workflow
     assert "^v\\d+\\.\\d+\\.\\d+$" in workflow
     assert "v2.1.0" in workflow
     assert "gh release delete" not in workflow

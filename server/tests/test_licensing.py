@@ -37,12 +37,12 @@ def signer():
 
 def seed_license(session, *, seats=3, license_type=LicenseType.TERM,
                  expires_at=None, status=LicenseStatus.ACTIVE,
-                 device_policy=DevicePolicy.SEAT_LIMITED):
+                 device_policy=DevicePolicy.SEAT_LIMITED, product_code="HPNET-VBDLIS"):
     sequence = session.scalar(select(func.count()).select_from(Organization)) or 0
     organization = Organization(organization_code=f"TEST-XA-{sequence}", organization_name="TEST UBND Xã")
-    product = session.scalar(select(Product).where(Product.code == "HPNET-VBDLIS"))
+    product = session.scalar(select(Product).where(Product.code == product_code))
     if not product:
-        product = Product(code="HPNET-VBDLIS", name="HPNet VBDLIS",
+        product = Product(code=product_code, name=product_code,
                           minimum_supported_version="1.0.0", minimum_launcher_version="1.0.0")
     key = f"HPNET-TEST-{sequence}-7DAY-3SEAT"
     license = License(
@@ -147,3 +147,25 @@ def test_unlimited_key_tracks_but_does_not_limit_devices(database, signer):
         database.commit()
     assert claims["seat_used"] == 4
     assert claims["device_policy"] == "UNLIMITED"
+
+
+def test_standalone_product_lease_restricts_tool_features(database, signer):
+    _, key = seed_license(database, seats=1, device_policy=DevicePolicy.DEVICE_LOCKED,
+                          product_code="HPNET")
+    claims = activate_license(
+        database, signer, key=key, product_code="HPNET-VBDLIS",
+        device_identifier="standalone-hpnet", device_name="PC",
+        os_version="Windows", architecture="AMD64", app_version="1.0.0",
+        launcher_version="1.0.0",
+    )["claims"]
+    assert claims["licensed_product"] == "HPNET"
+    assert claims["features"] == {"prepare": False, "hpnet": True}
+    database.commit()
+    with pytest.raises(LicenseServiceError) as caught:
+        activate_license(
+            database, signer, key=key, product_code="VBDLIS",
+            device_identifier="standalone-hpnet", device_name="PC",
+            os_version="Windows", architecture="AMD64", app_version="1.0.0",
+            launcher_version="1.0.0",
+        )
+    assert caught.value.code == LicenseErrorCode.PRODUCT_MISMATCH

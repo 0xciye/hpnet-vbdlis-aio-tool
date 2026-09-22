@@ -33,10 +33,30 @@ from .observability import event
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))
 ORDER_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+SUPPORT_ADDON_AMOUNT = 500_000
 
 
 def sepay_enabled() -> bool:
     return os.environ.get("SEPAY_ENABLED", "false").casefold() == "true"
+
+
+def ensure_standalone_product_catalog(session: Session) -> None:
+    """Create the two fixed-price standalone products for older databases."""
+    for code, name, plan_name, display_order in (
+        ("HPNET", "HPNet Tools", "HPNet - 1 tháng", 30),
+        ("VBDLIS", "Chuẩn bị dữ liệu VBDLIS", "VBDLIS - 1 tháng", 31),
+    ):
+        product = session.scalar(select(Product).where(Product.code == code))
+        if not product:
+            product = Product(code=code, name=name)
+            session.add(product)
+            session.flush()
+        if not session.scalar(select(PaymentPlan.id).where(
+                PaymentPlan.product_id == product.id, PaymentPlan.code == "MONTH")):
+            session.add(PaymentPlan(product_id=product.id, code="MONTH", name=plan_name,
+                                    amount=1_500_000, duration_days=30,
+                                    perpetual=False, active=True,
+                                    display_order=display_order))
 
 
 def required_setting(name: str) -> str:
@@ -139,6 +159,7 @@ def create_payment_order(
         public_token=secrets.token_urlsafe(24), order_code=order_code(session),
         organization_id=organization.id, product_id=product.id, license_id=license.id,
         purpose=purpose_value, amount=amount, duration_days=duration_days,
+        support_addon_amount=0,
         perpetual=perpetual, status=PaymentOrderStatus.PENDING,
         encrypted_license_key=encrypt_license_key(key) if key else "",
         device_policy=device_policy,
@@ -156,7 +177,7 @@ def create_payment_order(
 def create_public_payment_order(
     session: Session, *, plan_id: str, organization_name: str = "", customer_name: str,
     customer_phone: str, customer_email: str, quantity: int = 1,
-    request_ip: str, request_token: str,
+    request_ip: str, request_token: str, support_addon: bool = False,
 ) -> PaymentOrder:
     # Public checkout is for individuals; keep an internal label only because
     # the existing license schema still requires an organization relation.
@@ -191,7 +212,12 @@ def create_public_payment_order(
         PaymentPlan.id == plan_id, PaymentPlan.active.is_(True)).with_for_update())
     if not plan:
         raise ValueError("Gói license không còn khả dụng.")
-    total_amount = plan.amount * quantity
+    # The base 1-month tier can add one paid support package per key.  The
+    # longer tiers already include technical support, so the flag is ignored.
+    support_amount = (SUPPORT_ADDON_AMOUNT
+                      if support_addon and plan.code == "MONTH" and
+                      plan.product.code == "HPNET-VBDLIS" else 0)
+    total_amount = (plan.amount + support_amount) * quantity
     if total_amount > 10_000_000_000:
         raise ValueError("Tổng tiền vượt quá giới hạn cho phép.")
     now = datetime.now(timezone.utc)
@@ -206,7 +232,7 @@ def create_public_payment_order(
     order = PaymentOrder(
         public_token=request_token, order_code=order_code(session),
         product_id=plan.product_id, plan_id=plan.id, purpose=PaymentPurpose.NEW_LICENSE,
-        amount=total_amount, quantity=quantity,
+        amount=total_amount, quantity=quantity, support_addon_amount=support_amount * quantity,
         duration_days=plan.duration_days, perpetual=plan.perpetual,
         customer_organization_name="", customer_name=customer_name,
         customer_phone=customer_phone, customer_email=customer_email,
@@ -637,10 +663,12 @@ def payment_status(public_token: str):
 @router.get("/buy", response_class=HTMLResponse, include_in_schema=False)
 def buy_page(request: Request, error: str = ""):
     with SessionLocal.begin() as session:
+        ensure_standalone_product_catalog(session)
         # Older databases only contain MONTH and PERPETUAL.  Create the new
         # term plans from the configured monthly price on first public visit.
-        monthly_plans = list(session.scalars(select(PaymentPlan).where(
-            PaymentPlan.code == "MONTH", PaymentPlan.active.is_(True))))
+        monthly_plans = list(session.scalars(select(PaymentPlan).join(Product).where(
+            PaymentPlan.code == "MONTH", PaymentPlan.active.is_(True),
+            Product.code == "HPNET-VBDLIS")))
         for monthly in monthly_plans:
             for code, name, days, amount, display_order in (
                 ("MONTH_2", "Gói 2 tháng", 60, 3_500_000, 15),
@@ -664,22 +692,30 @@ def buy_page(request: Request, error: str = ""):
             "sepay_enabled": sepay_enabled(), "request_token": secrets.token_urlsafe(24),
             "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
             "plan_presentation": {
-                "MONTH": {
+                "HPNET-VBDLIS:MONTH": {
                     "header": "Personal", "subtitle": "2M / 1 license key",
                     "features": ["Đầy đủ chức năng", "Không hỗ trợ ngoài giờ hành chính"],
                 },
-                "MONTH_2": {
+                "HPNET-VBDLIS:MONTH_2": {
                     "header": "Professional", "subtitle": "3.5M / 1 license key",
                     "features": ["Đầy đủ chức năng", "Hỗ trợ kỹ thuật và hướng dẫn sử dụng"],
                 },
-                "MONTH_3": {
+                "HPNET-VBDLIS:MONTH_3": {
                     "header": "Office", "subtitle": "5M / 1 license key",
                     "features": ["Ưu tiên hỗ trợ", "Hỗ trợ cài đặt và sử dụng",
                                  "Xử lý lỗi dữ liệu và template mẫu"],
                 },
-                "PERPETUAL": {
+                "HPNET-VBDLIS:PERPETUAL": {
                     "header": "Lifetime", "subtitle": "Sử dụng vĩnh viễn",
                     "features": ["Đầy đủ chức năng", "Cập nhật theo chính sách sản phẩm"],
+                },
+                "HPNET:MONTH": {
+                    "header": "HPNet Personal", "subtitle": "1.5M / 1 license key",
+                    "features": ["Chỉ sử dụng các phần mềm HPNet", "Không bao gồm công cụ VBDLIS"],
+                },
+                "VBDLIS:MONTH": {
+                    "header": "VBDLIS Personal", "subtitle": "1.5M / 1 license key",
+                    "features": ["Chỉ sử dụng công cụ chuẩn bị dữ liệu VBDLIS", "Không bao gồm phần mềm HPNet"],
                 },
             },
         })
@@ -690,7 +726,7 @@ def buy_submit(
     request: Request, plan_id: str = Form(...), organization_name: str = Form(""),
     customer_name: str = Form(...), customer_phone: str = Form(...),
     customer_email: str = Form(""), quantity: int = Form(1), request_token: str = Form(...),
-    website: str = Form(""),
+    support_addon: bool = Form(False), website: str = Form(""),
 ):
     if website:
         raise HTTPException(status.HTTP_400_BAD_REQUEST)
@@ -704,7 +740,7 @@ def buy_submit(
                 customer_name=customer_name, customer_phone=customer_phone,
                 customer_email=customer_email, quantity=quantity,
                 request_ip=request.client.host if request.client else "unknown",
-                request_token=request_token,
+                request_token=request_token, support_addon=support_addon,
             )
             token = order.public_token
     except IntegrityError:

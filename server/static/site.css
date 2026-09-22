@@ -163,6 +163,10 @@ p { margin: 0 0 18px; }
 .buyer-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 17px; margin-bottom: 22px; }
 .buyer-grid label { font-weight: 750; }
 .buyer-grid input { width: 100%; margin-top: 6px; padding: 12px; border: 1px solid #cbd4e1; border-radius: 10px; font: inherit; }
+.support-addon { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 6px 9px; align-items: center; padding: 13px 15px; color: #173b68; background: #edf4ff; border: 1px solid #c5d9fa; border-radius: 12px; }
+.support-addon input { width: auto; margin: 0; }
+.support-addon strong, .support-addon small { grid-column: 2; }
+.support-addon small { color: var(--muted); font-weight: 500; }
 .order-total { margin: 4px 0 18px; padding: 14px 16px; border-radius: 10px; background: #edf4ff; color: #123b69; font-size: 17px; }
 .trap { position: absolute!important; left: -10000px!important; }
 .payment-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }

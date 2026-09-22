@@ -134,6 +134,7 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
     assert "Gói 1 tháng" in buy.text and "Gói 2 tháng" in buy.text
     assert "Gói 3 tháng" in buy.text and "Gói vĩnh viễn" in buy.text
     assert "Personal" in buy.text and "Professional" in buy.text and "Office" in buy.text
+    assert "HPNet Personal" in buy.text and "VBDLIS Personal" in buy.text
     assert "Gói 1 ngày" not in buy.text and "Gói 1 tuần" not in buy.text
     assert "data-submit-once" in buy.text
     assert "Email nhận mã" in buy.text
@@ -199,6 +200,53 @@ def test_two_and_three_month_plans_use_their_duration_and_quantity(tmp_path, mon
                 PaymentOrder.public_token == response.headers["location"].rsplit("/", 1)[-1]))
             assert order.quantity == 2
             assert order.duration_days == days
+
+
+def test_personal_support_addon_adds_500k_per_key(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    page = client.get("/buy")
+    request_token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"',
+                              page.text).group(1)
+    with factory() as session:
+        plan = session.scalar(select(PaymentPlan).where(PaymentPlan.code == "MONTH"))
+    response = client.post("/buy", data={
+        "plan_id": plan.id, "customer_name": "Nguyễn Văn C",
+        "customer_phone": "0325616882", "customer_email": "support@example.test",
+        "quantity": "2", "support_addon": "true", "request_token": request_token,
+        "website": "",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    with factory() as session:
+        order = session.scalar(select(PaymentOrder).where(
+            PaymentOrder.public_token == response.headers["location"].rsplit("/", 1)[-1]))
+        assert order.support_addon_amount == 1_000_000
+        assert order.amount == (plan.amount + 500_000) * 2
+    checkout = client.get(response.headers["location"])
+    assert "Hỗ trợ nâng cao" in checkout.text
+
+
+def test_standalone_products_cost_1_5m_and_cannot_buy_support_addon(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    client.get("/buy")
+    with factory() as session:
+        plans = list(session.scalars(select(PaymentPlan).join(Product).where(
+            Product.code.in_(("HPNET", "VBDLIS")))))
+    assert len(plans) == 2 and all(plan.amount == 1_500_000 for plan in plans)
+    for plan in plans:
+        page = client.get("/buy")
+        token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"',
+                          page.text).group(1)
+        response = client.post("/buy", data={
+            "plan_id": plan.id, "customer_name": "Khách lẻ",
+            "customer_phone": "0325616882", "customer_email": "single@example.test",
+            "quantity": "1", "support_addon": "true", "request_token": token,
+            "website": "",
+        }, follow_redirects=False)
+        with factory() as session:
+            order = session.scalar(select(PaymentOrder).where(
+                PaymentOrder.public_token == response.headers["location"].rsplit("/", 1)[-1]))
+            assert order.amount == 1_500_000
+            assert order.support_addon_amount == 0
 
 
 def test_paid_order_sends_a_friendly_html_license_email(tmp_path, monkeypatch):

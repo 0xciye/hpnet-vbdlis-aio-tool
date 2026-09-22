@@ -20,7 +20,7 @@ from sqlalchemy.orm import selectinload
 
 from .admin_service import (audit, change_seats, create_license, create_organization, delete_license,
                             renew_license, reset_device, set_device_status,
-                            set_license_status, update_organization)
+                            set_license_device_policy, set_license_status, update_organization)
 from .licensing import decrypt_license_key, license_key_hash
 from .database import SessionLocal
 from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
@@ -89,8 +89,9 @@ def public_url(request: Request, path: str) -> str:
 
 def _ensure_standard_payment_plans(session: Session) -> None:
     """Backfill the two standard term plans from the configured monthly price."""
-    monthly_plans = list(session.scalars(select(PaymentPlan).where(
-        PaymentPlan.code == "MONTH", PaymentPlan.active.is_(True))))
+    monthly_plans = list(session.scalars(select(PaymentPlan).join(Product).where(
+        PaymentPlan.code == "MONTH", PaymentPlan.active.is_(True),
+        Product.code == "HPNET-VBDLIS")))
     for monthly in monthly_plans:
         for code, name, days, amount, display_order in (
             ("MONTH_2", "Gói 2 tháng", 60, 3_500_000, 15),
@@ -277,6 +278,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "audit_action_labels": {
                 "LICENSE_CREATED": "Tạo mã bản quyền", "LICENSE_DELETED": "Xóa vĩnh viễn mã",
                 "LICENSE_STATUS_CHANGED": "Đổi trạng thái mã", "LICENSE_RENEWED": "Gia hạn mã",
+                "LICENSE_DEVICE_POLICY_CHANGED": "Đổi chính sách khóa HWID",
                 "PRODUCT_FORCE_UPDATE_CHANGED": "Đổi yêu cầu cập nhật",
             },
             "activations": activations,
@@ -784,6 +786,23 @@ def license_status_web(license_id: str, request: Request, csrf: str = Form(...),
             raise HTTPException(404)
         set_license_status(session, license, LicenseStatus(new_status), actor_id=user.id)
     return redirect("/admin", "Đã cập nhật trạng thái license.")
+
+
+@router.post("/admin/licenses/{license_id}/device-policy")
+def license_device_policy_web(license_id: str, request: Request, csrf: str = Form(...),
+                              device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form(...)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        license = session.scalar(select(License).where(
+            License.id == license_id, License.deleted_at.is_(None)).with_for_update())
+        if not license:
+            raise HTTPException(404)
+        set_license_device_policy(session, license, device_policy,
+                                  actor_id=user.id,
+                                  ip=request.client.host if request.client else "")
+    label = "bật khóa HWID" if device_policy == "DEVICE_LOCKED" else "tắt khóa HWID"
+    return redirect("/admin", f"Đã {label} cho key.")
 
 
 @router.post("/admin/licenses/{license_id}/delete")

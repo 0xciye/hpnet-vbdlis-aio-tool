@@ -158,6 +158,25 @@ def set_license_status(session: Session, license: License, status: LicenseStatus
           target_id=license.id, old={"status": old}, new={"status": status}, ip=ip)
 
 
+def set_license_device_policy(session: Session, license: License, policy: str,
+                               *, actor_id: str, ip: str = "") -> None:
+    """Change HWID enforcement for an existing key from the admin panel."""
+    selected = DevicePolicy(policy)
+    old = license.device_policy
+    if selected == old:
+        return
+    license.device_policy = selected
+    if selected == DevicePolicy.DEVICE_LOCKED:
+        license.seat_limit = 1
+    session.add(LicenseEvent(
+        license_id=license.id, actor=actor_id, action="DEVICE_POLICY_CHANGED",
+        old_value={"device_policy": old}, new_value={"device_policy": selected}, ip=ip,
+    ))
+    audit(session, actor_id=actor_id, action="LICENSE_DEVICE_POLICY_CHANGED",
+          target_type="license", target_id=license.id,
+          old={"device_policy": old}, new={"device_policy": selected}, ip=ip)
+
+
 def delete_license(session: Session, license: License, *, actor_id: str, ip: str = "") -> None:
     """Physically delete a key while keeping payment and admin audit history."""
     license_id = license.id

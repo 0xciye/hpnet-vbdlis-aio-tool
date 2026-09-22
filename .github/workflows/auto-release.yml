@@ -5,6 +5,7 @@ on:
   # customer downloads are uploaded to the VPS control plane below.
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -166,7 +167,7 @@ jobs:
           print("RELEASE_PUBLIC_KEY_MATCH_PASS")
           '@
 
-      - name: Publish private GitHub release assets
+      - name: Publish package before manifest (private GitHub release assets)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
