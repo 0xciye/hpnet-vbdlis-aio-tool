@@ -19,6 +19,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
+from starlette.concurrency import run_in_threadpool
 
 from .admin_service import audit, create_license, renew_license
 from .database import SessionLocal
@@ -146,7 +147,8 @@ def create_public_payment_order(
         raise ValueError("Tên người liên hệ phải dài từ 2 đến 160 ký tự.")
     if not 8 <= len(customer_phone) <= 16:
         raise ValueError("Số điện thoại chưa hợp lệ.")
-    if customer_email and ("@" not in customer_email or len(customer_email) > 255):
+    if customer_email and (len(customer_email) > 255 or not re.fullmatch(
+            r"[^@\s<>\r\n]+@[^@\s<>\r\n]+", customer_email)):
         raise ValueError("Email chưa hợp lệ.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,64}", request_token):
         raise ValueError("Yêu cầu thanh toán không hợp lệ. Vui lòng tải lại trang.")
@@ -419,6 +421,14 @@ def process_sepay_transaction(session: Session, payload: dict,
     order.status = PaymentOrderStatus.PAID
     order.paid_at = now
     order.fulfilled_at = now
+    if order.customer_email:
+        # Email delivery is a separate, retryable side effect. Never make a
+        # paid transaction depend on an external SMTP server.
+        order.license_email_status = (
+            "PENDING" if os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true"
+            else "NOT_CONFIGURED"
+        )
+        order.license_email_last_error = ""
     transaction.status = PaymentTransactionStatus.PROCESSED
     transaction.processed_at = now
     audit(session, actor_id=None, action="PAYMENT_TRANSACTION_PROCESSED",
@@ -428,6 +438,33 @@ def process_sepay_transaction(session: Session, payload: dict,
     event("sepay_payment_processed", transaction_id=transaction_id,
           payment_order_id=order.id, purpose=order.purpose)
     return {"processed": True, "duplicate": False, "manual_review": False}
+
+
+def record_payment_refund(session: Session, transaction: PaymentTransaction, *,
+                          actor_id: str, note: str, ip: str = "",
+                          now: datetime | None = None) -> bool:
+    """Record an externally completed refund without moving money or revoking a license."""
+    if transaction.status == PaymentTransactionStatus.REFUNDED:
+        return False
+    if transaction.status != PaymentTransactionStatus.PROCESSED or not transaction.order_id:
+        raise ValueError("Chỉ giao dịch đã hoàn tất mới được ghi nhận hoàn tiền.")
+    order = session.scalar(select(PaymentOrder).where(
+        PaymentOrder.id == transaction.order_id).with_for_update())
+    if not order or order.status != PaymentOrderStatus.PAID:
+        raise ValueError("Đơn thanh toán không ở trạng thái đã thanh toán.")
+    now = now or datetime.now(timezone.utc)
+    transaction.status = PaymentTransactionStatus.REFUNDED
+    transaction.refunded_at = now
+    order.status = PaymentOrderStatus.REFUNDED
+    audit(session, actor_id=actor_id, action="PAYMENT_REFUND_RECORDED",
+          target_type="payment_transaction", target_id=transaction.id,
+          old={"transaction_status": PaymentTransactionStatus.PROCESSED,
+               "order_status": PaymentOrderStatus.PAID},
+          new={"transaction_status": PaymentTransactionStatus.REFUNDED,
+               "order_status": PaymentOrderStatus.REFUNDED,
+               "license_unchanged": True},
+          ip=ip, notes=note)
+    return True
 
 
 def recover_stale_payments(session: Session, *, now: datetime | None = None,
@@ -545,6 +582,7 @@ def payment_page(public_token: str, request: Request):
             "bank_account": required_setting("SEPAY_BANK_ACCOUNT"),
             "bank_code": required_setting("SEPAY_BANK_CODE"),
             "account_holder": os.environ.get("SEPAY_ACCOUNT_HOLDER", ""),
+            "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
             "support": support, "latest": None,
             "license_key": (decrypt_license_key(order.encrypted_license_key)
                             if order.status == PaymentOrderStatus.PAID and
@@ -573,6 +611,7 @@ def buy_page(request: Request, error: str = ""):
         return templates.TemplateResponse(request, "public/buy.html", {
             "plans": plans, "error": error, "support": support, "latest": None,
             "sepay_enabled": sepay_enabled(), "request_token": secrets.token_urlsafe(24),
+            "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
         })
 
 
@@ -621,12 +660,14 @@ async def sepay_webhook(request: Request):
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail={"code": "SEPAY_DISABLED"})
     raw_body = await request.body()
+    transaction_id = ""
     try:
         verify_sepay_signature(raw_body, request.headers.get("x-sepay-signature", ""),
                                request.headers.get("x-sepay-timestamp", ""))
         payload = json.loads(raw_body)
         if not isinstance(payload, dict):
             raise ValueError("SEPAY_PAYLOAD_INVALID")
+        transaction_id = str(payload.get("id") or "").strip()
     except (ValueError, json.JSONDecodeError) as error:
         event("sepay_webhook_rejected", code=str(error))
         raise HTTPException(status.HTTP_401_UNAUTHORIZED,
@@ -652,4 +693,17 @@ async def sepay_webhook(request: Request):
                   transaction_id=transaction_id)
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
                                 detail={"code": "PAYMENT_PROCESSING_RETRY"}) from error
+    email_enabled = os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true"
+    event("license_email_dispatch", processed=bool(result.get("processed")),
+          enabled=email_enabled, transaction_id=transaction_id)
+    if result.get("processed") and email_enabled:
+        # The payment transaction is already committed. Sending in a worker
+        # thread keeps the event loop responsive; any SMTP failure is recorded
+        # for retry and cannot roll back the paid order.
+        from .email_service import deliver_license_email_for_transaction
+        try:
+            await run_in_threadpool(deliver_license_email_for_transaction, transaction_id)
+        except Exception as error:
+            event("license_email_dispatch_failed", payment_order_id=transaction_id,
+                  error=str(error)[:200])
     return {"success": True, **result}

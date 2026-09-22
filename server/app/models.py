@@ -76,6 +76,7 @@ class PaymentOrderStatus(StrEnum):
     EXPIRED = "EXPIRED"
     CANCELLED = "CANCELLED"
     FAILED = "FAILED"
+    REFUNDED = "REFUNDED"
 
 
 class PaymentTransactionStatus(StrEnum):
@@ -86,6 +87,7 @@ class PaymentTransactionStatus(StrEnum):
     OVERPAID = "OVERPAID"
     UNMATCHED = "UNMATCHED"
     REJECTED = "REJECTED"
+    REFUNDED = "REFUNDED"
 
 
 class Organization(Base):
@@ -347,6 +349,12 @@ class PaymentOrder(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Delivery is deliberately tracked separately from payment status: a paid
+    # order must remain paid even when an SMTP provider is temporarily down.
+    license_email_status: Mapped[str] = mapped_column(String(20), default="NOT_REQUESTED", index=True)
+    license_email_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    license_email_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    license_email_last_error: Mapped[str] = mapped_column(String(500), default="")
     created_by: Mapped[str | None] = mapped_column(
         ForeignKey("admin_users.id", ondelete="SET NULL"))
     organization: Mapped[Organization | None] = relationship()
@@ -360,6 +368,11 @@ class PaymentTransaction(Base):
     __table_args__ = (
         CheckConstraint("transfer_amount >= 0", name="ck_payment_transactions_amount_nonnegative"),
         CheckConstraint("processing_attempts >= 0", name="ck_payment_transactions_attempts_nonnegative"),
+        CheckConstraint(
+            "(status = 'REFUNDED' AND refunded_at IS NOT NULL) OR "
+            "(status <> 'REFUNDED' AND refunded_at IS NULL)",
+            name="ck_payment_transactions_refund_state",
+        ),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
     sepay_transaction_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
@@ -379,6 +392,7 @@ class PaymentTransaction(Base):
     last_error: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     order: Mapped[PaymentOrder | None] = relationship()
 
 

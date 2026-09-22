@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from .admin_schemas import (AdminPasswordReset, AdminUserCreate, DeviceStatusRequest,
                             LicenseCreate, LoginRequest,
                             OrganizationCreate, OrganizationUpdate, ProductCreate,
-                            PaymentMatchRequest, PaymentReconcileRequest, RenewalRequest, SeatRequest,
+                            PaymentMatchRequest, PaymentReconcileRequest, PaymentRefundRequest,
+                            RenewalRequest, SeatRequest,
                             StatusRequest, UpdateReleaseCreate)
 from .admin_service import (audit, change_seats, create_license, create_organization,
                             renew_license, reset_device, set_device_status,
@@ -357,6 +358,29 @@ def payment_transaction_match(transaction_id: str, payload: PaymentMatchRequest,
           ip=client_ip(request), notes=payload.note)
     session.commit()
     return result
+
+
+@router.post("/payment-transactions/{transaction_id}/refund")
+def payment_transaction_refund(transaction_id: str, payload: PaymentRefundRequest,
+                               request: Request, session: DatabaseSession, admin: Admin):
+    """Record a refund completed outside this application; never transfers funds."""
+    authorize(admin, AdminRole.ADMIN)
+    item = session.scalar(select(PaymentTransaction).where(
+        PaymentTransaction.id == transaction_id).with_for_update())
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND,
+                            detail={"code": "PAYMENT_TRANSACTION_NOT_FOUND"})
+    from .payments import record_payment_refund
+    try:
+        changed = record_payment_refund(
+            session, item, actor_id=admin.id, note=payload.note, ip=client_ip(request))
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            detail={"code": "PAYMENT_REFUND_NOT_ALLOWED",
+                                    "message": str(error)}) from error
+    session.commit()
+    return {"id": item.id, "status": item.status, "already_refunded": not changed}
 
 
 def locked_license(session: Session, license_id: str) -> License:

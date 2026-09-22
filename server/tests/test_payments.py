@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from server.app import payments, web_routes
+from server.app import email_service, payments, web_routes
 from server.app.database import Base
 from server.app.main import app
 from server.app.models import (AdminRole, AdminUser, AuditLog, License, Organization, PaymentOrder,
@@ -134,6 +134,8 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
     assert "Gói 1 tháng" in buy.text and "Gói vĩnh viễn" in buy.text
     assert "Gói 1 ngày" not in buy.text and "Gói 1 tuần" not in buy.text
     assert "data-submit-once" in buy.text
+    assert "giữ lại hóa đơn chuyển khoản" in buy.text
+    assert "không lưu key trên trình duyệt" in buy.text
 
     token, order_id, code, amount = create_public_order(client, factory)
     checkout = client.get(f"/pay/{token}")
@@ -142,7 +144,7 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
     with factory() as session:
         order = session.get(PaymentOrder, order_id)
         assert order.status == "PENDING"
-        assert order.organization_id is None and order.license_id is None
+    assert order.organization_id is None and order.license_id is None
 
     raw = json.dumps(webhook_payload("tx-001", code, amount),
                      separators=(",", ":")).encode()
@@ -170,6 +172,181 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
         assert session.scalar(select(func.count()).select_from(License)) == 1
         key = payments.decrypt_license_key(session.get(PaymentOrder, order_id).encrypted_license_key)
     assert key in client.get(f"/pay/{token}").text
+
+
+def test_paid_order_sends_a_friendly_html_license_email(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    monkeypatch.setenv("LICENSE_EMAIL_ENABLED", "true")
+    monkeypatch.setenv("SMTP_USERNAME", "support@example.test")
+    monkeypatch.setenv("SMTP_PASSWORD", "app-password-not-a-real-secret")
+    monkeypatch.setenv("SMTP_FROM", "HPNet hỗ trợ <support@example.test>")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://license.example.test")
+    monkeypatch.setattr(email_service, "SessionLocal", factory)
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs):
+            self.args = args
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def ehlo(self):
+            return None
+        def starttls(self, context=None):
+            return None
+        def login(self, username, password):
+            assert username == "support@example.test"
+            assert password == "app-password-not-a-real-secret"
+        def send_message(self, message):
+            sent.append(message)
+
+    monkeypatch.setattr(email_service.smtplib, "SMTP", FakeSMTP)
+    _token, order_id, code, amount = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("tx-email-001", code, amount),
+                     separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.status_code == 200
+    assert len(sent) == 1
+    message = sent[0]
+    assert "Mã bản quyền của bạn đã sẵn sàng" in message["Subject"]
+    body = message.get_body(preferencelist=("html", "plain")).get_content()
+    assert "Kích hoạt nhanh" in body
+    assert "Vui lòng giữ lại hóa đơn chuyển khoản" in body
+    duplicate = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                            headers=signed_headers(raw))
+    assert duplicate.status_code == 200
+    assert len(sent) == 1
+    with factory() as session:
+        order = session.get(PaymentOrder, order_id)
+        assert order.status == "PAID"
+        assert order.license_email_status == "SENT"
+        assert order.license_email_attempts == 1
+
+
+def test_email_failure_does_not_rollback_paid_order(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    monkeypatch.setenv("LICENSE_EMAIL_ENABLED", "true")
+    monkeypatch.setenv("SMTP_USERNAME", "support@example.test")
+    monkeypatch.setenv("SMTP_PASSWORD", "app-password-not-a-real-secret")
+    monkeypatch.setenv("SMTP_FROM", "support@example.test")
+    monkeypatch.setattr(email_service, "SessionLocal", factory)
+
+    class BrokenSMTP:
+        def __init__(self, *args, **kwargs):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def ehlo(self):
+            return None
+        def starttls(self, context=None):
+            return None
+        def login(self, username, password):
+            return None
+        def send_message(self, message):
+            raise OSError("SMTP temporarily unavailable")
+
+    monkeypatch.setattr(email_service.smtplib, "SMTP", BrokenSMTP)
+    _token, order_id, code, amount = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("tx-email-002", code, amount),
+                     separators=(",", ":")).encode()
+    response = client.post("/api/v1/payments/sepay/webhook", content=raw,
+                           headers=signed_headers(raw))
+    assert response.status_code == 200
+    with factory() as session:
+        order = session.get(PaymentOrder, order_id)
+        assert order.status == "PAID"
+        assert order.license_email_status == "FAILED"
+        assert order.license_email_attempts == 1
+        assert "SMTP temporarily unavailable" in order.license_email_last_error
+
+
+def test_failed_license_email_can_be_retried_without_reissuing_key(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    monkeypatch.setenv("LICENSE_EMAIL_ENABLED", "true")
+    monkeypatch.setenv("SMTP_USERNAME", "support@example.test")
+    monkeypatch.setenv("SMTP_PASSWORD", "app-password-not-a-real-secret")
+    monkeypatch.setenv("SMTP_FROM", "support@example.test")
+    monkeypatch.setattr(email_service, "SessionLocal", factory)
+
+    class BrokenSMTP:
+        def __init__(self, *args, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def ehlo(self): pass
+        def starttls(self, context=None): pass
+        def login(self, username, password): pass
+        def send_message(self, message): raise OSError("temporary outage")
+
+    monkeypatch.setattr(email_service.smtplib, "SMTP", BrokenSMTP)
+    _token, order_id, code, amount = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("tx-email-003", code, amount),
+                     separators=(",", ":")).encode()
+    assert client.post("/api/v1/payments/sepay/webhook", content=raw,
+                       headers=signed_headers(raw)).status_code == 200
+    with factory() as session:
+        original_key = payments.decrypt_license_key(session.get(
+            PaymentOrder, order_id).encrypted_license_key)
+
+    sent = []
+    class WorkingSMTP(BrokenSMTP):
+        def send_message(self, message): sent.append(message)
+    monkeypatch.setattr(email_service.smtplib, "SMTP", WorkingSMTP)
+    assert email_service.deliver_license_email(order_id) == email_service.EMAIL_SENT
+    with factory() as session:
+        order = session.get(PaymentOrder, order_id)
+        assert order.license_email_status == "SENT"
+        assert order.license_email_attempts == 2
+        assert payments.decrypt_license_key(order.encrypted_license_key) == original_key
+    assert len(sent) == 1
+
+
+def test_admin_records_external_refund_once_without_revoking_license(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    token, order_id, code, amount = create_public_order(client, factory)
+    raw = json.dumps(webhook_payload("tx-refund-001", code, amount),
+                     separators=(",", ":")).encode()
+    assert client.post("/api/v1/payments/sepay/webhook", content=raw,
+                       headers=signed_headers(raw)).json()["processed"] is True
+    with factory() as session:
+        order = session.get(PaymentOrder, order_id)
+        transaction = session.scalar(select(PaymentTransaction).where(
+            PaymentTransaction.sepay_transaction_id == "tx-refund-001"))
+        transaction_id, license_id = transaction.id, order.license_id
+
+    csrf = admin_csrf(client)
+    recorded = client.post(
+        f"/admin/payments/transactions/{transaction_id}/refund",
+        data={"csrf": csrf, "note": "Đã hoàn theo chứng từ RF-001."},
+        follow_redirects=False,
+    )
+    assert recorded.status_code == 303
+    assert "license%20kh%C3%B4ng%20b%E1%BB%8B%20thay%20%C4%91%E1%BB%95i" in recorded.headers["location"]
+
+    repeated = client.post(
+        f"/admin/payments/transactions/{transaction_id}/refund",
+        data={"csrf": csrf, "note": "Kiểm tra gửi lặp không tạo sự kiện mới."},
+        follow_redirects=False,
+    )
+    assert repeated.status_code == 303
+    assert "%C4%91%C3%A3%20%C4%91%C6%B0%E1%BB%A3c%20ghi%20nh%E1%BA%ADn" in repeated.headers["location"]
+
+    with factory() as session:
+        transaction = session.get(PaymentTransaction, transaction_id)
+        assert transaction.status == PaymentTransactionStatus.REFUNDED
+        assert transaction.refunded_at is not None
+        assert session.get(PaymentOrder, order_id).status == "REFUNDED"
+        assert session.get(License, license_id).status == "ACTIVE"
+        assert session.scalar(select(func.count()).select_from(AuditLog).where(
+            AuditLog.action == "PAYMENT_REFUND_RECORDED",
+            AuditLog.target_id == transaction_id,
+        )) == 1
+    assert "Giao dịch đã được hoàn tiền" in client.get(f"/pay/{token}").text
+    filtered = client.get("/admin/payments?status_filter=REFUNDED")
+    assert "tx-refund-001" in filtered.text and "Đã hoàn tiền" in filtered.text
 
 
 def test_payment_page_includes_configured_support_and_disabled_buy_is_explained(tmp_path, monkeypatch):
@@ -388,7 +565,9 @@ def test_admin_matches_wrong_reference_to_order_exactly_once(tmp_path, monkeypat
         assert session.scalar(select(func.count()).select_from(License)) == 1
     with factory() as session:
         key = payments.decrypt_license_key(session.get(PaymentOrder, order_id).encrypted_license_key)
-    assert key in client.get(f"/pay/{token}").text
+    success_page = client.get(f"/pay/{token}")
+    assert key in success_page.text
+    assert "giữ lại hóa đơn chuyển khoản" in success_page.text
 
 
 def test_late_payment_is_held_for_review_then_explicitly_approved(tmp_path, monkeypatch):

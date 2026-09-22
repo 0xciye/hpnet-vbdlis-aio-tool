@@ -315,7 +315,7 @@ def payments_page(request: Request, message: str = "", q: str = "",
                 "EXPIRED": "Đã hết hạn", "CANCELLED": "Đã hủy",
                 "PROCESSED": "Đã ghi nhận", "REJECTED": "Từ chối",
                 "UNDERPAID": "Thiếu tiền", "OVERPAID": "Thừa tiền",
-                "UNMATCHED": "Không khớp đơn",
+                "UNMATCHED": "Không khớp đơn", "REFUNDED": "Đã hoàn tiền",
             },
             "payment_reason_labels": {
                 "PAYMENT_ORDER_NOT_FOUND": "Không tìm thấy mã đơn trong nội dung chuyển khoản",
@@ -328,6 +328,13 @@ def payments_page(request: Request, message: str = "", q: str = "",
                 "TRANSFER_NOT_INCOMING": "Giao dịch không phải tiền chuyển vào",
                 "LICENSE_PROCESSING_FAILED": "Đã nhận tiền nhưng chưa thể cập nhật license",
                 "PAYMENT_RECOVERY_FAILED": "Không thể tự khôi phục; cần kiểm tra thủ công",
+            },
+            "license_email_status_labels": {
+                "NOT_REQUESTED": "Không yêu cầu",
+                "PENDING": "Đang gửi",
+                "SENT": "Đã gửi email",
+                "FAILED": "Gửi lỗi · sẽ thử lại",
+                "NOT_CONFIGURED": "Chưa cấu hình email",
             },
             "organizations": list(session.scalars(
                 select(Organization).where(Organization.status == OrganizationStatus.ACTIVE)
@@ -546,6 +553,31 @@ def payment_transaction_match_web(transaction_id: str, request: Request,
     message = "Đã ghép giao dịch và cập nhật license." if result.get("processed") else (
         "Đã ghép giao dịch; cần kiểm tra thêm trước khi cập nhật license."
     )
+    return redirect("/admin/payments", message)
+
+
+@router.post("/admin/payments/transactions/{transaction_id}/refund")
+def payment_transaction_refund_web(transaction_id: str, request: Request,
+                                   csrf: str = Form(...), note: str = Form(...)):
+    note = note.strip()
+    if len(note) < 5:
+        return redirect("/admin/payments", "Cần nhập ghi chú hoàn tiền tối thiểu 5 ký tự.")
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        transaction = session.scalar(select(PaymentTransaction).where(
+            PaymentTransaction.id == transaction_id).with_for_update())
+        if not transaction:
+            raise HTTPException(404)
+        from .payments import record_payment_refund
+        try:
+            changed = record_payment_refund(
+                session, transaction, actor_id=user.id, note=note,
+                ip=request.client.host if request.client else "")
+        except ValueError as error:
+            return redirect("/admin/payments", f"Không thể ghi nhận hoàn tiền: {error}")
+    message = ("Đã ghi nhận giao dịch hoàn tiền; license không bị thay đổi."
+               if changed else "Giao dịch đã được ghi nhận hoàn tiền trước đó.")
     return redirect("/admin/payments", message)
 
 

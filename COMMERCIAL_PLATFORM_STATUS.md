@@ -291,6 +291,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   Purchase, Download, Guide, Changelog, Support and Contact links.
 - Public purchase form smoke: PASS. Only monthly/perpetual plan radio buttons are exposed, required
   customer fields are labeled, and the one-submit guard is present.
+- License email delivery: PASS in the server regression. A verified paid order can send a polished
+  Vietnamese HTML email with plain-text fallback, full key, order/package/expiry details and
+  activation steps. SMTP failure keeps the payment PAID, records a retryable status, and never
+  generates a second license/key; duplicate webhooks do not send a duplicate message.
 - Dependency audit: `pip-audit` reports no known vulnerabilities for server or complete build
   requirements; `npm audit --omit=dev` reports zero production vulnerabilities.
 - PostgreSQL custom dump restore drill: PASS at Alembic `c7e2f1a9b3d5`; restored organization,
@@ -365,3 +369,5 @@ The host monitor timer runs every five minutes.
    concurrency, recovery and production configuration paths were tested without charging a customer.
 4. External monitor alert delivery is optional and remains unconfigured until a support webhook is
    supplied; local health, backup-age and disk checks remain active.
+5. Gmail delivery is intentionally disabled until the VPS owner supplies a Gmail App Password via
+   the private `.env`; no email credential is committed to Git.

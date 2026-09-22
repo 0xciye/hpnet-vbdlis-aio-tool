@@ -301,10 +301,28 @@ def test_admin_api_matches_unmatched_payment_once(tmp_path, monkeypatch):
         json={"order_id": order_id, "note": "Không xử lý lần hai."},
     )
     assert repeated.status_code == 409
+    refunded = client.post(
+        f"/api/v1/admin/payment-transactions/{transaction_id}/refund",
+        headers=headers, json={"note": "Đã hoàn tiền ngoài hệ thống."},
+    )
+    assert refunded.status_code == 200
+    assert refunded.json()["status"] == "REFUNDED"
+    assert refunded.json()["already_refunded"] is False
+    repeated_refund = client.post(
+        f"/api/v1/admin/payment-transactions/{transaction_id}/refund",
+        headers=headers, json={"note": "Không ghi nhận hoàn tiền hai lần."},
+    )
+    assert repeated_refund.status_code == 200
+    assert repeated_refund.json()["already_refunded"] is True
     with factory() as session:
-        assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.PROCESSED
+        assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.REFUNDED
+        assert session.get(PaymentOrder, order_id).status == "REFUNDED"
         assert session.scalar(select(AuditLog).where(
             AuditLog.action == "PAYMENT_MATCHED_MANUALLY",
+            AuditLog.target_id == transaction_id,
+        ))
+        assert session.scalar(select(AuditLog).where(
+            AuditLog.action == "PAYMENT_REFUND_RECORDED",
             AuditLog.target_id == transaction_id,
         ))
     app.dependency_overrides.clear()

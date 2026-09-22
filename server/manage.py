@@ -50,11 +50,15 @@ def generate_keys(args) -> None:
 
 
 def recover_payments(args) -> None:
+    from server.app.email_service import recover_license_emails
     from server.app.payments import recover_stale_payments
     with SessionLocal.begin() as session:
         summary = recover_stale_payments(
             session, stale_minutes=args.stale_minutes, limit=args.limit)
-    print(json.dumps({"payment_recovery": summary}, separators=(",", ":")))
+    with SessionLocal() as session:
+        email_summary = recover_license_emails(session, limit=args.limit)
+    print(json.dumps({"payment_recovery": summary, "license_email_recovery": email_summary},
+                     separators=(",", ":")))
 
 
 def main() -> int:

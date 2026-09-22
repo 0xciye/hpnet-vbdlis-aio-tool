@@ -26,6 +26,32 @@ Run `git pull`, inspect migrations and release notes, take a verified backup, th
 
 Do not downgrade application code across an irreversible database migration without a tested database restore.
 
+### Automatic license email (optional)
+
+The public purchase form accepts an optional customer email. After a verified
+SePay payment is committed, the API sends a Vietnamese HTML email containing
+the full license key, order, package and expiry details, plus a plain-text
+fallback. Email delivery is tracked separately from payment, so an SMTP outage
+never cancels or rolls back a paid order. Failed delivery is retried by the
+`recover-payments` monitor command.
+
+To enable Gmail, put these values in the VPS `.env` (use a Gmail App Password,
+not the normal account password), then rebuild the API:
+
+```text
+LICENSE_EMAIL_ENABLED=true
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=your-address@gmail.com
+SMTP_PASSWORD=the-16-character-app-password
+SMTP_FROM=your-address@gmail.com
+SMTP_TIMEOUT_SECONDS=30
+```
+
+Keep `LICENSE_EMAIL_ENABLED=false` until SMTP has been tested. Never commit the
+App Password or any other SMTP credential to Git. The admin payment screen
+shows whether delivery is pending, sent, failed, or not configured.
+
 ## Backups
 
 The backup container creates a PostgreSQL custom-format dump every 24 hours and validates it with `pg_restore --list` before publishing it. Retention is 7 daily, 4 weekly, and approximately 3 monthly copies in the `postgres_backups` volume.

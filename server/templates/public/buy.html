@@ -13,6 +13,7 @@
         {% for plan in plans %}<label class="price-card"><input type="radio" name="plan_id" value="{{ plan.id }}" {% if loop.first %}checked{% endif %} required><span class="price-check">✓</span><span class="price-name">{{ plan.name }}</span><strong>{{ '{:,.0f}'.format(plan.amount) }} đ</strong><span>{{ 'Sử dụng vĩnh viễn' if plan.perpetual else ('Hiệu lực ' ~ plan.duration_days ~ ' ngày') }}</span><small>{{ plan.product.name }}</small></label>{% endfor %}
       </div>
       <section class="buyer-panel"><div class="section-head"><p class="eyebrow">Thông tin nhận license</p><h2>Tạo yêu cầu thanh toán</h2><p>License mặc định khóa theo một máy. Thông tin này dùng để ghi nhận khách hàng và hỗ trợ sau mua.</p></div>
+        <div class="privacy"><strong>Lưu ý sau khi mua:</strong> Vui lòng giữ lại hóa đơn chuyển khoản, đường dẫn thanh toán và license key sản phẩm. Trang web không lưu key trên trình duyệt; máy chủ chỉ lưu bản mã hóa để quản trị viên hỗ trợ khi cần.{% if license_email_enabled %} Nếu bạn nhập email, hệ thống sẽ cố gắng gửi key sau khi thanh toán được xác nhận; bạn vẫn nên lưu lại key ngay khi nhận được.{% endif %}</div>
         <div class="buyer-grid">
           <label>Tên đơn vị / khách hàng<input name="organization_name" maxlength="255" autocomplete="organization" required></label>
           <label>Người liên hệ<input name="customer_name" maxlength="160" autocomplete="name" required></label>
