@@ -901,3 +901,25 @@ def test_admin_can_price_monthly_tiers_and_perpetual_plan(tmp_path, monkeypatch)
     assert "Gói 1 tháng" in page.text and "Gói 2 tháng" in page.text
     assert "Gói 3 tháng" in page.text and "Gói vĩnh viễn" in page.text
     assert "Gói 1 ngày" not in page.text and "Gói 1 tuần" not in page.text
+
+
+def test_blank_admin_price_disables_plan_from_public_buy_page(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    csrf = admin_csrf(client)
+    with factory() as session:
+        product = session.scalar(select(Product))
+    response = client.post("/admin/payments/plans", data={
+        "csrf": csrf, "product_id": product.id,
+        "month_amount": "120000", "month_2_amount": "",
+        "month_3_amount": "5000000", "perpetual_amount": "2000000",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    with factory() as session:
+        month_2 = session.scalar(select(PaymentPlan).where(PaymentPlan.code == "MONTH_2"))
+        assert month_2 is not None and month_2.active is False
+    public_buy = client.get("/buy")
+    assert "Gói 2 tháng" not in public_buy.text
+    assert "Gói 3 tháng" in public_buy.text
+    landing = client.get("/")
+    assert "Gói 2 tháng" not in landing.text
+    assert "Gói 3 tháng" in landing.text

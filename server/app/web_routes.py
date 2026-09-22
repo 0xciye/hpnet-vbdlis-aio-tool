@@ -359,6 +359,14 @@ def payments_page(request: Request, message: str = "", q: str = "",
             if order.status == PaymentOrderStatus.PAID else []
             for order in orders
         }
+        products = list(session.scalars(select(Product).where(
+            Product.active.is_(True)).order_by(Product.name)))
+        product_plan_prices = {
+            product.id: {item.code: item.amount for item in session.scalars(
+                select(PaymentPlan).where(PaymentPlan.product_id == product.id,
+                                           PaymentPlan.active.is_(True)))}
+            for product in products
+        }
         return templates.TemplateResponse(request, "payments.html", {
             "user": user, "csrf": csrf_for_token(token), "message": message,
             "orders": orders, "licenses": licenses,
@@ -392,11 +400,9 @@ def payments_page(request: Request, message: str = "", q: str = "",
                 "FAILED": "Gửi lỗi · sẽ thử lại",
                 "NOT_CONFIGURED": "Chưa cấu hình email",
             },
-            "products": list(session.scalars(
-                select(Product).where(Product.active.is_(True)).order_by(Product.name))),
+            "products": products,
+            "plan_prices_by_product": product_plan_prices,
             "can_manage": user.role in (AdminRole.ADMIN, AdminRole.SUPER_ADMIN),
-            "plan_prices": {item.code: item.amount for item in session.scalars(
-                select(PaymentPlan).order_by(PaymentPlan.display_order))},
             "sepay_configured": sepay_enabled() and all(os.environ.get(name) for name in (
                 "SEPAY_WEBHOOK_SECRET", "SEPAY_BANK_ACCOUNT", "SEPAY_BANK_CODE")),
         })
@@ -405,8 +411,8 @@ def payments_page(request: Request, message: str = "", q: str = "",
 @router.post("/admin/payments/plans")
 def payment_plans_update_web(
     request: Request, csrf: str = Form(...), product_id: str = Form(...),
-    month_amount: int = Form(...), month_2_amount: int = Form(0),
-    month_3_amount: int = Form(0), perpetual_amount: int = Form(...),
+    month_amount: int | None = Form(None), month_2_amount: int | None = Form(None),
+    month_3_amount: int | None = Form(None), perpetual_amount: int | None = Form(None),
 ):
     definitions = (
         ("MONTH", "Gói 1 tháng", 30, False, month_amount, 10),
@@ -414,7 +420,8 @@ def payment_plans_update_web(
         ("MONTH_3", "Gói 3 tháng", 90, False, month_3_amount, 18),
         ("PERPETUAL", "Gói vĩnh viễn", 0, True, perpetual_amount, 20),
     )
-    if any(amount < 0 or amount > 10_000_000_000 for *_, amount, _ in definitions):
+    entered_amounts = [amount for *_, amount, _ in definitions if amount is not None]
+    if any(amount < 0 or amount > 10_000_000_000 for amount in entered_amounts):
         return redirect("/admin/payments", "Mỗi mức giá phải từ 1.000 đến 10 tỷ đồng.")
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
@@ -424,7 +431,16 @@ def payment_plans_update_web(
         for code, name, days, perpetual, amount, display_order in definitions:
             plan = session.scalar(select(PaymentPlan).where(
                 PaymentPlan.product_id == product_id, PaymentPlan.code == code).with_for_update())
-            if amount == 0:
+            if amount is None:
+                # Keep the DB check constraint valid while marking an unpriced
+                # plan unavailable. The placeholder is never exposed publicly.
+                if not plan:
+                    plan = PaymentPlan(product_id=product_id, code=code, name=name,
+                                       amount=1_000, active=False)
+                    session.add(plan)
+                else:
+                    plan.active = False
+                plan.display_order = display_order
                 continue
             if amount < 1_000:
                 return redirect("/admin/payments", "Mỗi gói đang bật phải từ 1.000 đồng.")

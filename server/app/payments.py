@@ -684,8 +684,9 @@ def buy_page(request: Request, error: str = ""):
                         amount=amount, duration_days=days,
                         perpetual=False, active=True, display_order=display_order,
                     ))
-        plans = list(session.scalars(select(PaymentPlan).where(
-            PaymentPlan.active.is_(True)).options(selectinload(PaymentPlan.product))
+        plans = list(session.scalars(select(PaymentPlan).join(Product).where(
+            PaymentPlan.active.is_(True), PaymentPlan.amount >= 1_000,
+            Product.active.is_(True)).options(selectinload(PaymentPlan.product))
             .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
         support = session.scalar(select(SupportSetting).where(
             SupportSetting.setting_key == "public"))

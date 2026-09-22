@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from .database import SessionLocal
-from .models import Product, ReleaseStatus, SupportSetting, UpdateRelease
+from .models import PaymentPlan, Product, ReleaseStatus, SupportSetting, UpdateRelease
 from .release_storage import stored_path
 
 
@@ -40,8 +40,21 @@ def _page_context(session, request: Request, **values):
 @router.get("/", response_class=HTMLResponse)
 def homepage(request: Request):
     with SessionLocal() as session:
+        plans = list(session.scalars(select(PaymentPlan).join(Product).where(
+            PaymentPlan.active.is_(True), PaymentPlan.amount >= 1_000,
+            Product.active.is_(True)).options(selectinload(PaymentPlan.product))
+            .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
         return templates.TemplateResponse(request, "public/home.html",
-                                          _page_context(session, request))
+                                          _page_context(
+                                              session, request, plans=plans,
+                                              plan_presentation={
+                                                  "HPNET-VBDLIS:MONTH": ("Personal", "Gói 1 tháng", ["Đầy đủ chức năng", "Không hỗ trợ ngoài giờ hành chính"]),
+                                                  "HPNET-VBDLIS:MONTH_2": ("Professional", "Gói 2 tháng", ["Đầy đủ chức năng", "Hỗ trợ kỹ thuật và hướng dẫn sử dụng"]),
+                                                  "HPNET-VBDLIS:MONTH_3": ("Office", "Gói 3 tháng", ["Ưu tiên hỗ trợ", "Hỗ trợ cài đặt và sử dụng", "Xử lý lỗi dữ liệu và template mẫu"]),
+                                                  "HPNET-VBDLIS:PERPETUAL": ("Lifetime", "Gói vĩnh viễn", ["Đầy đủ chức năng", "Cập nhật theo chính sách sản phẩm"]),
+                                                  "HPNET:MONTH": ("HPNet Personal", "Gói HPNet", ["Chỉ sử dụng các phần mềm HPNet", "Không bao gồm công cụ VBDLIS"]),
+                                                  "VBDLIS:MONTH": ("VBDLIS Personal", "Gói chuẩn bị dữ liệu", ["Chỉ sử dụng công cụ chuẩn bị dữ liệu VBDLIS", "Không bao gồm phần mềm HPNet"]),
+                                              }))
 
 
 @router.get("/download", response_class=HTMLResponse)

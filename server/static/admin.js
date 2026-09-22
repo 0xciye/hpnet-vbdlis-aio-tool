@@ -1,3 +1,17 @@
+const priceProduct = document.querySelector('#price-product');
+if (priceProduct) {
+  const priceFields = [...document.querySelectorAll('[data-price-field]')];
+  const camel = (value) => value.replace(/(^|-)([a-z])/g, (_, __, letter) => letter.toUpperCase());
+  const syncPrices = () => {
+    const option = priceProduct.selectedOptions[0];
+    for (const field of priceFields) {
+      field.value = option?.dataset[`price${camel(field.dataset.priceField)}`] || '';
+    }
+  };
+  priceProduct.addEventListener('change', syncPrices);
+  syncPrices();
+}
+
 document.querySelectorAll('[data-confirm]').forEach((form) => {
   form.addEventListener('submit', (event) => {
     if (!window.confirm(form.dataset.confirm)) event.preventDefault();
