@@ -37,7 +37,9 @@ def run(hub):
         assert path.is_file(), str(path)
         for line in path.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
-            if line and not set(line) <= {"=", "-"}:
+            if line.upper().startswith("HÌNH:"):
+                assert line.rsplit("|", 1)[-1].strip() in displayed, line
+            elif line and not set(line) <= {"=", "-"}:
                 assert " ".join(line.split()) in displayed, line
     view.help_page.contents.setCurrentRow(0)
     view.help_page.search.setText("giấy tờ nhân thân")
