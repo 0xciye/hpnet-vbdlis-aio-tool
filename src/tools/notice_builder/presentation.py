@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QProxyStyle, QStyle,
 )
 from .paths import resource
+from launcher_ui.components import polish_window
 
 COLORS = {
     'canvas': '#F5F7FB', 'surface': '#FFFFFF', 'text': '#172B42',
@@ -232,3 +233,4 @@ def apply_presentation(window):
         counter.setText(f'Bước {index+1} / 8')
     window.steps.currentRowChanged.connect(show_step)
     show_step(window.steps.currentRow()); central.itemAt(3).layout().insertWidget(1, counter)
+    polish_window(window)

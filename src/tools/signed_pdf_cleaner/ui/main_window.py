@@ -16,6 +16,7 @@ from tools.signed_pdf_cleaner.utils.logger import AppLogger
 from tools.signed_pdf_cleaner.core.models import FileActionPlan, ActionType, ProcessStatus
 from tools.runtime_paths import tool_data_dir, tool_settings_path
 from launcher_ui.theme import palette, style_for_mode, system_dark_mode
+from launcher_ui.components import polish_window
 
 SETTINGS_FILE = "config.json"
 
@@ -99,6 +100,7 @@ class MainWindow(QMainWindow):
         self.logger = AppLogger(str(tool_data_dir("PDF Cleaner") / "logs"))
         self.setup_ui()
         self.load_settings()
+        polish_window(self)
         self.update_target_ui(reset_preview=False)
 
     def setup_ui(self):

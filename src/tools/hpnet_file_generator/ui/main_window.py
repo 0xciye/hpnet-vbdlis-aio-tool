@@ -20,6 +20,7 @@ from tools.hpnet_file_generator.core.action_planner import ActionPlanner
 from tools.hpnet_file_generator.core.file_generator import FileGenerator
 from tools.runtime_paths import tool_settings_path
 from launcher_ui.theme import palette, style_for_mode, system_dark_mode
+from launcher_ui.components import polish_window
 
 CONFIG_FILE = "settings.json"
 
@@ -67,6 +68,7 @@ class MainWindow(QMainWindow):
         
         self.setup_ui()
         self.load_settings()
+        polish_window(self)
 
     def setup_ui(self):
         central_widget = QWidget()

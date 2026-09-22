@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
 from openpyxl.utils import get_column_letter, column_index_from_string
 
 from launcher_ui.theme import STYLE, palette
+from launcher_ui.components import polish_window
 from tools.excel_safety import default_output, open_workbook, timestamp
 from tools.qt_worker import Worker
 from .models import ScanConfig
@@ -28,7 +29,7 @@ class MainWindow(QMainWindow):
         self.resize(1180, 760); self.setMinimumSize(900, 620)
         self.setStyleSheet(STYLE); self.setPalette(palette())
         self.result = None; self.visible_records = []; self.worker = None
-        self._build()
+        self._build(); polish_window(self)
 
     def _build(self):
         root = QWidget(); box = QVBoxLayout(root); box.setContentsMargins(24, 20, 24, 20); box.setSpacing(12)

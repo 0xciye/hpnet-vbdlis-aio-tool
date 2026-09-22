@@ -120,7 +120,7 @@ class ToolLauncher(QMainWindow):
         self.repair_button.clicked.connect(self.repair_installation)
         self.license_status_label = QLabel()
         self.license_status_label.setObjectName("versionStatus")
-        self.license_button = QPushButton("License")
+        self.license_button = QPushButton("Bản quyền")
         self.license_button.setObjectName("updateNow")
         self.license_button.clicked.connect(self.show_license_dialog)
         self.statusBar().addPermanentWidget(self.current_version_status)
@@ -132,17 +132,19 @@ class ToolLauncher(QMainWindow):
 
     def _update_license_label(self):
         if not getattr(self, "license_client", None):
-            text = "License: lỗi cấu hình"
+            text = "Bản quyền: lỗi cấu hình"
         elif not self.license_client.enabled:
-            text = "License: chưa bật"
+            text = "Bản quyền: chưa bật"
         elif self.license_status and self.license_status.valid:
             offline = " · offline" if self.license_status.source == "OFFLINE" else ""
             holder = self.license_status.claims.get("customer_name") or "Cá nhân"
-            text = f"License: {holder}{offline}"
+            text = f"Bản quyền: {holder}{offline}"
         else:
-            text = "License: cần kích hoạt"
+            text = "Bản quyền: cần kích hoạt"
         if hasattr(self, "license_status_label"):
             self.license_status_label.setText(text)
+        if hasattr(self, "launcher_view"):
+            self.launcher_view.refresh_license_card()
 
     def _license_activated(self, status):
         self.license_status = status
@@ -196,7 +198,7 @@ class ToolLauncher(QMainWindow):
 
     def show_license_dialog(self):
         if not getattr(self, "license_client", None):
-            QMessageBox.warning(self, "License", self.license_error or "Không khởi tạo được license client.")
+            QMessageBox.warning(self, "Bản quyền", self.license_error or "Không khởi tạo được license client.")
             return False
         from license_ui import LicenseDialog
         dialog = LicenseDialog(self.license_client, self.license_status, self.license_error, self)
@@ -210,7 +212,7 @@ class ToolLauncher(QMainWindow):
         if "--smoke-test" in sys.argv:
             return True
         if not getattr(self, "license_client", None):
-            QMessageBox.warning(self, "License", self.license_error or
+            QMessageBox.warning(self, "Bản quyền", self.license_error or
                                 "Không khởi tạo được hệ thống license.")
             return False
         if not self.license_client.enabled:

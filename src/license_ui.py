@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHBoxLayo
                                QLabel, QLineEdit, QPushButton, QVBoxLayout)
 
 from tools.qt_worker import Worker
+from launcher_ui.theme import apply_shared_theme
 
 
 def _time(value):
@@ -44,12 +45,15 @@ class LicenseDialog(QDialog):
         self.client = client
         self.current_status = current_status
         self.worker = None
-        self.setWindowTitle("License")
-        self.setMinimumWidth(520)
+        self.setWindowTitle("Bản quyền sử dụng")
+        self.setMinimumWidth(560)
+        self.setObjectName("licenseDialog")
         layout = QVBoxLayout(self)
         heading = QLabel("Bản quyền sử dụng")
-        heading.setObjectName("sectionTitle")
+        heading.setObjectName("dialogTitle")
         layout.addWidget(heading)
+        intro = QLabel("Kích hoạt license để sử dụng các công cụ. Trạng thái offline vẫn được giữ trong thời gian cho phép.")
+        intro.setObjectName("muted"); intro.setWordWrap(True); layout.addWidget(intro)
         self.form = QFormLayout()
         self.values = {name: QLabel("—") for name in (
             "holder", "status", "expiration", "remaining", "seats", "device", "validation")}
@@ -68,14 +72,17 @@ class LicenseDialog(QDialog):
         self.key.setPlaceholderText("Nhập license key")
         self.key.setAccessibleName("License key")
         self.activate_button = QPushButton("Kích hoạt / Xác minh")
+        self.activate_button.setProperty("role", "primary")
         self.activate_button.clicked.connect(self.activate)
         self.key.returnPressed.connect(self.activate)
         row.addWidget(self.key, 1)
         row.addWidget(self.activate_button)
         layout.addLayout(row)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        self.buttons.button(QDialogButtonBox.Close).setText("Đóng")
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
+        apply_shared_theme(self)
         self.show_status(current_status)
 
     def reject(self):

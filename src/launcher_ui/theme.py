@@ -48,6 +48,18 @@ STYLE = """
 QMainWindow, QWidget#launcherView { background: @canvas; }
 QWidget { font-family: @font_family; font-size: @font_body; color: @text; }
 QLabel { background: transparent; border: none; }
+QFrame#appHeader { background: @surface; border: 1px solid @border; border-radius: @radius_large; }
+QLabel#brandMark { color: @primary; font-size: 15pt; font-weight: 800; }
+QLabel#brandCaption { color: @muted; font-size: 9pt; }
+QFrame#licenseCard { background: @surface; border: 1px solid @border; border-radius: @radius_large; }
+QFrame#licenseCard[licenseState="active"] { border-color: @success; }
+QFrame#licenseCard[licenseState="warning"] { border-color: @warning; }
+QFrame#licenseCard[licenseState="error"] { border-color: @error; }
+QLabel#licenseTitle { font-size: 11pt; font-weight: 700; }
+QLabel#licenseStatus { color: @muted; }
+QLabel#licenseStatus[status="active"] { color: @success; font-weight: 700; }
+QLabel#licenseStatus[status="warning"] { color: @warning; font-weight: 700; }
+QLabel#licenseStatus[status="error"] { color: @error; font-weight: 700; }
 QLabel#brand { font-size: 17pt; font-weight: 700; }
 QLabel#subtitle, QLabel#muted { color: @muted; }
 QLabel#pageTitle { font-size: @font_display; font-weight: 600; }
@@ -82,6 +94,32 @@ QPushButton:hover { background: @tint; color: @primary; }
 QPushButton:pressed { background: #DCE6FC; }
 QPushButton:focus { border-color: @focus; }
 QPushButton:disabled { color: @disabled; background: #EDF1F6; }
+QPushButton[role="primary"] { background: @primary; color: white; border-color: @primary; }
+QPushButton[role="primary"]:hover { background: @hover; color: white; }
+QPushButton[role="danger"] { color: @error; border-color: @error; }
+QPushButton[role="danger"]:hover { background: #FFF0F1; }
+QDialog { background: @canvas; }
+QDialog QLabel#dialogTitle { font-size: 18pt; font-weight: 700; }
+QGroupBox { border: 1px solid @border; border-radius: @radius_medium; margin-top: 12px; padding: 14px 10px 10px; }
+QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; color: @muted; font-weight: 700; }
+QLineEdit, QComboBox, QSpinBox, QDateEdit, QPlainTextEdit { background: @surface; color: @text; border: 2px solid @border; border-radius: @radius_medium; padding: 9px 10px; min-height: 23px; selection-background-color: @primary; selection-color: white; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDateEdit:focus, QPlainTextEdit:focus { border-color: @focus; }
+QLineEdit:read-only, QPlainTextEdit:read-only { background: @canvas; }
+QCheckBox, QRadioButton { spacing: 8px; }
+QCheckBox::indicator, QRadioButton::indicator { width: 17px; height: 17px; }
+QProgressBar { border: 1px solid @border; border-radius: 6px; background: @surface; color: @text; text-align: center; min-height: 24px; }
+QProgressBar::chunk { background: @primary; border-radius: 5px; }
+QDialogButtonBox QPushButton { min-width: 96px; }
+QMessageBox { background: @canvas; }
+QMessageBox QLabel { min-width: 280px; }
+QProgressDialog { background: @canvas; }
+QTabWidget::pane { background: @surface; border: 1px solid @border; border-radius: @radius_medium; }
+QTabBar::tab { background: @canvas; color: @muted; border: 1px solid @border; padding: 9px 14px; min-width: 90px; }
+QTabBar::tab:selected { background: @surface; color: @primary; font-weight: 700; }
+QTabBar::tab:hover:!selected { background: @tint; color: @primary; }
+QMenu { background: @surface; color: @text; border: 1px solid @border; padding: 5px; }
+QMenu::item { padding: 7px 24px 7px 10px; border-radius: @radius_small; }
+QMenu::item:selected { background: @tint; color: @primary; }
 QPushButton#navButton { text-align: left; padding: 9px 14px; min-height: 20px; }
 QPushButton#navButton:checked { background: @tint; color: @primary; }
 QLineEdit { background: @surface; color: @text; border: 2px solid @border; border-radius: @radius_medium;
@@ -134,3 +172,14 @@ def style_for_mode(dark=False):
       }.items():
         style = style.replace(light, dark_value)
     return style
+
+
+def apply_shared_theme(window, dark=None):
+    """Apply V2 tokens to an existing Qt window without touching its logic."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    resolved = bool(app.property("darkMode")) if dark is None and app and app.property("darkMode") is not None else bool(dark)
+    window.setPalette(palette(resolved))
+    window.setStyleSheet(style_for_mode(resolved))
+    window.setProperty("uiVersion", "2")
+    return window

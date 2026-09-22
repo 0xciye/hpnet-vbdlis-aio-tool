@@ -98,6 +98,11 @@ Xem_truoc/
 !/docs/HPNET_UI_DESIGN_SYSTEM.md
 !/docs/TEMPLATE_CONFIG_REFACTOR.md
 !/docs/UPDATE_RELEASES.md
+!/docs/UI-V2-DESIGN-SYSTEM.md
+!/docs/ui-v1/
+!/docs/ui-v1/launcher-1366x768.png
+!/docs/ui-v2/
+!/docs/ui-v2/*.png
 /src/tools/vbdlis_excel_builder/docs/verification-report.md
 /tools/cleanup_approved_launcher.ps1
 

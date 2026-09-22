@@ -135,12 +135,32 @@ class LauncherView(QWidget):
         self.category="all"; self.cards={}; self.groups={}; self.grid_columns=0
         outer=QVBoxLayout(self); outer.setContentsMargins(0,0,0,0); outer.setSpacing(0)
         self.nav_group=QButtonGroup(self); self.nav_buttons={}
+        header=QFrame(); header.setObjectName("appHeader")
+        header_box=QHBoxLayout(header); header_box.setContentsMargins(22,12,18,12); header_box.setSpacing(12)
+        brand=QLabel("HPNET Tools"); brand.setObjectName("brandMark"); header_box.addWidget(brand)
+        caption=QLabel("Trung tâm tác nghiệp hồ sơ"); caption.setObjectName("brandCaption"); header_box.addWidget(caption)
+        header_box.addStretch(1)
+        for text, handler, name in (("Bản quyền", hub.show_license_dialog, "headerLicense"),
+                                    ("Cập nhật", lambda: hub.check_for_updates(manual=True), "headerUpdate"),
+                                    ("Hướng dẫn", self.show_help, "headerHelp")):
+            button=QPushButton(text); button.setObjectName(name); button.setCursor(Qt.PointingHandCursor)
+            button.setAccessibleName(text); button.clicked.connect(handler); header_box.addWidget(button)
+        outer.addWidget(header)
         self.pages=QStackedWidget(); outer.addWidget(self.pages,1)
         self.tools_page=QWidget(); page=QVBoxLayout(self.tools_page); page.setContentsMargins(30,26,30,22); page.setSpacing(14)
         theme_row=QHBoxLayout(); theme_row.setContentsMargins(0,0,0,0)
         theme_row.addWidget(label("Giao diện", "muted")); self.theme_combo=QComboBox(); self.theme_combo.addItems(["Sáng", "Tối"])
         self.theme_combo.setCurrentIndex(1 if hub.dark_mode else 0); self.theme_combo.setFixedWidth(82); self.theme_combo.setAccessibleName("Chọn giao diện Sáng hoặc Tối")
         self.theme_combo.currentIndexChanged.connect(lambda index: hub.set_theme_mode("dark" if index == 1 else "light")); theme_row.addWidget(self.theme_combo); theme_row.addStretch(1); page.addLayout(theme_row)
+        self.license_card=QFrame(); self.license_card.setObjectName("licenseCard")
+        license_box=QHBoxLayout(self.license_card); license_box.setContentsMargins(16,12,16,12); license_box.setSpacing(12)
+        license_text=QVBoxLayout(); license_text.setSpacing(2)
+        self.license_title=label("Bản quyền sử dụng", "licenseTitle"); license_text.addWidget(self.license_title)
+        self.license_status=label("Đang kiểm tra trạng thái…", "licenseStatus"); license_text.addWidget(self.license_status)
+        license_box.addLayout(license_text,1)
+        license_action=QPushButton("Xem bản quyền"); license_action.setProperty("role","primary"); license_action.setCursor(Qt.PointingHandCursor)
+        license_action.clicked.connect(hub.show_license_dialog); license_box.addWidget(license_action)
+        page.addWidget(self.license_card)
         self.eyebrow=label("BỘ CÔNG CỤ XỬ LÝ HỒ SƠ","eyebrow"); page.addWidget(self.eyebrow)
         self.heading=label("Chọn công cụ. Bắt đầu công việc.","pageTitle"); page.addWidget(self.heading)
         self.description=label("Chuẩn bị hồ sơ, kiểm tra dữ liệu và làm việc với HPNet trong các cửa sổ riêng.","muted"); page.addWidget(self.description)
@@ -192,6 +212,27 @@ class LauncherView(QWidget):
         self.search_shortcut=QShortcut(QKeySequence.Find,self); self.search_shortcut.activated.connect(self.focus_search)
         self.search_shortcut.setContext(Qt.WidgetWithChildrenShortcut); self.help_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
         QApplication.instance().focusChanged.connect(self.keep_focus_visible)
+        self.refresh_license_card()
+
+    def refresh_license_card(self):
+        status=getattr(self.hub, "license_status", None)
+        client=getattr(self.hub, "license_client", None)
+        if status and status.valid:
+            holder=status.claims.get("customer_name") or "Cá nhân"
+            offline=" · offline" if status.source == "OFFLINE" else ""
+            self.license_status.setText(f"{holder} · Đang hoạt động{offline}")
+            self.license_status.setProperty("status", "active")
+            self.license_card.setProperty("licenseState", "active")
+        elif client and client.enabled:
+            self.license_status.setText("Chưa kích hoạt · Nhập license key để bắt đầu")
+            self.license_status.setProperty("status", "warning")
+            self.license_card.setProperty("licenseState", "warning")
+        else:
+            self.license_status.setText("License đang tắt trong bản phát triển")
+            self.license_status.setProperty("status", "error")
+            self.license_card.setProperty("licenseState", "error")
+        for widget in (self.license_status, self.license_card):
+            widget.style().unpolish(widget); widget.style().polish(widget); widget.update()
 
     def resizeEvent(self,event):
         super().resizeEvent(event)

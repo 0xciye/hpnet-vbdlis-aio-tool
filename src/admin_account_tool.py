@@ -9,6 +9,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 import winreg
 
+from launcher_ui.components import polish_window
+
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout,
                                QGroupBox, QHBoxLayout, QLabel, QLineEdit,
@@ -196,6 +198,7 @@ class MainWindow(QMainWindow):
         self.status.setObjectName("status")
         layout.addWidget(self.status)
         self.setCentralWidget(root)
+        polish_window(self)
 
         self.action.currentIndexChanged.connect(self.sync_action)
         self.show_passwords.toggled.connect(self.toggle_passwords)

@@ -229,3 +229,19 @@ p { margin: 0 0 18px; }
   .license-delivery { grid-template-columns: 1fr; }
   .proof-grid { grid-template-columns: 1fr; }
 }
+
+/* V2 shared interaction polish: keeps existing markup and business flows intact. */
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid #7aa7ff;
+  outline-offset: 2px;
+}
+.nav a, .button, button, .copy-inline { transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease; }
+.button:hover { transform: translateY(-1px); }
+.button:active, button:active { transform: translateY(0); }
+.site-header { box-shadow: 0 1px 0 rgba(20,33,61,.06); }
+.card, .support-card, .price-card, .download-card, .payment-success { box-shadow: 0 10px 28px rgba(20,33,61,.05); }
+.card:hover, .support-card:hover { border-color: #b6c9ea; }
+.fine { line-height: 1.6; }
+@media (prefers-reduced-motion: reduce) {
+  .nav a, .button, button, .copy-inline, .card, .support-card { transition: none; }
+}

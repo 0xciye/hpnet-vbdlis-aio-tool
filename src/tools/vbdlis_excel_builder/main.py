@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 from tools.vbdlis_excel_builder.ui import MainWindow
 from tools.vbdlis_excel_builder.utils.paths import app_data_dir, resource_path
 from launcher_ui.theme import DARK_COLORS, LIGHT_COLORS, palette as shared_palette, system_dark_mode
+from launcher_ui.components import polish_window
 
 
 STYLE = """
@@ -379,6 +380,7 @@ def configure_window_appearance(window) -> None:
     if advanced_page is not None and hasattr(advanced_page, "apply_theme"):
         app = QApplication.instance()
         advanced_page.apply_theme(bool(app.property("darkMode")) if app and app.property("darkMode") is not None else False)
+    polish_window(window)
 
 
 def configure_appearance(app: QApplication) -> None:

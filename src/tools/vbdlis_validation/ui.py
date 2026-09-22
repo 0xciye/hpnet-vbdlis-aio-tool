@@ -29,6 +29,8 @@ from PySide6.QtWidgets import (
 
 from tools.qt_worker import Worker
 from tools.runtime_paths import tool_settings_path
+from launcher_ui.components import polish_window
+from launcher_ui.theme import apply_shared_theme
 
 from .messages import friendly_failure
 from .models import ExcelConfig, RunConfig, ValidationMode, ValidationResult
@@ -74,6 +76,8 @@ class MainWindow(QMainWindow):
         self._saved = self._load_settings()
         self._build_ui()
         self._restore_settings()
+        apply_shared_theme(self)
+        polish_window(self)
 
     def _build_ui(self) -> None:
         scroll = QScrollArea()

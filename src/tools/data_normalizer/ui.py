@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
     QVBoxLayout, QWidget)
 
 from launcher_ui.theme import palette, style_for_mode, system_dark_mode
+from launcher_ui.components import polish_window
 from tools.excel_safety import default_output, open_workbook, timestamp
 from tools.qt_worker import Worker
 from .models import NormalizeConfig
@@ -25,7 +26,7 @@ class MainWindow(QMainWindow):
         app = QApplication.instance(); mode = app.property("darkMode") if app else None
         dark = bool(mode) if mode is not None else system_dark_mode()
         self.setStyleSheet(style_for_mode(dark)); self.setPalette(palette(dark))
-        self.result = None; self.worker = None; self._build()
+        self.result = None; self.worker = None; self._build(); polish_window(self)
 
     def _build(self):
         root = QWidget(); box = QVBoxLayout(root); box.setContentsMargins(24, 20, 24, 20); box.setSpacing(12)
