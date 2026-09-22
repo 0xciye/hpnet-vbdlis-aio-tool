@@ -22,8 +22,13 @@ document.querySelectorAll('form:has(input[name="key_mode"])').forEach((form) => 
     if (customBox) customBox.hidden = !custom;
     const prefix = form.querySelector('input[name="key_prefix"]');
     const customKey = form.querySelector('input[name="custom_key"]');
+    const quantity = form.querySelector('input[name="quantity"]');
     if (prefix) prefix.disabled = custom;
     if (customKey) customKey.disabled = !custom;
+    if (quantity) {
+      quantity.disabled = custom;
+      if (custom) quantity.value = '1';
+    }
   };
   form.querySelectorAll('input[name="key_mode"]').forEach((radio) =>
     radio.addEventListener('change', updateKeyMode));
