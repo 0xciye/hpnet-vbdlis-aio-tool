@@ -29,7 +29,8 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     build_script = (root / "build_release.ps1").read_text(encoding="utf-8-sig")
     assert "'auto_update'" in spec and "SUITE_BUILD_INFO" in spec
     assert "workflow_dispatch:" in workflow
-    assert "  push:" in workflow and "tags:" in workflow
+    assert "  push:" in workflow and "branches: [main]" in workflow
+    assert "tags:" not in workflow  # Publishing a release tag must not start a second build.
     assert "contents: write" in workflow
     assert "HPNet.VBDLIS.AIO.Tool.zip.sha256" in workflow
     assert "UPDATE_SIGNING_PRIVATE_KEY_B64" in workflow
@@ -44,6 +45,7 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     assert workflow.index("gh release upload") < workflow.index("--draft=false --latest")
     assert "update-manifest.json" in workflow
     assert "RELEASE_PUBLISH_TOKEN" in workflow
+    assert "GH_TOKEN: ${{ github.token }}" in workflow
     assert "/api/v1/updates/releases/upload" in workflow
     assert "^v\\d+\\.\\d+\\.\\d+$" in workflow
     assert "v2.1.0" in workflow
