@@ -8,15 +8,15 @@
     body{margin:0;background:#f4f7fb;color:#172033;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
     main{background:white;width:min(640px,calc(100% - 40px));padding:32px;border-radius:16px;box-shadow:0 12px 40px #1b31551f}
     .key{display:block;width:100%;box-sizing:border-box;padding:14px;border:1px solid #ccd5e3;border-radius:9px;background:#f7f9fc;font:700 18px ui-monospace,monospace}
-    .warning{color:#8a5400;background:#fff7df;padding:12px;border-radius:8px}a{display:inline-block;margin-top:20px;padding:10px 14px;border-radius:8px;background:#1769e0;color:white;text-decoration:none;font-weight:700}
+    .warning{color:#8a5400;background:#fff7df;padding:12px;border-radius:8px}button{padding:10px 14px;border:0;border-radius:8px;background:#1769e0;color:white;font:inherit;font-weight:700;cursor:pointer}a{display:inline-block;margin-top:20px;padding:10px 14px;border-radius:8px;background:#1769e0;color:white;text-decoration:none;font-weight:700}
   </style>
 </head>
 <body><main>
-  <h1>Đã tạo mã bản quyền</h1>
+  <h1>Đã tạo {{ license_items|length }} mã bản quyền</h1>
   <p class="warning">Mã được lưu an toàn; quản trị viên có quyền phù hợp có thể xem lại đầy đủ trong danh sách mã bản quyền.</p>
-  <label for="license-key">Mã bản quyền</label>
-  <input class="key" id="license-key" value="{{ license_key }}" readonly>
-  <p>Mã nhận diện sau này: <strong>{{ key_hint }}</strong></p>
+  {% for item in license_items %}<label for="license-key-{{ loop.index }}">Mã bản quyền {{ loop.index }}</label>
+  <div style="display:flex;gap:8px;align-items:center"><input class="key" id="license-key-{{ loop.index }}" value="{{ item.license_key }}" readonly><button type="button" data-copy="{{ item.license_key }}">Sao chép</button></div>
+  <p>Mã nhận diện: <strong>{{ item.key_hint }}</strong></p>{% endfor %}
   <a href="/admin">Quay lại quản trị</a>
-</main></body>
+</main><script src="/static/admin.js" defer></script></body>
 </html>

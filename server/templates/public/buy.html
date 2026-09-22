@@ -22,9 +22,9 @@
           <label>Số lượng mã<input name="quantity" type="number" min="1" max="100" value="1" inputmode="numeric" required data-quantity></label>
           <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
         </div>
-        <div class="order-total" aria-live="polite">Tổng thanh toán: <strong data-order-total>0 đ</strong></div>
+        <div class="order-total" aria-live="polite">Tổng thanh toán: <strong data-order-total>{{ '{:,.0f}'.format(plans[0].amount) }} đ</strong></div>
         <button class="button" type="submit">Tạo mã QR thanh toán</button>
-        <p class="payment-note">Sau khi tạo QR, hãy lưu lại đường dẫn thanh toán. Bạn có thể đóng trình duyệt; hệ thống vẫn tự xác nhận giao dịch và cấp license.</p>
+        <p class="payment-note">Bạn có thể đóng trình duyệt sau khi tạo QR; hệ thống vẫn tự kiểm tra giao dịch và gửi mã về email đã nhập.</p>
       </section>
     </form>{% else %}<div class="empty"><h2>Chưa có gói đang mở bán</h2><p>Bảng giá đang được cập nhật. Vui lòng quay lại sau hoặc liên hệ hỗ trợ.</p><a class="button" href="/support">Liên hệ hỗ trợ</a></div>{% endif %}
   </div></section>

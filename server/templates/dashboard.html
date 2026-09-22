@@ -63,7 +63,7 @@
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <div class="row"><select name="product_id" required><option value="">Chọn sản phẩm</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
         <fieldset class="key-choice"><legend>Cách tạo mã</legend><label><input type="radio" name="key_mode" value="generated" checked> Mã tự động theo tiền tố</label><label><input type="radio" name="key_mode" value="custom"> Mã tự nhập</label></fieldset>
-        <div class="row" data-key-generated><input name="key_prefix" value="HPNET" pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" placeholder="Tiền tố, ví dụ MAODIEN"></div>
+        <div class="row" data-key-generated><input name="key_prefix" value="HPNET" pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" placeholder="Tiền tố, ví dụ MAODIEN"><input name="quantity" type="number" min="1" max="100" value="1" aria-label="Số lượng mã" placeholder="Số lượng mã"></div>
         <div class="row" data-key-custom hidden><input name="custom_key" placeholder="Mã tự nhập, ví dụ CIYE"></div>
         <div class="row"><select name="expiration_mode" data-expiration-mode><option value="days">Thời hạn theo số ngày</option><option value="exact">Ngày giờ hết hạn chính xác</option><option value="perpetual">Vĩnh viễn</option></select></div>
         <div class="row" data-expiration-days><input name="duration_days" type="number" min="1" value="365" aria-label="Số ngày sử dụng"></div>
@@ -140,7 +140,7 @@
       <td>Phần mềm {{ a.device.app_version or '-' }}<br>Trình khởi động {{ a.device.launcher_version or '-' }}</td><td>{{ a.last_seen }}</td>
       <td>{{ update_result_labels.get(u.result, 'Chưa báo cáo') if u else 'Chưa báo cáo' }}{% if u %}<br><span class="muted">{{ u.old_version }} → {{ u.target_version }}</span>{% endif %}</td>
       <td{% if u and u.error_code %} class="bad"{% endif %} title="{{ u.error_code if u else '' }}">{{ 'Có lỗi cần kiểm tra' if u and u.error_code else '-' }}</td>
-      <td class="actions">{% if can_support %}{% if a.status == 'ACTIVE' %}<form method="post" action="/admin/activations/{{ a.id }}/reset"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Giải phóng</button></form>{% endif %}<form method="post" action="/admin/devices/{{ a.device.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="new_status" value="{% if a.device.status == 'BLOCKED' %}ACTIVE{% else %}BLOCKED{% endif %}"><button>{% if a.device.status == 'BLOCKED' %}Mở khóa{% else %}Khóa{% endif %}</button></form>{% else %}{{ device_status_labels.get(a.status, a.status) }}{% endif %}</td>
+      <td class="actions">{% if can_support %}{% if a.status == 'ACTIVE' %}<form method="post" action="/admin/activations/{{ a.id }}/reset" data-confirm="Đặt lại khóa máy của mã này? Thiết bị hiện tại sẽ được giải phóng và mã có thể kích hoạt trên máy khác."><input type="hidden" name="csrf" value="{{ csrf }}"><button>Đặt lại khóa máy</button></form>{% endif %}<form method="post" action="/admin/devices/{{ a.device.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="new_status" value="{% if a.device.status == 'BLOCKED' %}ACTIVE{% else %}BLOCKED{% endif %}"><button>{% if a.device.status == 'BLOCKED' %}Mở khóa{% else %}Khóa{% endif %}</button></form>{% else %}{{ device_status_labels.get(a.status, a.status) }}{% endif %}</td>
     </tr>{% else %}<tr><td colspan="6">Chưa có thiết bị kích hoạt.</td></tr>{% endfor %}</tbody>
   </table></div>
 

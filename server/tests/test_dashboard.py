@@ -106,6 +106,7 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     assert "Nhật ký quản trị gần đây" in page.text
     assert "PC Dashboard" in page.text
     assert '<code class="license-key">CUSTOM-COMMERCIAL-KEY</code>' in page.text
+    assert "Đặt lại khóa máy" in page.text
     updated = client.post(f"/admin/organizations/{organization.id}", data={
         "csrf": csrf, "organization_name": "TEST UBND Xã cập nhật",
         "province": "Hải Phòng", "district": "", "commune": "Xã kiểm thử",
@@ -119,7 +120,7 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     assert blocked.status_code == 303
     with factory() as session:
         assert session.get(Organization, organization.id).status == "DISABLED"
-        assert session.get(Device, device_id).status == DeviceStatus.BLOCKED
+    assert session.get(Device, device_id).status == DeviceStatus.BLOCKED
 
     deleted = client.post(f"/admin/licenses/{license_id}/delete", data={
         "csrf": csrf,
@@ -134,6 +135,26 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
         assert item.deleted_at is not None
         assert any(log.action == "LICENSE_HIDDEN" and log.target_id == license_id
                    for log in session.scalars(select(AuditLog)))
+
+
+def test_admin_can_create_multiple_generated_keys(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, csrf = web_login(client)
+    product = Product(code="MULTI", name="Multi product")
+    with factory.begin() as session:
+        session.add(product)
+        session.flush()
+        product_id = product.id
+    response = client.post("/admin/licenses", data={
+        "csrf": csrf, "product_id": product_id, "duration_days": "30",
+        "key_prefix": "MAODIEN", "quantity": "3", "device_policy": "DEVICE_LOCKED",
+    })
+    assert response.status_code == 200
+    assert response.text.count('value="MAODIEN-') == 3
+    with factory() as session:
+        assert session.query(License).count() == 3
+        assert all(item.device_policy == DevicePolicy.DEVICE_LOCKED
+                   for item in session.scalars(select(License)))
 
 
 def test_read_only_dashboard_hides_controls_and_server_rejects_forged_form(tmp_path, monkeypatch):

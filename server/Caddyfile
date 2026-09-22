@@ -1,4 +1,4 @@
-{$PUBLIC_DOMAIN}, {$PUBLIC_SITE_DOMAIN}, www.{$PUBLIC_SITE_DOMAIN} {
+{$PUBLIC_DOMAIN}, {$PUBLIC_SITE_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy api:8000
 	header {

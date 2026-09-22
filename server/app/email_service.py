@@ -99,8 +99,8 @@ MÃ BẢN QUYỀN
 {key_text}
 
 CÁCH KÍCH HOẠT
-1. Tải và mở launcher HPNet VBDLIS.
-2. Chọn mục License/Bản quyền.
+1. Tải và mở trình khởi động HPNet VBDLIS.
+2. Chọn mục Bản quyền.
 3. Dán mã ở trên rồi bấm Kích hoạt.
 
 Bạn có thể tải phần mềm tại: {download_url}
@@ -134,7 +134,7 @@ Trân trọng,
       <p style="margin-bottom:8px;font-weight:600">Mã bản quyền</p>
       {key_html}
       <p style="margin:22px 0 8px;font-weight:600">Kích hoạt nhanh</p>
-      <ol style="padding-left:22px;margin-top:6px"><li>Mở launcher HPNet VBDLIS.</li><li>Chọn mục License/Bản quyền.</li><li>Dán mã và bấm <strong>Kích hoạt</strong>.</li></ol>
+      <ol style="padding-left:22px;margin-top:6px"><li>Mở trình khởi động HPNet VBDLIS.</li><li>Chọn mục Bản quyền.</li><li>Dán mã và bấm <strong>Kích hoạt</strong>.</li></ol>
       <p style="margin:24px 0"><a href="{esc(download_url)}" style="display:inline-block;background:#1769d1;color:#fff;text-decoration:none;border-radius:9px;padding:11px 18px;margin-right:6px">Tải phần mềm</a><a href="{esc(help_url)}" style="display:inline-block;background:#edf3fb;color:#1553a1;text-decoration:none;border-radius:9px;padding:11px 18px">Xem hướng dẫn</a></p>
       <p>Nếu cần hỗ trợ, bạn chỉ cần trả lời email này và mô tả ngắn gọn vấn đề đang gặp.</p>
       <p style="margin-bottom:0">Trân trọng,<br><strong>Đội ngũ hỗ trợ HPNet VBDLIS</strong></p>

@@ -681,6 +681,7 @@ def organization_update_web(organization_id: str, request: Request, csrf: str = 
 def license_create_web(request: Request, csrf: str = Form(...), organization_id: str = Form(""),
                        product_id: str = Form(...), seats: int = Form(1), duration_days: int = Form(365),
                        custom_key: str = Form(""), key_prefix: str = Form("HPNET"),
+                       quantity: int = Form(1),
                        device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
                        expiration_mode: str = Form(""),
                        exact_expiration: datetime | None = Form(None),
@@ -699,16 +700,26 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
     if mode != "perpetual" and (expires_at is None or expires_at <= now):
         return redirect("/admin", "Không thể tạo license: thời hạn phải ở tương lai.")
     try:
+        quantity = int(quantity)
+    except (TypeError, ValueError):
+        return redirect("/admin", "Số lượng mã phải là một số từ 1 đến 100.")
+    if not 1 <= quantity <= 100:
+        return redirect("/admin", "Số lượng mã phải từ 1 đến 100.")
+    if custom_key.strip() and quantity != 1:
+        return redirect("/admin", "Mã tự nhập chỉ tạo được 1 mã mỗi lần.")
+    try:
         with SessionLocal.begin() as session:
             user = mutation_session(request, session, csrf)
             authorize_web(user, AdminRole.ADMIN)
-            created, key = create_license(session, actor_id=user.id, organization_id="",
-                                          product_id=product_id, seats=1, starts_at=now,
-                                          expires_at=expires_at, perpetual=mode == "perpetual",
-                                          custom_key=custom_key or None,
-                                          key_prefix=None if custom_key else key_prefix,
-                                          device_policy="DEVICE_LOCKED",
-                                          ip=request.client.host if request.client else "")
+            created_items = []
+            for _ in range(quantity):
+                created, key = create_license(
+                    session, actor_id=user.id, organization_id="", product_id=product_id,
+                    seats=1, starts_at=now, expires_at=expires_at,
+                    perpetual=mode == "perpetual", custom_key=custom_key or None,
+                    key_prefix=None if custom_key else key_prefix,
+                    device_policy="DEVICE_LOCKED", ip=request.client.host if request.client else "")
+                created_items.append((created, key))
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")
     except IntegrityError:
@@ -719,8 +730,8 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
     except RuntimeError as error:
         return redirect("/admin", "Không thể tạo license: máy chủ chưa cấu hình khóa mã hóa license hợp lệ.")
     return templates.TemplateResponse(request, "license_created.html", {
-        "license_key": key,
-        "key_hint": created.license_key_hint,
+        "license_items": [{"license_key": key, "key_hint": created.license_key_hint}
+                          for created, key in created_items],
     })
 
 
@@ -814,7 +825,7 @@ def activation_reset_web(activation_id: str, request: Request, csrf: str = Form(
             raise HTTPException(404)
         reset_device(session, activation, actor_id=user.id,
                      ip=request.client.host if request.client else "")
-    return redirect("/admin", "Đã giải phóng seat của thiết bị.")
+    return redirect("/admin", "Đã đặt lại khóa máy; mã có thể kích hoạt trên máy khác.")
 
 
 @router.post("/admin/devices/{device_id}/status")
