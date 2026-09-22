@@ -35,7 +35,9 @@ services:
       interval: 20s
       timeout: 5s
       retries: 5
-    networks: [private]
+    # API needs outbound HTTPS/SMTP for optional Gmail delivery; the database
+    # remains reachable only on the internal network.
+    networks: [private, egress]
 
   caddy:
     image: caddy:2.10.2-alpine
@@ -78,6 +80,7 @@ networks:
   edge:
   private:
     internal: true
+  egress:
 
 volumes:
   postgres_data:

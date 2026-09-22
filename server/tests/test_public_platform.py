@@ -42,6 +42,14 @@ def test_backup_waits_for_api_migrations_to_finish():
     assert "depends_on:\n      api:\n        condition: service_healthy" in backup
 
 
+def test_api_has_outbound_network_for_optional_smtp_without_exposing_database():
+    compose = (ROOT / "server" / "compose.yaml").read_text(encoding="utf-8")
+    api = compose.split("  api:", 1)[1].split("  caddy:", 1)[0]
+    assert "networks: [private, egress]" in api
+    assert "  private:\n    internal: true" in compose
+    assert "  egress:\n" in compose
+
+
 def test_proxy_does_not_log_sensitive_query_strings():
     caddy = (ROOT / "server" / "Caddyfile").read_text(encoding="utf-8")
     observability = (ROOT / "server" / "app" / "observability.py").read_text(encoding="utf-8")
