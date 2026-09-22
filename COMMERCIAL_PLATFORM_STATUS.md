@@ -295,6 +295,12 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   Vietnamese HTML email with plain-text fallback, full key, order/package/expiry details and
   activation steps. SMTP failure keeps the payment PAID, records a retryable status, and never
   generates a second license/key; duplicate webhooks do not send a duplicate message.
+- Production Gmail SMTP: PASS. `hoangv2917@gmail.com` is configured through a VPS-only App
+  Password, SMTP authentication succeeded, and a no-key diagnostic message was accepted. The
+  password is not present in Git, application logs or this report.
+- GitHub release automation: PASS after hardening. Pushes to `main` no longer build ZIPs or create
+  releases; Windows releases are now manual `workflow_dispatch` operations. The live updater
+  package format remains available when a release is intentionally published.
 - Dependency audit: `pip-audit` reports no known vulnerabilities for server or complete build
   requirements; `npm audit --omit=dev` reports zero production vulnerabilities.
 - PostgreSQL custom dump restore drill: PASS at Alembic `c7e2f1a9b3d5`; restored organization,
@@ -369,5 +375,5 @@ The host monitor timer runs every five minutes.
    concurrency, recovery and production configuration paths were tested without charging a customer.
 4. External monitor alert delivery is optional and remains unconfigured until a support webhook is
    supplied; local health, backup-age and disk checks remain active.
-5. Gmail delivery is intentionally disabled until the VPS owner supplies a Gmail App Password via
-   the private `.env`; no email credential is committed to Git.
+5. Gmail delivery is enabled on the VPS using a private App Password; replace or revoke that
+   credential in Google Account security if it is ever exposed.
