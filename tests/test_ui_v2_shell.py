@@ -10,15 +10,15 @@ def app():
     return QApplication.instance() or QApplication(["ui-v2-shell", "-platform", "offscreen"])
 
 
-def test_launcher_exposes_v2_shell_actions_and_license_card(app):
+def test_launcher_exposes_v2_shell_actions_and_compact_license_status(app):
     window = ToolLauncher()
     view = window.launcher_view
     assert view.findChild(object, "appHeader") is not None
     assert view.findChild(object, "headerLicense") is not None
     assert view.findChild(object, "headerUpdate") is not None
     assert view.findChild(object, "headerHelp") is not None
-    assert view.findChild(object, "licenseCard") is not None
-    assert view.license_status.text()
+    assert view.findChild(object, "licenseExpiryBanner") is not None
+    assert view.header_license.text()
     window.close()
 
 

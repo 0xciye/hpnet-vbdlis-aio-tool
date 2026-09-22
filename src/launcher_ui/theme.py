@@ -49,17 +49,15 @@ QMainWindow, QWidget#launcherView { background: @canvas; }
 QWidget { font-family: @font_family; font-size: @font_body; color: @text; }
 QLabel { background: transparent; border: none; }
 QFrame#appHeader { background: @surface; border: 1px solid @border; border-radius: @radius_large; }
+QPushButton#headerLicense { padding: 6px 10px; min-height: 20px; font-size: 9pt; }
+QPushButton#headerLicense[licenseState="active"] { color: @success; }
+QPushButton#headerLicense[licenseState="warning"] { color: @warning; }
+QPushButton#headerLicense[licenseState="error"] { color: @error; }
+QFrame#licenseExpiryBanner { background: #FFF7E6; border: 1px solid @warning; border-radius: @radius_medium; }
+QLabel#licenseExpiryText { color: @warning; font-weight: 650; }
+QPushButton#licenseWarningHide { padding: 5px 9px; min-height: 18px; color: @warning; }
 QLabel#brandMark { color: @primary; font-size: 15pt; font-weight: 800; }
 QLabel#brandCaption { color: @muted; font-size: 9pt; }
-QFrame#licenseCard { background: @surface; border: 1px solid @border; border-radius: @radius_large; }
-QFrame#licenseCard[licenseState="active"] { border-color: @success; }
-QFrame#licenseCard[licenseState="warning"] { border-color: @warning; }
-QFrame#licenseCard[licenseState="error"] { border-color: @error; }
-QLabel#licenseTitle { font-size: 11pt; font-weight: 700; }
-QLabel#licenseStatus { color: @muted; }
-QLabel#licenseStatus[status="active"] { color: @success; font-weight: 700; }
-QLabel#licenseStatus[status="warning"] { color: @warning; font-weight: 700; }
-QLabel#licenseStatus[status="error"] { color: @error; font-weight: 700; }
 QLabel#brand { font-size: 17pt; font-weight: 700; }
 QLabel#subtitle, QLabel#muted { color: @muted; }
 QLabel#pageTitle { font-size: @font_display; font-weight: 600; }
@@ -169,6 +167,7 @@ def style_for_mode(dark=False):
         "#6B7788": "#AAB3C0", "#77869A": "#9EA8B6", "#DCE6FC": "#344A78",
         "#EDF1F6": "#303338", "#F1F5FC": "#303338", "#B3C2D6": "#667080",
         "#8B9FB9": "#8C98AA", "#53657A": "#B8C0CC", "#2458C5": "#76A7FF",
+        "#FFF7E6": "#4A3A1E",
       }.items():
         style = style.replace(light, dark_value)
     return style

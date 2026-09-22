@@ -31,7 +31,7 @@ def resource_path(relative_path):
     return str(base / relative_path)
 
 from launcher_ui.theme import style_for_mode, palette as launcher_palette
-from launcher_ui.view import LauncherView
+from launcher_ui.view import LauncherView, license_remaining_text
 
 class ToolLauncher(QMainWindow):
     def __init__(self):
@@ -133,19 +133,16 @@ class ToolLauncher(QMainWindow):
         self.statusBar().addPermanentWidget(self.current_version_status)
         self.statusBar().addPermanentWidget(self.latest_version_status)
         self.statusBar().addPermanentWidget(self.license_status_label)
-        self.statusBar().addPermanentWidget(self.license_button)
-        self.statusBar().addPermanentWidget(self.repair_button)
-        self.statusBar().addPermanentWidget(self.update_now_button)
 
     def _update_license_label(self):
         if not getattr(self, "license_client", None):
             text = "Bản quyền: lỗi cấu hình"
         elif not self.license_client.enabled:
             text = "Bản quyền: chưa bật"
-        elif self.license_status and self.license_status.valid:
+        elif (self.license_status and self.license_status.valid and
+              self.license_status.source != "DISABLED"):
             offline = " · offline" if self.license_status.source == "OFFLINE" else ""
-            holder = self.license_status.claims.get("customer_name") or "Cá nhân"
-            text = f"Bản quyền: {holder}{offline}"
+            text = f"Bản quyền · {license_remaining_text(self.license_status.claims)}{offline}"
         else:
             text = "Bản quyền: cần kích hoạt"
         if hasattr(self, "license_status_label"):

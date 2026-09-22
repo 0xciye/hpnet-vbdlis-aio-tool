@@ -1,5 +1,6 @@
 """Launcher presentation and help navigation. Callbacks never process user data."""
 import unicodedata
+from datetime import datetime, timezone
 from PySide6.QtCore import Qt, QSize, QEvent, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QColor
 from PySide6.QtWidgets import (QWidget,QFrame,QLabel,QPushButton,QLineEdit,QVBoxLayout,QHBoxLayout,
@@ -30,6 +31,43 @@ def label(text,name=None):
     item=QLabel(text); item.setWordWrap(True)
     if name: item.setObjectName(name)
     return item
+
+
+def _license_expiration(claims):
+    value = (claims or {}).get("license_expiration")
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def license_remaining_text(claims, now=None):
+    expiration = _license_expiration(claims)
+    if expiration is None:
+        return "Vĩnh viễn"
+    remaining = expiration - (now or datetime.now(timezone.utc))
+    seconds = int(remaining.total_seconds())
+    if seconds <= 0:
+        return "Đã hết hạn"
+    days, seconds = divmod(seconds, 86400)
+    hours, seconds = divmod(seconds, 3600)
+    minutes = seconds // 60
+    if days:
+        return f"Còn {days} ngày"
+    if hours:
+        return f"Còn {hours} giờ"
+    return f"Còn {max(1, minutes)} phút"
+
+
+def license_expiring_soon(claims, now=None):
+    expiration = _license_expiration(claims)
+    if expiration is None:
+        return False
+    seconds = (expiration - (now or datetime.now(timezone.utc))).total_seconds()
+    return 0 < seconds <= 5 * 86400
 
 
 class ToolCard(QPushButton):
@@ -140,27 +178,26 @@ class LauncherView(QWidget):
         brand=QLabel("HPNET Tools"); brand.setObjectName("brandMark"); header_box.addWidget(brand)
         caption=QLabel("Trung tâm tác nghiệp hồ sơ"); caption.setObjectName("brandCaption"); header_box.addWidget(caption)
         header_box.addStretch(1)
-        for text, handler, name in (("Bản quyền", hub.show_license_dialog, "headerLicense"),
-                                    ("Cập nhật", lambda: hub.check_for_updates(manual=True), "headerUpdate"),
+        self.header_license = QPushButton("Bản quyền"); self.header_license.setObjectName("headerLicense")
+        self.header_license.setCursor(Qt.PointingHandCursor); self.header_license.setAccessibleName("Bản quyền")
+        self.header_license.clicked.connect(hub.show_license_dialog); header_box.addWidget(self.header_license)
+        for text, handler, name in (("Cập nhật", lambda: hub.check_for_updates(manual=True), "headerUpdate"),
                                     ("Hướng dẫn", self.show_help, "headerHelp")):
             button=QPushButton(text); button.setObjectName(name); button.setCursor(Qt.PointingHandCursor)
             button.setAccessibleName(text); button.clicked.connect(handler); header_box.addWidget(button)
         outer.addWidget(header)
+        self.license_warning=QFrame(); self.license_warning.setObjectName("licenseExpiryBanner")
+        warning_box=QHBoxLayout(self.license_warning); warning_box.setContentsMargins(14,8,10,8); warning_box.setSpacing(10)
+        self.license_warning_text=label("", "licenseExpiryText"); warning_box.addWidget(self.license_warning_text,1)
+        self.license_warning_hide=QPushButton("Ẩn nhắc nhở"); self.license_warning_hide.setObjectName("licenseWarningHide")
+        self.license_warning_hide.setCursor(Qt.PointingHandCursor); self.license_warning_hide.clicked.connect(self.dismiss_license_warning)
+        warning_box.addWidget(self.license_warning_hide); self.license_warning.hide(); outer.addWidget(self.license_warning)
         self.pages=QStackedWidget(); outer.addWidget(self.pages,1)
         self.tools_page=QWidget(); page=QVBoxLayout(self.tools_page); page.setContentsMargins(30,26,30,22); page.setSpacing(14)
         theme_row=QHBoxLayout(); theme_row.setContentsMargins(0,0,0,0)
         theme_row.addWidget(label("Giao diện", "muted")); self.theme_combo=QComboBox(); self.theme_combo.addItems(["Sáng", "Tối"])
         self.theme_combo.setCurrentIndex(1 if hub.dark_mode else 0); self.theme_combo.setFixedWidth(82); self.theme_combo.setAccessibleName("Chọn giao diện Sáng hoặc Tối")
         self.theme_combo.currentIndexChanged.connect(lambda index: hub.set_theme_mode("dark" if index == 1 else "light")); theme_row.addWidget(self.theme_combo); theme_row.addStretch(1); page.addLayout(theme_row)
-        self.license_card=QFrame(); self.license_card.setObjectName("licenseCard")
-        license_box=QHBoxLayout(self.license_card); license_box.setContentsMargins(16,12,16,12); license_box.setSpacing(12)
-        license_text=QVBoxLayout(); license_text.setSpacing(2)
-        self.license_title=label("Bản quyền sử dụng", "licenseTitle"); license_text.addWidget(self.license_title)
-        self.license_status=label("Đang kiểm tra trạng thái…", "licenseStatus"); license_text.addWidget(self.license_status)
-        license_box.addLayout(license_text,1)
-        license_action=QPushButton("Xem bản quyền"); license_action.setProperty("role","primary"); license_action.setCursor(Qt.PointingHandCursor)
-        license_action.clicked.connect(hub.show_license_dialog); license_box.addWidget(license_action)
-        page.addWidget(self.license_card)
         self.eyebrow=label("BỘ CÔNG CỤ XỬ LÝ HỒ SƠ","eyebrow"); page.addWidget(self.eyebrow)
         self.heading=label("Chọn công cụ. Bắt đầu công việc.","pageTitle"); page.addWidget(self.heading)
         self.description=label("Chuẩn bị hồ sơ, kiểm tra dữ liệu và làm việc với HPNet trong các cửa sổ riêng.","muted"); page.addWidget(self.description)
@@ -206,6 +243,8 @@ class LauncherView(QWidget):
         self.scroll.setWidget(content); page.addWidget(self.scroll,1)
         self.pages.addWidget(self.tools_page); self.help_page=HelpPage(); self.help_page.back_requested.connect(lambda:self.navigate("all")); self.pages.addWidget(self.help_page)
         self.toast=Toast(self); self.toast.hide()
+        self.license_clock=QTimer(self); self.license_clock.setInterval(60_000)
+        self.license_clock.timeout.connect(self.refresh_license_card); self.license_clock.start()
         self.scroll.viewport().installEventFilter(self)
         self.nav_buttons["all"].setChecked(True); self.filter_tools()
         self.help_shortcut=QShortcut(QKeySequence("F1"),self); self.help_shortcut.activated.connect(self.show_help)
@@ -214,25 +253,43 @@ class LauncherView(QWidget):
         QApplication.instance().focusChanged.connect(self.keep_focus_visible)
         self.refresh_license_card()
 
+    def dismiss_license_warning(self):
+        status=getattr(self.hub, "license_status", None)
+        expiration=(status.claims if status else {}).get("license_expiration", "")
+        self.hub.settings.setValue("licenseExpiryWarningDismissedFor", str(expiration or ""))
+        self.license_warning.hide()
+
     def refresh_license_card(self):
+        """Refresh the compact header status and expiry reminder."""
         status=getattr(self.hub, "license_status", None)
         client=getattr(self.hub, "license_client", None)
-        if status and status.valid:
+        if status and status.valid and status.source != "DISABLED":
             holder=status.claims.get("customer_name") or "Cá nhân"
             offline=" · offline" if status.source == "OFFLINE" else ""
-            self.license_status.setText(f"{holder} · Đang hoạt động{offline}")
-            self.license_status.setProperty("status", "active")
-            self.license_card.setProperty("licenseState", "active")
+            remaining=license_remaining_text(status.claims)
+            self.header_license.setText(f"Bản quyền · {remaining}")
+            self.header_license.setToolTip(f"{holder} · Đang hoạt động{offline}\nBấm để xem chi tiết license.")
+            self.header_license.setProperty("licenseState", "active")
+            expiration=str(status.claims.get("license_expiration") or "")
+            dismissed=str(self.hub.settings.value("licenseExpiryWarningDismissedFor", ""))
+            if license_expiring_soon(status.claims) and dismissed != expiration:
+                self.license_warning_text.setText(
+                    f"Bản quyền sắp hết hạn ({remaining}). Vui lòng gia hạn để tiếp tục sử dụng.")
+                self.license_warning.show()
+            else:
+                self.license_warning.hide()
         elif client and client.enabled:
-            self.license_status.setText("Chưa kích hoạt · Nhập license key để bắt đầu")
-            self.license_status.setProperty("status", "warning")
-            self.license_card.setProperty("licenseState", "warning")
+            self.header_license.setText("Bản quyền · Chưa kích hoạt")
+            self.header_license.setToolTip("Nhập license key để bắt đầu sử dụng.")
+            self.header_license.setProperty("licenseState", "warning")
+            self.license_warning.hide()
         else:
-            self.license_status.setText("License đang tắt trong bản phát triển")
-            self.license_status.setProperty("status", "error")
-            self.license_card.setProperty("licenseState", "error")
-        for widget in (self.license_status, self.license_card):
-            widget.style().unpolish(widget); widget.style().polish(widget); widget.update()
+            self.header_license.setText("Bản quyền · Đang tắt")
+            self.header_license.setToolTip("License đang tắt trong bản phát triển.")
+            self.header_license.setProperty("licenseState", "error")
+            self.license_warning.hide()
+        self.header_license.style().unpolish(self.header_license); self.header_license.style().polish(self.header_license)
+        self.header_license.update()
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
