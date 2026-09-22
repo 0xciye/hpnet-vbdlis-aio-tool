@@ -159,6 +159,7 @@ p { margin: 0 0 18px; }
 .buyer-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 17px; margin-bottom: 22px; }
 .buyer-grid label { font-weight: 750; }
 .buyer-grid input { width: 100%; margin-top: 6px; padding: 12px; border: 1px solid #cbd4e1; border-radius: 10px; font: inherit; }
+.order-total { margin: 4px 0 18px; padding: 14px 16px; border-radius: 10px; background: #edf4ff; color: #123b69; font-size: 17px; }
 .trap { position: absolute!important; left: -10000px!important; }
 .payment-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
 .payment-shell { max-width: 940px; }
@@ -184,6 +185,8 @@ p { margin: 0 0 18px; }
 .success-icon { width: 68px; height: 68px; margin: 0 auto 18px; display: grid; place-items: center; color: white; background: var(--success); border-radius: 50%; font-size: 34px; font-weight: 900; }
 .license-delivery { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin: 24px 0; }
 .license-delivery code { display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
+.license-list { grid-template-columns: 1fr; }
+.license-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

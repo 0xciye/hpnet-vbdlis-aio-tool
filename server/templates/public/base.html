@@ -28,7 +28,7 @@
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Danh mục <span aria-hidden="true">☰</span></button>
     <nav class="nav" id="primary-nav" aria-label="Điều hướng chính">
       <a href="/#features">Sản phẩm</a>
-      <a href="/buy"{% if request.url.path == '/buy' or request.url.path.startswith('/payment/') %} aria-current="page"{% endif %}>Mua license</a>
+      <a href="/buy"{% if request.url.path == '/buy' or request.url.path.startswith('/payment/') %} aria-current="page"{% endif %}>Mua mã bản quyền</a>
       <a href="/download"{% if request.url.path.startswith('/download') %} aria-current="page"{% endif %}>Tải xuống</a>
       <a href="/help"{% if request.url.path == '/help' %} aria-current="page"{% endif %}>Hướng dẫn</a>
       <a href="/changelog"{% if request.url.path == '/changelog' %} aria-current="page"{% endif %}>Cập nhật</a>
@@ -41,7 +41,7 @@
 <footer class="site-footer">
   <div class="container footer-inner">
     <div><strong>HPNet VBDLIS AIO Tool</strong><br><span class="fine">Tự động hóa công việc lặp lại, kiểm tra dữ liệu và tạo hồ sơ nhất quán.</span></div>
-    <div class="footer-links"><a href="/#features">Sản phẩm</a><a href="/buy">Mua license</a><a href="/download">Tải xuống</a><a href="/help">Hướng dẫn</a><a href="/changelog">Cập nhật</a><a href="/support">Hỗ trợ &amp; liên hệ</a></div>
+    <div class="footer-links"><a href="/#features">Sản phẩm</a><a href="/buy">Mua mã bản quyền</a><a href="/download">Tải xuống</a><a href="/help">Hướng dẫn</a><a href="/changelog">Cập nhật</a><a href="/support">Hỗ trợ &amp; liên hệ</a></div>
   </div>
 </footer>
 <script src="/static/site.js" defer></script>

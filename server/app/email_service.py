@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session, selectinload
 from .database import SessionLocal
 from .models import PaymentOrder, PaymentOrderStatus, PaymentTransaction
 from .observability import event
-from .payments import decrypt_license_key
+from .payments import decrypt_license_keys
 
 
 EMAIL_NOT_REQUESTED = "NOT_REQUESTED"
@@ -66,7 +66,7 @@ def _public_url(path: str) -> str:
     return f"{base}/{path.lstrip('/')}" if base else path
 
 
-def _message_for_order(order: PaymentOrder, key: str) -> EmailMessage:
+def _message_for_order(order: PaymentOrder, keys: list[str]) -> EmailMessage:
     customer = (order.customer_name or "Quý khách").strip()
     organization = (order.customer_organization_name or
                     (order.organization.organization_name if order.organization else "")).strip()
@@ -79,6 +79,11 @@ def _message_for_order(order: PaymentOrder, key: str) -> EmailMessage:
     payment_url = _public_url(f"pay/{quote(order.public_token, safe='')}")
     domain = (os.environ.get("PUBLIC_DOMAIN", "license.ciyetools.me") or
               "license.ciyetools.me").strip()
+    key_text = "\n".join(f"{index}. {value}" for index, value in enumerate(keys, 1))
+    key_html = "".join(
+        f'<div style="background:#fff8e7;border:1px solid #f1cf79;border-radius:12px;padding:14px 18px;margin:8px 0;text-align:center"><code style="font-size:20px;font-weight:700;letter-spacing:.06em;color:#8a5b00;word-break:break-all">{escape(value)}</code></div>'
+        for value in keys
+    )
 
     text = f"""Xin chào {greeting}
 
@@ -91,7 +96,7 @@ Mã đơn hàng: {order.order_code}
 Thời hạn: {expiry}
 
 MÃ BẢN QUYỀN
-{key}
+{key_text}
 
 CÁCH KÍCH HOẠT
 1. Tải và mở launcher HPNet VBDLIS.
@@ -101,8 +106,6 @@ CÁCH KÍCH HOẠT
 Bạn có thể tải phần mềm tại: {download_url}
 Xem hướng dẫn: {help_url}
 Xem lại trang thanh toán: {payment_url}
-
-Vui lòng lưu lại hóa đơn chuyển khoản và mã bản quyền này để thuận tiện khi cài lại hoặc đổi máy. Không chia sẻ mã cho người khác.
 
 Nếu cần hỗ trợ, bạn chỉ cần trả lời email này và mô tả ngắn gọn vấn đề đang gặp.
 
@@ -129,13 +132,10 @@ Trân trọng,
         <strong>Thời hạn:</strong> {esc(expiry)}</p>
       </div>
       <p style="margin-bottom:8px;font-weight:600">Mã bản quyền</p>
-      <div style="background:#fff8e7;border:1px solid #f1cf79;border-radius:12px;padding:18px;text-align:center">
-        <code style="font-size:20px;font-weight:700;letter-spacing:.06em;color:#8a5b00;word-break:break-all">{esc(key)}</code>
-      </div>
+      {key_html}
       <p style="margin:22px 0 8px;font-weight:600">Kích hoạt nhanh</p>
       <ol style="padding-left:22px;margin-top:6px"><li>Mở launcher HPNet VBDLIS.</li><li>Chọn mục License/Bản quyền.</li><li>Dán mã và bấm <strong>Kích hoạt</strong>.</li></ol>
       <p style="margin:24px 0"><a href="{esc(download_url)}" style="display:inline-block;background:#1769d1;color:#fff;text-decoration:none;border-radius:9px;padding:11px 18px;margin-right:6px">Tải phần mềm</a><a href="{esc(help_url)}" style="display:inline-block;background:#edf3fb;color:#1553a1;text-decoration:none;border-radius:9px;padding:11px 18px">Xem hướng dẫn</a></p>
-      <p style="font-size:14px;color:#526176"><strong>Lưu ý:</strong> Vui lòng giữ lại hóa đơn chuyển khoản và mã bản quyền này để thuận tiện khi cài lại hoặc đổi máy. Không chia sẻ mã cho người khác.</p>
       <p>Nếu cần hỗ trợ, bạn chỉ cần trả lời email này và mô tả ngắn gọn vấn đề đang gặp.</p>
       <p style="margin-bottom:0">Trân trọng,<br><strong>Đội ngũ hỗ trợ HPNet VBDLIS</strong></p>
     </div>
@@ -184,8 +184,8 @@ def deliver_license_email(order_id: str) -> str:
             order.license_email_last_error = "SMTP chưa được cấu hình."
             return order.license_email_status
         try:
-            key = decrypt_license_key(order.encrypted_license_key)
-            message = _message_for_order(order, key)
+            keys = decrypt_license_keys(order.encrypted_license_key)
+            message = _message_for_order(order, keys)
             host, port, username, password, _sender, timeout = settings
             context = ssl.create_default_context()
             with smtplib.SMTP(host, port, timeout=timeout) as smtp:

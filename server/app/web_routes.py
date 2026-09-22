@@ -228,6 +228,27 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "license_page": page,
             "license_page_count": license_page_count,
             "license_total": license_total,
+            "license_page_start": ((page - 1) * page_size + 1) if rows else 0,
+            "license_page_end": ((page - 1) * page_size + len(rows)) if rows else 0,
+            "license_status_labels": {
+                "ACTIVE": "Đang hoạt động", "PENDING": "Chờ kích hoạt",
+                "EXPIRED": "Đã hết hạn", "SUSPENDED": "Tạm dừng",
+                "REVOKED": "Đã thu hồi", "BLOCKED": "Đã khóa",
+            },
+            "organization_status_labels": {"ACTIVE": "Đang hoạt động", "DISABLED": "Đã tắt"},
+            "license_type_labels": {"TERM": "Có thời hạn", "PERPETUAL": "Vĩnh viễn"},
+            "device_status_labels": {"ACTIVE": "Đang hoạt động", "BLOCKED": "Đã khóa"},
+            "update_result_labels": {
+                "SUCCESS": "Thành công", "CHECK": "Đã kiểm tra", "FAILED": "Thất bại",
+                "FAILED_DOWNLOAD": "Không tải được", "FAILED_CHECKSUM": "Tệp không hợp lệ",
+                "FAILED_PERMISSION": "Không đủ quyền", "FAILED_REPLACE": "Không thể thay tệp",
+                "ROLLED_BACK": "Đã khôi phục bản cũ",
+            },
+            "audit_action_labels": {
+                "LICENSE_CREATED": "Tạo mã bản quyền", "LICENSE_HIDDEN": "Xóa mã khỏi danh sách",
+                "LICENSE_STATUS_CHANGED": "Đổi trạng thái mã", "LICENSE_RENEWED": "Gia hạn mã",
+                "PRODUCT_FORCE_UPDATE_CHANGED": "Đổi yêu cầu cập nhật",
+            },
             "activations": activations,
             "updates": updates,
             "organizations": list(session.scalars(select(Organization).where(
@@ -385,7 +406,7 @@ def payment_plans_update_web(
 
 @router.post("/admin/payments/new-license")
 def payment_new_license_web(
-    request: Request, csrf: str = Form(...), organization_id: str = Form(...),
+    request: Request, csrf: str = Form(...), organization_id: str = Form(""),
     product_id: str = Form(...), amount: int = Form(...), duration_days: int = Form(365),
     custom_key: str = Form(""), key_prefix: str = Form("HPNET"),
     device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
@@ -396,11 +417,11 @@ def payment_new_license_web(
             user = mutation_session(request, session, csrf)
             authorize_web(user, AdminRole.ADMIN)
             order, key = create_payment_order(
-                session, actor_id=user.id, organization_id=organization_id,
+                session, actor_id=user.id, organization_id="",
                 product_id=product_id, amount=amount, duration_days=duration_days,
                 purpose=PaymentPurpose.NEW_LICENSE, perpetual=perpetual,
                 custom_key=custom_key or None, key_prefix=None if custom_key else key_prefix,
-                device_policy=device_policy,
+                device_policy="DEVICE_LOCKED",
                 ip=request.client.host if request.client else "",
             )
     except (ValueError, RuntimeError) as error:
@@ -681,12 +702,12 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
         with SessionLocal.begin() as session:
             user = mutation_session(request, session, csrf)
             authorize_web(user, AdminRole.ADMIN)
-            created, key = create_license(session, actor_id=user.id, organization_id=organization_id,
-                                          product_id=product_id, seats=seats, starts_at=now,
+            created, key = create_license(session, actor_id=user.id, organization_id="",
+                                          product_id=product_id, seats=1, starts_at=now,
                                           expires_at=expires_at, perpetual=mode == "perpetual",
                                           custom_key=custom_key or None,
                                           key_prefix=None if custom_key else key_prefix,
-                                          device_policy=device_policy,
+                                          device_policy="DEVICE_LOCKED",
                                           ip=request.client.host if request.client else "")
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")

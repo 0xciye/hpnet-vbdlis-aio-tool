@@ -64,6 +64,18 @@ def decrypt_license_key(value: str) -> str:
         raise RuntimeError("Không thể giải mã license key của đơn thanh toán.") from error
 
 
+def decrypt_license_keys(value: str) -> list[str]:
+    """Decode one key or the JSON list used by multi-key public orders."""
+    raw = decrypt_license_key(value)
+    try:
+        decoded = json.loads(raw)
+    except (TypeError, ValueError):
+        return [raw] if raw else []
+    if isinstance(decoded, list) and all(isinstance(item, str) and item for item in decoded):
+        return decoded
+    return [raw] if raw else []
+
+
 def _ip_hash(ip: str) -> str:
     secret = required_setting("SESSION_SECRET")
     return hmac.new(secret.encode(), ip.encode(), hashlib.sha256).hexdigest()
@@ -91,10 +103,18 @@ def create_payment_order(
     if not perpetual and not 1 <= duration_days <= 3650:
         raise ValueError("Thời hạn phải từ 1 đến 3.650 ngày.")
     purpose_value = PaymentPurpose(purpose)
-    organization = session.get(Organization, organization_id)
     product = session.get(Product, product_id)
-    if not organization or not product:
-        raise ValueError("Tổ chức hoặc sản phẩm không tồn tại.")
+    if not product:
+        raise ValueError("Sản phẩm không tồn tại.")
+    organization = session.get(Organization, organization_id) if organization_id else None
+    if not organization:
+        organization = session.scalar(select(Organization).where(
+            Organization.organization_code == "NO-ORGANIZATION").with_for_update())
+        if not organization:
+            organization = Organization(organization_code="NO-ORGANIZATION",
+                                        organization_name="Không gắn tổ chức")
+            session.add(organization)
+            session.flush()
     now = datetime.now(timezone.utc)
     key: str | None = None
     if purpose_value == PaymentPurpose.NEW_LICENSE:
@@ -135,21 +155,28 @@ def create_payment_order(
 
 def create_public_payment_order(
     session: Session, *, plan_id: str, organization_name: str, customer_name: str,
-    customer_phone: str, customer_email: str, request_ip: str, request_token: str,
+    customer_phone: str, customer_email: str, quantity: int = 1,
+    request_ip: str, request_token: str,
 ) -> PaymentOrder:
     organization_name = organization_name.strip()
     customer_name = customer_name.strip()
     customer_phone = re.sub(r"[^0-9+]", "", customer_phone)
     customer_email = customer_email.strip().lower()
+    try:
+        quantity = int(quantity)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Số lượng mã không hợp lệ.") from error
     if not 2 <= len(organization_name) <= 255:
         raise ValueError("Tên đơn vị phải dài từ 2 đến 255 ký tự.")
     if not 2 <= len(customer_name) <= 160:
         raise ValueError("Tên người liên hệ phải dài từ 2 đến 160 ký tự.")
     if not 8 <= len(customer_phone) <= 16:
         raise ValueError("Số điện thoại chưa hợp lệ.")
-    if customer_email and (len(customer_email) > 255 or not re.fullmatch(
-            r"[^@\s<>\r\n]+@[^@\s<>\r\n]+", customer_email)):
-        raise ValueError("Email chưa hợp lệ.")
+    if not customer_email or len(customer_email) > 255 or not re.fullmatch(
+            r"[^@\s<>\r\n]+@[^@\s<>\r\n]+", customer_email):
+        raise ValueError("Vui lòng nhập email hợp lệ để nhận mã bản quyền.")
+    if not 1 <= quantity <= 100:
+        raise ValueError("Số lượng mã phải từ 1 đến 100.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,64}", request_token):
         raise ValueError("Yêu cầu thanh toán không hợp lệ. Vui lòng tải lại trang.")
     ip_digest = _ip_hash(request_ip)
@@ -163,6 +190,9 @@ def create_public_payment_order(
         PaymentPlan.id == plan_id, PaymentPlan.active.is_(True)).with_for_update())
     if not plan:
         raise ValueError("Gói license không còn khả dụng.")
+    total_amount = plan.amount * quantity
+    if total_amount > 10_000_000_000:
+        raise ValueError("Tổng tiền vượt quá giới hạn cho phép.")
     now = datetime.now(timezone.utc)
     recent = session.scalar(select(func.count()).select_from(PaymentOrder).where(
         PaymentOrder.request_ip_hash == ip_digest,
@@ -170,14 +200,17 @@ def create_public_payment_order(
     )) or 0
     if recent >= 5:
         raise ValueError("Bạn đã tạo quá nhiều yêu cầu. Vui lòng thử lại sau.")
-    key = generate_license_key(os.environ.get("PUBLIC_LICENSE_KEY_PREFIX", "HPNET"))
+    keys = [generate_license_key(os.environ.get("PUBLIC_LICENSE_KEY_PREFIX", "HPNT"))
+            for _ in range(quantity)]
     order = PaymentOrder(
         public_token=request_token, order_code=order_code(session),
         product_id=plan.product_id, plan_id=plan.id, purpose=PaymentPurpose.NEW_LICENSE,
-        amount=plan.amount, duration_days=plan.duration_days, perpetual=plan.perpetual,
+        amount=total_amount, quantity=quantity,
+        duration_days=plan.duration_days, perpetual=plan.perpetual,
         customer_organization_name=organization_name, customer_name=customer_name,
         customer_phone=customer_phone, customer_email=customer_email,
-        encrypted_license_key=encrypt_license_key(key),
+        encrypted_license_key=encrypt_license_key(
+            keys[0] if len(keys) == 1 else json.dumps(keys, ensure_ascii=False)),
         device_policy=DevicePolicy.DEVICE_LOCKED, request_ip_hash=ip_digest,
         status=PaymentOrderStatus.PENDING, expires_at=now + timedelta(minutes=10),
     )
@@ -370,6 +403,7 @@ def process_sepay_transaction(session: Session, payload: dict,
                     license.status = LicenseStatus.ACTIVE
                     license.starts_at = now
                     license.expires_at = None if order.perpetual else now + timedelta(days=order.duration_days)
+                    order.license_ids = json.dumps([license.id])
                     session.add(LicenseEvent(
                         license_id=license.id, actor="system:sepay", action="PAYMENT_ACTIVATED",
                         new_value={"order_id": order.id, "expires_at": str(license.expires_at)},
@@ -385,19 +419,26 @@ def process_sepay_transaction(session: Session, payload: dict,
                     )
                     session.add(organization)
                     session.flush()
-                    license, _ = create_license(
-                        session, actor_id=None, organization_id=organization.id,
-                        product_id=order.product_id, seats=1, starts_at=now,
-                        expires_at=None if order.perpetual else now + timedelta(days=order.duration_days),
-                        perpetual=order.perpetual,
-                        custom_key=decrypt_license_key(order.encrypted_license_key),
-                        device_policy=order.device_policy,
-                    )
+                    keys = decrypt_license_keys(order.encrypted_license_key)
+                    if len(keys) != max(1, order.quantity or 1):
+                        raise RuntimeError("Đơn thanh toán thiếu đủ số mã bản quyền.")
+                    created_ids = []
+                    for key in keys:
+                        license, _ = create_license(
+                            session, actor_id=None, organization_id=organization.id,
+                            product_id=order.product_id, seats=1, starts_at=now,
+                            expires_at=None if order.perpetual else now + timedelta(days=order.duration_days),
+                            perpetual=order.perpetual, custom_key=key,
+                            device_policy=order.device_policy,
+                        )
+                        created_ids.append(license.id)
                     order.organization_id = organization.id
-                    order.license_id = license.id
+                    order.license_id = created_ids[0]
+                    order.license_ids = json.dumps(created_ids)
                 audit(session, actor_id=None, action="LICENSE_PAYMENT_ACTIVATED",
-                      target_type="license", target_id=license.id,
-                      new={"payment_order_id": order.id, "transaction_id": transaction_id})
+                      target_type="license", target_id=order.license_id,
+                      new={"payment_order_id": order.id, "transaction_id": transaction_id,
+                           "quantity": order.quantity or 1})
             else:
                 if not license:
                     raise RuntimeError("License của đơn gia hạn không tồn tại.")
@@ -584,9 +625,9 @@ def payment_page(public_token: str, request: Request):
             "account_holder": os.environ.get("SEPAY_ACCOUNT_HOLDER", ""),
             "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
             "support": support, "latest": None,
-            "license_key": (decrypt_license_key(order.encrypted_license_key)
-                            if order.status == PaymentOrderStatus.PAID and
-                            order.encrypted_license_key else ""),
+            "license_keys": (decrypt_license_keys(order.encrypted_license_key)
+                             if order.status == PaymentOrderStatus.PAID and
+                             order.encrypted_license_key else []),
         })
 
 
@@ -619,7 +660,7 @@ def buy_page(request: Request, error: str = ""):
 def buy_submit(
     request: Request, plan_id: str = Form(...), organization_name: str = Form(...),
     customer_name: str = Form(...), customer_phone: str = Form(...),
-    customer_email: str = Form(""), request_token: str = Form(...),
+    customer_email: str = Form(""), quantity: int = Form(1), request_token: str = Form(...),
     website: str = Form(""),
 ):
     if website:
@@ -632,7 +673,7 @@ def buy_submit(
             order = create_public_payment_order(
                 session, plan_id=plan_id, organization_name=organization_name,
                 customer_name=customer_name, customer_phone=customer_phone,
-                customer_email=customer_email,
+                customer_email=customer_email, quantity=quantity,
                 request_ip=request.client.host if request.client else "unknown",
                 request_token=request_token,
             )

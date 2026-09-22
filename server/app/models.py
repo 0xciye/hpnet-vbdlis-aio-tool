@@ -334,6 +334,7 @@ class PaymentOrder(Base):
         ForeignKey("payment_plans.id", ondelete="SET NULL"), index=True)
     purpose: Mapped[str] = mapped_column(String(24), index=True)
     amount: Mapped[int] = mapped_column(BigInteger)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
     duration_days: Mapped[int] = mapped_column(Integer, default=0)
     perpetual: Mapped[bool] = mapped_column(Boolean, default=False)
     customer_organization_name: Mapped[str] = mapped_column(String(255), default="")
@@ -341,6 +342,7 @@ class PaymentOrder(Base):
     customer_phone: Mapped[str] = mapped_column(String(40), default="")
     customer_email: Mapped[str] = mapped_column(String(255), default="")
     encrypted_license_key: Mapped[str] = mapped_column(Text, default="")
+    license_ids: Mapped[str] = mapped_column(Text, default="")
     device_policy: Mapped[str] = mapped_column(String(20), default=DevicePolicy.DEVICE_LOCKED)
     request_ip_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
     status: Mapped[str] = mapped_column(

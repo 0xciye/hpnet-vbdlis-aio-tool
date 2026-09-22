@@ -134,8 +134,9 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
     assert "Gói 1 tháng" in buy.text and "Gói vĩnh viễn" in buy.text
     assert "Gói 1 ngày" not in buy.text and "Gói 1 tuần" not in buy.text
     assert "data-submit-once" in buy.text
-    assert "giữ lại hóa đơn chuyển khoản" in buy.text
-    assert "không lưu key trên trình duyệt" in buy.text
+    assert "Email nhận mã" in buy.text
+    assert "Số lượng mã" in buy.text
+    assert "không lưu key trên trình duyệt" not in buy.text
 
     token, order_id, code, amount = create_public_order(client, factory)
     checkout = client.get(f"/pay/{token}")
@@ -213,7 +214,7 @@ def test_paid_order_sends_a_friendly_html_license_email(tmp_path, monkeypatch):
     assert "Mã bản quyền của bạn đã sẵn sàng" in message["Subject"]
     body = message.get_body(preferencelist=("html", "plain")).get_content()
     assert "Kích hoạt nhanh" in body
-    assert "Vui lòng giữ lại hóa đơn chuyển khoản" in body
+    assert "Vui lòng giữ lại hóa đơn chuyển khoản" not in body
     duplicate = client.post("/api/v1/payments/sepay/webhook", content=raw,
                             headers=signed_headers(raw))
     assert duplicate.status_code == 200
@@ -448,6 +449,39 @@ def test_webhook_rejects_bad_signature_and_wrong_amount_without_activating(tmp_p
         assert session.scalar(select(func.count()).select_from(License)) == 1
 
 
+def test_public_purchase_quantity_multiplies_price_and_issues_keys(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    with factory() as session:
+        plan = session.scalar(select(PaymentPlan).where(PaymentPlan.code == "MONTH"))
+    page = client.get("/buy")
+    request_token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"', page.text).group(1)
+    response = client.post("/buy", data={
+        "plan_id": plan.id, "organization_name": "Đơn vị mua nhiều mã",
+        "customer_name": "Nguyễn Văn B", "customer_phone": "0325616882",
+        "customer_email": "buyer@example.test", "quantity": "3",
+        "request_token": request_token, "website": "",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    token = response.headers["location"].rsplit("/", 1)[-1]
+    with factory() as session:
+        order = session.scalar(select(PaymentOrder).where(PaymentOrder.public_token == token))
+        assert order.quantity == 3
+        assert order.amount == plan.amount * 3
+        code, amount = order.order_code, order.amount
+    raw = json.dumps(webhook_payload("tx-quantity-001", code, amount), separators=(",", ":")).encode()
+    assert client.post("/api/v1/payments/sepay/webhook", content=raw,
+                       headers=signed_headers(raw)).json()["processed"] is True
+    with factory() as session:
+        order = session.scalar(select(PaymentOrder).where(PaymentOrder.public_token == token))
+        keys = payments.decrypt_license_keys(order.encrypted_license_key)
+        assert order.status == "PAID"
+        assert len(keys) == 3 and len(set(keys)) == 3
+        assert session.scalar(select(func.count()).select_from(License)) == 3
+    paid = client.get(f"/pay/{token}")
+    assert paid.status_code == 200
+    assert paid.text.count("Sao chép mã") == 3
+
+
 @pytest.mark.parametrize(("changes", "reason", "transaction_status"), [
     ({"currency": "USD"}, "CURRENCY_UNSUPPORTED", PaymentTransactionStatus.REJECTED),
     ({"accountNumber": "9999999999"}, "BANK_ACCOUNT_MISMATCH", PaymentTransactionStatus.REJECTED),
@@ -486,7 +520,7 @@ def test_public_checkout_uses_server_price_and_rate_limits_new_orders(tmp_path, 
         response = client.post("/buy", data={
             "plan_id": plan_id, "organization_name": f"Khách hàng {index}",
             "customer_name": "Nguyễn Văn A", "customer_phone": "0325616882",
-            "customer_email": "", "request_token": token, "website": "",
+            "customer_email": f"customer{index}@example.test", "request_token": token, "website": "",
             "amount": "1", "duration_days": "36500", "seats": "10000",
         }, follow_redirects=False)
         assert response.status_code == 303
@@ -567,7 +601,7 @@ def test_admin_matches_wrong_reference_to_order_exactly_once(tmp_path, monkeypat
         key = payments.decrypt_license_key(session.get(PaymentOrder, order_id).encrypted_license_key)
     success_page = client.get(f"/pay/{token}")
     assert key in success_page.text
-    assert "giữ lại hóa đơn chuyển khoản" in success_page.text
+    assert "Sao chép mã" in success_page.text
 
 
 def test_late_payment_is_held_for_review_then_explicitly_approved(tmp_path, monkeypatch):

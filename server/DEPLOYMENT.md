@@ -48,6 +48,10 @@ SMTP_FROM=your-address@gmail.com
 SMTP_TIMEOUT_SECONDS=30
 ```
 
+`SMTP_USERNAME` must be the same Gmail account that created the App Password.
+Use that same address in `SMTP_FROM` (or a sender alias already authorized in
+that account); otherwise Gmail can reject or rewrite the sender.
+
 Keep `LICENSE_EMAIL_ENABLED=false` until SMTP has been tested. Never commit the
 App Password or any other SMTP credential to Git. The admin payment screen
 shows whether delivery is pending, sent, failed, or not configured.

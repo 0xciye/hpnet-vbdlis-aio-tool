@@ -51,9 +51,10 @@ def web_login(client, username="root-admin"):
 def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     page, csrf = web_login(client)
-    assert "HPNet License Manager" in page.text
-    assert "Khóa HWID · 1 key / 1 máy" in page.text
-    assert "Prefix, ví dụ MAODIEN" in page.text
+    assert "Bảng quản trị HPNet" in page.text
+    assert "Mã tự động theo tiền tố" in page.text
+    assert "HWID" not in page.text
+    assert "Tiền tố, ví dụ MAODIEN" in page.text
     assert page.headers["Cache-Control"] == "no-store"
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
 
@@ -85,7 +86,7 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     exported = client.get("/admin/export/licenses.csv")
     assert exported.status_code == 200
     assert "CUSTOM-COMMERCIAL-KEY" not in exported.text
-    assert "TEST UBND Xã" in exported.text
+    assert "Không gắn tổ chức" in exported.text
     with factory() as session:
         item = session.scalar(select(License))
         assert item.license_key_hash != "CUSTOM-COMMERCIAL-KEY"
@@ -101,7 +102,7 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
 
     page = client.get("/admin")
     assert "Tổ chức / khách hàng" in page.text
-    assert "Xóa key" in page.text
+    assert "Xóa mã" in page.text
     assert "Nhật ký quản trị gần đây" in page.text
     assert "PC Dashboard" in page.text
     assert '<code class="license-key">CUSTOM-COMMERCIAL-KEY</code>' in page.text
@@ -302,11 +303,11 @@ def test_dashboard_paginates_all_license_keys(tmp_path, monkeypatch):
     web_login(client)
     first = client.get("/admin")
     assert first.status_code == 200
-    assert "Hiển thị 1–100 / 101 license" in first.text
+    assert "Hiển thị 1–100 / 101 mã" in first.text
     assert "Trang 1 / 2" in first.text
     second = client.get("/admin?page=2")
     assert second.status_code == 200
-    assert "Hiển thị 101–101 / 101 license" in second.text
+    assert "Hiển thị 101–101 / 101 mã" in second.text
     assert "Trang 2 / 2" in second.text
 
 

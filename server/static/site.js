@@ -27,6 +27,21 @@ document.querySelectorAll('[data-submit-once]').forEach((form) => {
   });
 });
 
+document.querySelectorAll('.buy-form').forEach((form) => {
+  const quantity = form.querySelector('[data-quantity]');
+  const total = form.querySelector('[data-order-total]');
+  const updateTotal = () => {
+    const selected = form.querySelector('input[name="plan_id"]:checked');
+    const amount = Number(selected?.dataset.planAmount || 0);
+    const count = Math.max(1, Math.min(100, Number(quantity?.value || 1)));
+    if (quantity) quantity.value = String(count);
+    if (total) total.textContent = `${new Intl.NumberFormat('vi-VN').format(amount * count)} đ`;
+  };
+  form.querySelectorAll('input[name="plan_id"]').forEach((input) => input.addEventListener('change', updateTotal));
+  quantity?.addEventListener('input', updateTotal);
+  updateTotal();
+});
+
 const menuButton = document.querySelector('.nav-toggle');
 const menu = document.querySelector('#primary-nav');
 if (menuButton && menu) {
