@@ -1,8 +1,8 @@
 name: Build and publish Windows update
 
 on:
-  push:
-    branches: [main]
+  # Releases are intentionally manual. A push must not build/publish a ZIP or
+  # create a GitHub release automatically.
   workflow_dispatch:
 
 permissions:
