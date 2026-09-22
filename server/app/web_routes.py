@@ -33,7 +33,7 @@ from .payments import create_payment_order, sepay_enabled
 from .release_storage import delete_release_files, save_upload
 from .security import (DUMMY_PASSWORD_HASH, check_login_rate_limit, clear_login_failures,
                        create_admin_session, csrf_for_token, login_identity,
-                       record_login_failure, require_role, resolve_admin_session,
+                       has_role, record_login_failure, require_role, resolve_admin_session,
                        verify_csrf, verify_password)
 
 
@@ -189,19 +189,24 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             UpdateRelease.status.in_((ReleaseStatus.PUBLISHED, "ACTIVE")),
         ).order_by(UpdateRelease.published_at.desc().nullslast(),
                    UpdateRelease.released_at.desc()).limit(1))
-        try:
-            license_keys = {item.id: decrypt_license_key(item.encrypted_license_key) for item in rows}
+        can_manage = has_role(user, AdminRole.ADMIN)
+        if can_manage:
+            try:
+                license_keys = {item.id: decrypt_license_key(item.encrypted_license_key) for item in rows}
+                key_storage_error = ""
+            except RuntimeError:
+                # Keep the admin dashboard usable enough to repair the setting instead
+                # of turning a bad Fernet environment variable into an HTTP 500.
+                license_keys = {}
+                key_storage_error = "Không thể đọc license key: máy chủ chưa cấu hình khóa mã hóa hợp lệ."
+        else:
+            license_keys = {item.id: item.license_key_hint for item in rows}
             key_storage_error = ""
-        except RuntimeError:
-            # Keep the admin dashboard usable enough to repair the setting instead
-            # of turning a bad Fernet environment variable into an HTTP 500.
-            license_keys = {}
-            key_storage_error = "Không thể đọc license key: máy chủ chưa cấu hình khóa mã hóa hợp lệ."
         context = {
             "user": user, "csrf": csrf_for_token(token), "message": message, "q": q,
             "key_storage_error": key_storage_error,
             "status_filter": status_filter, "expiry": expiry,
-            "can_manage": user.role in (AdminRole.ADMIN, AdminRole.SUPER_ADMIN),
+            "can_manage": can_manage,
             "can_support": user.role != AdminRole.READ_ONLY,
             "can_manage_products": user.role == AdminRole.SUPER_ADMIN,
             "organization_count": session.scalar(select(func.count()).select_from(Organization).where(

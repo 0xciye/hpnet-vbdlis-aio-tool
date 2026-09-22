@@ -175,6 +175,25 @@ def test_invalid_license_cipher_falls_back_to_valid_payment_cipher(tmp_path, mon
     app.dependency_overrides.clear()
 
 
+def test_read_only_api_never_returns_plaintext_license_key(tmp_path, monkeypatch):
+    client, _ = setup_admin_api(tmp_path, monkeypatch)
+    headers = login(client)
+    product = client.post("/api/v1/admin/products", headers=headers, json={
+        "code": "ROLE-KEY", "name": "Role key test",
+    }).json()
+    client.post("/api/v1/admin/licenses", headers=headers, json={
+        "product_id": product["id"], "starts_at": datetime.now(timezone.utc).isoformat(),
+        "duration_days": 30, "custom_key": "CIYE-ROLE-SECRET",
+    })
+
+    listing = client.get("/api/v1/admin/licenses", headers=login(client, "viewer"))
+    assert listing.status_code == 200
+    assert listing.json()[0]["license_key"] is None
+    assert listing.json()[0]["key_hint"].endswith("CRET")
+    assert "CIYE-ROLE-SECRET" not in listing.text
+    app.dependency_overrides.clear()
+
+
 def test_license_listing_reports_invalid_cipher_without_500(tmp_path, monkeypatch):
     client, _ = setup_admin_api(tmp_path, monkeypatch)
     headers = login(client)

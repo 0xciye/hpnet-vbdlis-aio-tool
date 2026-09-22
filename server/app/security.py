@@ -82,8 +82,12 @@ def resolve_admin_session(session: Session, token: str,
     return record.user, record
 
 
+def has_role(user: AdminUser, minimum: AdminRole) -> bool:
+    return ROLE_LEVEL[AdminRole(user.role)] >= ROLE_LEVEL[minimum]
+
+
 def require_role(user: AdminUser, minimum: AdminRole) -> None:
-    if ROLE_LEVEL[AdminRole(user.role)] < ROLE_LEVEL[minimum]:
+    if not has_role(user, minimum):
         raise PermissionError("Tài khoản không có quyền thực hiện thao tác này.")
 
 

@@ -45,6 +45,9 @@ independently controlled by authorized Admin users.
   the dashboard.
 - Full license keys are visible to authorized Admin/Super Admin users in the dashboard;
   deleting a key hides it from active lists/CSV and revokes it while retaining audit history.
+- License-key disclosure is enforced at the shared role-policy boundary: SUPPORT and READ_ONLY
+  accounts receive only the masked key hint on both the dashboard and Admin API, while
+  ADMIN/SUPER_ADMIN retain full-key access.
 - The license list is paginated in 100-row pages with a total count, so Admin can browse every
   stored key instead of silently losing visibility after the first 100 records.
 - License creation now returns a controlled `LICENSE_KEY_STORAGE_UNAVAILABLE`/503 when the
@@ -242,8 +245,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 574 passed, 4 skipped, 108 subtests passed
-  (`--import-mode=importlib --basetemp .pytest-full-admin-expiration-ui`).
+- Full desktop/QA/server suite: 575 passed, 4 skipped, 108 subtests passed
+  (`--import-mode=importlib --basetemp .pytest-full-admin-key-authorization`).
+- Admin key authorization: PASS. ADMIN/SUPER_ADMIN can read full keys; READ_ONLY cannot obtain
+  plaintext through either the HTML dashboard or `/api/v1/admin/licenses`.
 - Admin expiration workflow: PASS for exact Vietnam-time creation, exact renewal and conversion
   to a perpetual license; the native dashboard controls also support day/month renewal.
 - Dashboard/API license-management regression includes web delete/revoke,

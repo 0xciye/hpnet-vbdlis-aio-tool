@@ -24,8 +24,8 @@ from .models import (AdminRole, AdminSession, AdminUser, AuditLog, Device, Devic
                      Organization, PaymentTransaction, PaymentTransactionStatus,
                      Product, UpdateRelease)
 from .update_routes import store_update_release
-from .security import (create_admin_session, hash_password, require_role, resolve_admin_session,
-                       verify_password, login_identity, check_login_rate_limit,
+from .security import (create_admin_session, hash_password, has_role, require_role,
+                       resolve_admin_session, verify_password, login_identity, check_login_rate_limit,
                        record_login_failure, clear_login_failures, DUMMY_PASSWORD_HASH)
 
 
@@ -237,6 +237,7 @@ def license_create(payload: LicenseCreate, request: Request,
 
 @router.get("/licenses")
 def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter: str = ""):
+    can_view_keys = has_role(admin, AdminRole.ADMIN)
     statement = (select(License).join(Organization)
                  .where(License.deleted_at.is_(None)).order_by(License.created_at.desc()))
     if q.strip():
@@ -248,7 +249,8 @@ def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter:
         statement = statement.where(License.status == status_filter)
     try:
         return [{"id": item.id, "key_hint": item.license_key_hint,
-                 "license_key": decrypt_license_key(item.encrypted_license_key),
+                 "license_key": (decrypt_license_key(item.encrypted_license_key)
+                                 if can_view_keys else None),
                  "organization": item.organization.organization_name, "status": item.status,
                  "type": item.license_type, "expires_at": item.expires_at,
                  "seats": item.seat_limit, "device_policy": item.device_policy,

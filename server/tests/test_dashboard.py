@@ -137,14 +137,29 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
 
 def test_read_only_dashboard_hides_controls_and_server_rejects_forged_form(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, root_csrf = web_login(client)
+    assert client.post("/admin/products", data={
+        "csrf": root_csrf, "code": "VIEWER-KEY", "name": "Viewer key test",
+    }, follow_redirects=False).status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+    assert client.post("/admin/licenses", data={
+        "csrf": root_csrf, "organization_id": "", "product_id": product.id,
+        "duration_days": "30", "custom_key": "CIYE-VIEWER-SECRET",
+        "device_policy": "DEVICE_LOCKED",
+    }).status_code == 200
+
     page, csrf = web_login(client, "viewer")
     assert "Tạo tổ chức" not in page.text
+    assert "CIYE-VIEWER-SECRET" not in page.text
+    assert "••••-CRET" in page.text
     forged = client.post("/admin/organizations", data={
         "csrf": csrf, "organization_code": "FORGED", "organization_name": "Forged",
     })
     assert forged.status_code == 403
     with factory() as session:
-        assert session.scalar(select(Organization)) is None
+        assert session.scalar(select(Organization).where(
+            Organization.organization_code == "FORGED")) is None
 
 
 def test_web_license_creation_reports_invalid_key_storage_without_500(tmp_path, monkeypatch):
