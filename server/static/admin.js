@@ -6,9 +6,14 @@ document.querySelectorAll('[data-confirm]').forEach((form) => {
 
 document.querySelectorAll('[data-copy]').forEach((button) => {
   button.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(button.dataset.copy);
     const label = button.textContent;
-    button.textContent = 'Đã sao chép';
+    button.setAttribute('aria-live', 'polite');
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.textContent = 'Đã sao chép';
+    } catch {
+      button.textContent = 'Không thể sao chép';
+    }
     setTimeout(() => { button.textContent = label; }, 1400);
   });
 });

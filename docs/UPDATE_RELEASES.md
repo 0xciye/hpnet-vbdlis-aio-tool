@@ -1,8 +1,8 @@
 # Signed Windows update releases
 
-Production clients consume a signed JSON manifest. The GitHub workflow builds and tests the package, uploads the ZIP and checksum first, verifies their availability, uploads `update-manifest.json` last, and then synchronizes the signed metadata to the VPS control plane.
+Production clients consume a signed JSON manifest from the VPS. The GitHub repository is private: CI builds the installer/ZIP on every commit to `main`, uploads private workflow/release artifacts for the owner, then uploads the verified binaries and manifest to the VPS control plane. Customers never need GitHub access or a GitHub token.
 
-Keep `UPDATE_SIGNING_PRIVATE_KEY_B64` and `RELEASE_PUBLISH_TOKEN` only in the release environment. The launcher contains only the Ed25519 public key. Never publish the manifest before its package is available.
+Keep `UPDATE_SIGNING_PRIVATE_KEY_B64` and `RELEASE_PUBLISH_TOKEN` only in the release environment. The launcher contains only the Ed25519 public key. The `/api/v1/updates/releases/upload` endpoint stores both binaries first and publishes the VPS release only after size/SHA-256 validation.
 
 The workflow verifies every generated manifest against the public key bundled in
 `src/update_config.json` before uploading any release asset. A private-key rotation must therefore

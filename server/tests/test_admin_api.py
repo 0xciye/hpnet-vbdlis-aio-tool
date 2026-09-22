@@ -224,7 +224,7 @@ def test_license_listing_reads_legacy_payment_cipher_after_key_rotation(tmp_path
     app.dependency_overrides.clear()
 
 
-def test_admin_can_hide_license_and_history_is_retained(tmp_path, monkeypatch):
+def test_admin_can_hard_delete_license_and_history_is_retained(tmp_path, monkeypatch):
     client, factory = setup_admin_api(tmp_path, monkeypatch)
     headers = login(client)
     product = client.post("/api/v1/admin/products", headers=headers, json={
@@ -237,14 +237,13 @@ def test_admin_can_hide_license_and_history_is_retained(tmp_path, monkeypatch):
     license_id = created["id"]
     deleted = client.post(f"/api/v1/admin/licenses/{license_id}/delete", headers=headers)
     assert deleted.status_code == 200
-    assert deleted.json() == {"id": license_id, "status": "REVOKED", "deleted": True}
+    assert deleted.json() == {"id": license_id, "status": "DELETED", "deleted": True}
     assert client.get("/api/v1/admin/licenses", headers=headers).json() == []
     assert client.post(f"/api/v1/admin/licenses/{license_id}/delete", headers=headers).status_code == 404
     with factory() as session:
-        item = session.get(License, license_id)
-        assert item.status == "REVOKED" and item.deleted_at is not None
+        assert session.get(License, license_id) is None
         assert session.scalar(select(AuditLog).where(
-            AuditLog.target_id == license_id, AuditLog.action == "LICENSE_HIDDEN"))
+            AuditLog.target_id == license_id, AuditLog.action == "LICENSE_DELETED"))
     app.dependency_overrides.clear()
 
 

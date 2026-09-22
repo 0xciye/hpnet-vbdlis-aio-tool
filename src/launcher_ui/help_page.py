@@ -28,7 +28,7 @@ def guide_html(sources):
         parts.append(f'<h1><a name="{anchor}"></a>{escape(title)}</h1>')
         try: text=path.read_text(encoding="utf-8-sig")
         except OSError:
-            text="Không đọc được tài liệu hướng dẫn. Hãy giải nén lại đầy đủ gói release và giữ thư mục _internal cạnh EXE."
+            text="Không đọc được tài liệu hướng dẫn. Hãy cài lại Setup.exe từ https://ciyetools.me/download hoặc chọn Sửa chữa cài đặt trong launcher."
         texts.append(text)
         for number,line in enumerate(text.splitlines()):
             stripped=line.strip()

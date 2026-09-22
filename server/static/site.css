@@ -145,7 +145,7 @@ p { margin: 0 0 18px; }
 .buy-layout { max-width: 1050px; }
 .buy-error { margin-bottom: 20px; padding: 14px 18px; color: #8c1d18; background: #fff0ef; border: 1px solid #f2c1bd; border-radius: 12px; }
 .pricing-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 20px; }
-.price-card { position: relative; min-height: 220px; padding: 28px; display: flex; flex-direction: column; border: 2px solid var(--line); border-radius: 20px; background: white; cursor: pointer; transition: .18s ease; }
+.price-card { position: relative; min-height: 220px; padding: 28px; display: flex; flex-direction: column; border: 2px solid var(--line); border-radius: 20px; background: white; cursor: pointer; transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease; }
 .price-card:hover { border-color: #99b9f7; transform: translateY(-2px); box-shadow: var(--shadow); }
 .price-card input { position: absolute; opacity: 0; }
 .price-card:has(input:checked) { border-color: var(--primary); box-shadow: 0 15px 35px rgba(21,94,239,.13); }
@@ -235,6 +235,9 @@ p { margin: 0 0 18px; }
   outline: 3px solid #7aa7ff;
   outline-offset: 2px;
 }
+:where(a, button, input, select, textarea, summary) { touch-action: manipulation; }
+:where(h1, h2, h3, h4, h5, h6)[id] { scroll-margin-top: 96px; }
+.countdown-box strong, .money, table { font-variant-numeric: tabular-nums; }
 .nav a, .button, button, .copy-inline { transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease; }
 .button:hover { transform: translateY(-1px); }
 .button:active, button:active { transform: translateY(0); }

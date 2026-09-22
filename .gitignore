@@ -43,6 +43,7 @@ du_lieu_dang_nhap_vneid/
 nhat_ky/
 logs/
 *.log
+*.db
 trang_thai_da_up.json
 ket_qua_quet_moi_nhat.json
 cookies.json
@@ -116,3 +117,6 @@ Desktop.ini
 # Local pytest work directories
 /.test-*/
 /.pytest-sepay-*/
+/.pytest-*/
+/.codex-*.tar
+skills-lock.json

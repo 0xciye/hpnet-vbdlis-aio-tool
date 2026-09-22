@@ -1,9 +1,9 @@
 HPNET & VBDLIS AIO TOOL — QUY TRÌNH VẬN HÀNH
 
 1. KHỞI CHẠY LAUNCHER
-Giải nén toàn bộ gói ZIP vào thư mục có quyền ghi, sau đó chạy HPNET & VBDLIS Tools.exe.
-LƯU Ý: Luôn giữ thư mục _internal nằm cạnh file EXE. Không chạy phần mềm trực tiếp trong ZIP và không di chuyển riêng file EXE ra Desktop.
-Nếu cần mở nhanh từ Desktop, hãy tạo shortcut đến file EXE trong thư mục đã giải nén.
+Tải bộ cài Setup.exe từ https://ciyetools.me/download và chạy bằng quyền quản trị khi Windows hỏi.
+Không cần tải ZIP hoặc tự giải nén. Bộ cài tự đặt launcher và thư mục _internal đúng vị trí.
+Nếu cần hỗ trợ cập nhật, mở launcher và chọn Hướng dẫn hoặc Sửa chữa cài đặt.
 Launcher hiện có 10 công cụ đang hoạt động. Chọn thẻ công cụ phù hợp với công việc cần thực hiện.
 Mỗi công cụ mở trong cửa sổ nghiệp vụ riêng. Mở lại một công cụ Python đang chạy sẽ đưa cửa sổ đó lên trước và giữ nguyên nội dung đang nhập.
 

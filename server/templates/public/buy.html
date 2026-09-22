@@ -5,7 +5,7 @@
 <main id="main-content" tabindex="-1">
   <section class="page-hero"><div class="container"><p class="eyebrow">Thanh toán tự động</p><h1>Chọn gói sử dụng</h1><p class="lead">Mỗi yêu cầu có mã chuyển khoản riêng và hiệu lực 10 phút. Hệ thống tự xác nhận ngay khi SePay báo giao dịch thành công.</p></div></section>
   <section class="section"><div class="container buy-layout">
-    {% if error %}<div class="buy-error">{{ error }}</div>{% endif %}
+    {% if error %}<div class="buy-error" role="alert">{{ error }}</div>{% endif %}
     {% if not sepay_enabled %}<div class="empty"><h2>Thanh toán tự động đang tạm đóng</h2><p>Hệ thống đang cập nhật cấu hình thanh toán. Vui lòng quay lại sau hoặc liên hệ hỗ trợ.</p><a class="button" href="/support">Liên hệ hỗ trợ</a></div>
     {% elif plans %}<form method="post" action="/buy" class="buy-form" data-submit-once>
       <input type="hidden" name="request_token" value="{{ request_token }}">

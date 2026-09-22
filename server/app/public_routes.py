@@ -106,3 +106,25 @@ def release_file(release_id: str, kind: str):
             raise HTTPException(404)
         media_type = "application/vnd.microsoft.portable-executable" if kind == "installer" else "application/zip"
         return FileResponse(path, media_type=media_type, filename=filename)
+
+
+@router.get("/releases/by-version/{product_code}/{channel}/{version}/{kind}")
+def release_file_by_version(product_code: str, channel: str, version: str, kind: str):
+    """Stable public binary route used by signed manifests from private CI."""
+    if kind not in {"installer", "update"} or channel not in {"stable", "beta", "internal"}:
+        raise HTTPException(404)
+    with SessionLocal() as session:
+        release = session.scalar(select(UpdateRelease).join(Product).where(
+            Product.code == product_code.strip().upper(),
+            UpdateRelease.channel == channel,
+            UpdateRelease.version == version,
+            UpdateRelease.status.in_((ReleaseStatus.PUBLISHED, "ACTIVE")),
+        ))
+        if not release:
+            raise HTTPException(404)
+        filename = release.installer_filename if kind == "installer" else release.package_filename
+        path = stored_path(release.id, kind)
+        if not filename or not path.is_file():
+            raise HTTPException(404)
+        media_type = "application/vnd.microsoft.portable-executable" if kind == "installer" else "application/zip"
+        return FileResponse(path, media_type=media_type, filename=filename)

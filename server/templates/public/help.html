@@ -1,15 +1,40 @@
 {% extends "public/base.html" %}
-{% block title %}Hướng dẫn - HPNet VBDLIS{% endblock %}
+{% block title %}Hướng dẫn sử dụng - HPNet VBDLIS{% endblock %}
+{% block description %}Hướng dẫn tải, cài đặt, kích hoạt, sử dụng công cụ và cập nhật HPNet VBDLIS trên Windows.{% endblock %}
 {% block content %}
-<main id="main-content" tabindex="-1"><section class="page-hero"><div class="container"><p class="eyebrow">Hướng dẫn</p><h1>Bắt đầu sử dụng</h1><p class="lead">Các bước cơ bản được viết ngắn gọn, không dùng thuật ngữ kỹ thuật.</p></div></section>
-<section class="section soft"><div class="container faq">
-  <details open><summary>Tôi tải phần mềm ở đâu?</summary><p>Mở trang <a href="/download">Tải xuống</a> và nhấn “Tải xuống cho Windows”.</p></details>
-  <details><summary>Có cần giải nén không?</summary><p>Không. Bạn chỉ cần mở file .exe vừa tải và làm theo hướng dẫn cài đặt.</p></details>
-  <details><summary>Phần mềm hỗ trợ Windows nào?</summary><p>Windows 10 và Windows 11 bản 64-bit trên máy tính dùng bộ xử lý AMD64/x86-64.</p></details>
-  <details><summary>Làm thế nào để kích hoạt bản quyền?</summary><p>Khi mở phần mềm lần đầu, nhập mã bản quyền cá nhân. Phần mềm sẽ ghi nhớ thiết bị sau khi kích hoạt thành công.</p></details>
-  <details><summary>Phần mềm có tự cập nhật không?</summary><p>Có. Khi có phiên bản mới, màn hình khởi động sẽ hướng dẫn bạn cập nhật.</p></details>
-  <details><summary>Thay máy tính thì phải làm gì?</summary><p>Liên hệ hỗ trợ để giải phóng thiết bị cũ trước khi kích hoạt trên máy mới.</p></details>
-  <details><summary>Tôi muốn thêm tính năng thì liên hệ ở đâu?</summary><p>Hãy gửi mô tả ngắn gọn tại trang <a href="/support">Hỗ trợ</a>. Các yêu cầu phù hợp sẽ được xem xét cho bản cập nhật sau.</p></details>
-  <details><summary>Tôi muốn đề xuất một phần mềm mới thì làm thế nào?</summary><p>Bạn có thể gửi ý tưởng trực tiếp qua kênh được công khai tại trang <a href="/support">Hỗ trợ</a>.</p></details>
-</div></section></main>
+<main id="main-content" tabindex="-1">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Hướng dẫn sử dụng</p><h1>Bắt đầu với HPNet VBDLIS</h1><p class="lead">Làm theo từng bước dưới đây. Bạn không cần cài Python, giải nén ZIP hay dùng dòng lệnh.</p></div></section>
+  <section class="section soft"><div class="container faq">
+    <details open><summary>1. Tải phần mềm</summary><p>Mở trang <a href="/download">Tải xuống</a>, chọn <strong>Tải xuống cho Windows</strong> và chờ file bộ cài đuôi <strong>.exe</strong> tải xong. Website tự cung cấp bản ổn định mới nhất cho Windows 10/11 64-bit.</p></details>
+    <details><summary>2. Cài đặt</summary><p>Mở file <strong>HPNet-VBDLIS-Setup.exe</strong>, xác nhận khi Windows hỏi và làm theo màn hình cài đặt. Phần mềm được cài vào Program Files và tạo lối tắt ngoài màn hình; không cần giải nén.</p></details>
+    <details><summary>3. Mở phần mềm</summary><p>Nhấp đúp lối tắt <strong>HPNET &amp; VBDLIS Tools</strong>. Màn hình chính hiển thị ô tìm kiếm, nhóm Chuẩn bị hồ sơ, nhóm Tác nghiệp HPNet và trạng thái bản quyền.</p></details>
+    <details><summary>4. Kích hoạt bản quyền</summary><p>Chọn khu vực <strong>Bản quyền sử dụng</strong>, nhập nguyên mã đã nhận rồi chọn <strong>Kích hoạt</strong>. Khi thành công, phần mềm hiển thị trạng thái đang hoạt động và ghi nhớ máy này. Mỗi mã mặc định dùng cho 1 máy; nếu đổi máy, liên hệ hỗ trợ để đặt lại khóa máy.</p></details>
+  </div></section>
+
+  <section class="section"><div class="container">
+    <div class="section-head center"><p class="eyebrow">Công cụ hiện có</p><h2>Chọn đúng công cụ cho công việc</h2><p class="lead">Luôn đọc phần xem trước và cảnh báo trước khi tạo hoặc thay đổi file.</p></div>
+    <div class="cards">
+      <article class="card"><h3>Tạo thông báo đất đai</h3><p>Chọn Excel và mẫu Word, xác nhận trang tính/dòng tiêu đề, đối chiếu cột, nhập thông tin, kiểm tra dữ liệu và tạo 1 bản xem trước trước khi xuất hàng loạt.</p></article>
+      <article class="card"><h3>Chuẩn bị hồ sơ VBDLIS</h3><p>Chọn Excel nguồn, xác nhận cột được nhận diện, nhập mã đơn vị hành chính và địa chỉ, kiểm tra/xem trước rồi mới tạo Excel kết quả.</p></article>
+      <article class="card"><h3>Kiểm tra dữ liệu upload VBDLIS</h3><p>Đối chiếu Excel nguồn, Excel upload, TBXN/DDK và chữ ký PDF theo từng tờ/thửa; mở thư mục kết quả để xử lý nhóm lỗi.</p></article>
+      <article class="card"><h3>Kiểm tra thửa đất trùng</h3><p>Chọn Excel, cấu hình cột tờ/thửa, quét xem trước và chỉ xác nhận xử lý khi danh sách trùng đã đúng.</p></article>
+      <article class="card"><h3>Chuẩn hóa họ tên &amp; ngày sinh</h3><p>Chọn file Excel và cột cần chuẩn hóa. Công cụ giữ nguyên dữ liệu chưa đủ điều kiện thay vì tự đoán.</p></article>
+      <article class="card"><h3>Đặt tên hồ sơ tự động</h3><p>Chọn Excel và thư mục tài liệu nguồn, ánh xạ họ tên/tờ/thửa, xem trước kết quả rồi sao chép sang thư mục đích.</p></article>
+      <article class="card"><h3>Làm sạch tệp PDF</h3><p>Chọn thư mục PDF, quy tắc hậu tố, quét xem trước rồi xác nhận đổi tên hoặc chuyển file không dùng đến vào Thùng rác.</p></article>
+      <article class="card"><h3>PDF Downloader</h3><p>Chọn bộ lọc văn bản đi, quy tắc tên PDF và thư mục lưu; đăng nhập VNeID trong Edge khi được yêu cầu rồi kiểm tra nhật ký tải.</p></article>
+      <article class="card"><h3>Upload Dự Thảo</h3><p>Chọn thư mục Word, nhập trích yếu và người duyệt, chạy kiểm tra trước rồi mới xác nhận tải lên HPNet.</p></article>
+      <article class="card"><h3>Duyệt Dự Thảo</h3><p>Nhập 1 hoặc nhiều trích yếu cần tìm, kiểm tra danh sách văn bản/người nhận và xác nhận chuyển duyệt.</p></article>
+    </div>
+  </div></section>
+
+  <section class="section soft"><div class="container faq">
+    <div class="section-head center"><p class="eyebrow">Thanh toán &amp; cập nhật</p><h2>Các bước sau khi bắt đầu sử dụng</h2></div>
+    <details><summary>5. Mua hoặc gia hạn mã</summary><p>Tại trang <a href="/buy">Mua mã bản quyền</a>, chọn gói, nhập tên, số điện thoại, email và số lượng mã. Quét QR trong 10 phút, chuyển đúng số tiền và giữ nguyên nội dung. Sau khi SePay xác nhận, mã hiển thị trên trang kết quả và được gửi tới email đã nhập.</p></details>
+    <details><summary>6. Cập nhật phần mềm</summary><p>Launcher tự kiểm tra bản mới. Khi có cập nhật, phần mềm tải về vùng tạm, kiểm tra tính toàn vẹn, cài đặt và mở lại. Nếu cập nhật bắt buộc, hãy hoàn tất cập nhật trước khi mở công cụ. Không tải ZIP và không chép đè file thủ công.</p></details>
+    <details><summary>7. Không kết nối được Internet</summary><p>Kiểm tra mạng, ngày giờ Windows, VPN/proxy và thử lại. Nếu máy đã có bản quyền hợp lệ, phần mềm có thể tiếp tục offline trong thời hạn được cấp. Khi hết thời hạn offline, cần kết nối lại để xác minh.</p></details>
+    <details><summary>8. Mã không hợp lệ hoặc đã khóa máy</summary><p>Sao chép lại đúng mã, không thêm khoảng trắng. Nếu mã đã dùng trên máy cũ, liên hệ hỗ trợ để đặt lại khóa máy; không mua hoặc chuyển khoản thêm lần nữa chỉ để sửa lỗi kích hoạt.</p></details>
+    <details><summary>9. Không cập nhật được</summary><p>Chọn <strong>Thử lại</strong>, đóng các công cụ HPNet đang mở và bảo đảm ổ đĩa còn đủ dung lượng. Gửi mã lỗi cùng gói chẩn đoán cập nhật cho bộ phận hỗ trợ nếu lỗi lặp lại.</p></details>
+  </div></section>
+  <section class="section"><div class="container"><div class="cta"><div><p class="eyebrow light">Cần trợ giúp?</p><h2>Gửi đúng thông tin để được xử lý nhanh</h2><p>Chuẩn bị ảnh lỗi, tên công cụ, phiên bản phần mềm và thao tác ngay trước khi lỗi xuất hiện.</p></div><div class="cta-actions"><a class="button" href="/support#contact">Mở trang hỗ trợ</a><a class="button ghost" href="/download">Tải bản mới nhất</a></div></div></div></section>
+</main>
 {% endblock %}

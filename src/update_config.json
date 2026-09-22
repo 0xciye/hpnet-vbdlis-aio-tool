@@ -3,8 +3,7 @@
   "product": "HPNET-VBDLIS",
   "channel": "stable",
   "manifest_urls": [
-    "https://license.ciyetools.me/api/v1/updates/HPNET-VBDLIS/stable/manifest",
-    "https://github.com/0xciye/hpnet-vbdlis-aio-tool/releases/latest/download/update-manifest.json"
+    "https://license.ciyetools.me/api/v1/updates/HPNET-VBDLIS/stable/manifest"
   ],
   "public_key": "2iEzW+rnLcgB08XeRlFYd3CbTL1KwV21VFX2/lLS8p8=",
   "timeout_seconds": 12

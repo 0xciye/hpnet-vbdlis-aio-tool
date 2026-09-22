@@ -1,12 +1,10 @@
 name: Build and publish Windows update
 
 on:
-  # A version tag builds and publishes the installer, update ZIP, checksum and
-  # signed manifest automatically. Manual dispatch remains available for a
-  # controlled rebuild.
+  # Every commit to main gets a reproducible Windows build. GitHub stays private;
+  # customer downloads are uploaded to the VPS control plane below.
   push:
-    tags:
-      - 'v*'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -118,6 +116,15 @@ jobs:
           "INSTALLER_SHA256=$((Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" |
             Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
+      - name: Keep build artifacts on the workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: hpnet-windows-${{ env.RELEASE_ID }}
+          if-no-files-found: error
+          path: |
+            release/HPNet.VBDLIS.AIO.Tool.zip
+            release/**/*.exe
+
       - name: Prepare release notes
         shell: pwsh
         run: |
@@ -138,7 +145,7 @@ jobs:
         run: |
           $zip = Join-Path $PWD 'release\HPNet.VBDLIS.AIO.Tool.zip'
           $manifest = Join-Path $PWD 'release\update-manifest.json'
-          $packageUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_ID/HPNet.VBDLIS.AIO.Tool.zip"
+          $packageUrl = "https://license.ciyetools.me/releases/by-version/HPNET-VBDLIS/stable/$($env:RELEASE_ID)/update"
           .\.venv\Scripts\python.exe tools\sign_update_manifest.py `
             --package $zip --package-url $packageUrl `
             --notes-file $env:RELEASE_NOTES_PATH --output $manifest `
@@ -159,7 +166,7 @@ jobs:
           print("RELEASE_PUBLIC_KEY_MATCH_PASS")
           '@
 
-      - name: Publish package before manifest
+      - name: Publish private GitHub release assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -181,24 +188,21 @@ jobs:
             --repo $env:GITHUB_REPOSITORY --clobber
           $assets = gh release view $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
           if ($assets -notcontains 'update-manifest.json') { throw 'Manifest chưa được tải lên.' }
-          gh release edit $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --draft=false --latest
-
-      - name: Synchronize release to production control plane
+      - name: Upload verified release to VPS customer update channel
         shell: pwsh
         env:
           RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
         run: |
+          $manifestPath = Join-Path $PWD 'release\update-manifest.json'
+          $zip = Join-Path $PWD 'release\HPNet.VBDLIS.AIO.Tool.zip'
+          $installer = $env:INSTALLER_PATH
+          $form = @{
+            manifest = Get-Content -LiteralPath $manifestPath -Raw
+            installer = Get-Item -LiteralPath $installer
+            update_package = Get-Item -LiteralPath $zip
+          }
           $headers = @{ Authorization = "Bearer $env:RELEASE_PUBLISH_TOKEN" }
-          $manifest = Get-Content -LiteralPath 'release\update-manifest.json' -Raw | ConvertFrom-Json
-          $body = @{
-            manifest = $manifest
-            installer = @{
-              url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_ID/$env:INSTALLER_NAME"
-              filename = $env:INSTALLER_NAME
-              size = [int64]$env:INSTALLER_SIZE
-              sha256 = $env:INSTALLER_SHA256
-            }
-          } | ConvertTo-Json -Depth 20
           Invoke-RestMethod -Method Post `
-            -Uri 'https://license.ciyetools.me/api/v1/updates/releases/publish' `
-            -Headers $headers -ContentType 'application/json' -Body $body | Out-Null
+            -Uri 'https://license.ciyetools.me/api/v1/updates/releases/upload' `
+            -Headers $headers -Form $form | Out-Null
+          gh release edit $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --draft=false --latest

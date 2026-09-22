@@ -53,8 +53,8 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     page, csrf = web_login(client)
     assert "Bảng quản trị HPNet" in page.text
     assert "Mã tự động theo tiền tố" in page.text
-    assert "HWID" not in page.text
-    assert "Tiền tố, ví dụ MAODIEN" in page.text
+    assert "1 key / 1 máy" in page.text
+    assert 'placeholder="Ví dụ: MAODIEN…"' in page.text
     assert page.headers["Cache-Control"] == "no-store"
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
 
@@ -102,11 +102,11 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
 
     page = client.get("/admin")
     assert "Tổ chức / khách hàng" not in page.text
-    assert "Xóa mã" in page.text
+    assert "Xóa vĩnh viễn" in page.text
     assert "Nhật ký quản trị gần đây" in page.text
     assert "PC Dashboard" in page.text
-    assert '<code class="license-key">CUSTOM-COMMERCIAL-KEY</code>' in page.text
-    assert "Đặt lại khóa máy" in page.text
+    assert '<code class="license-key" translate="no">CUSTOM-COMMERCIAL-KEY</code>' in page.text
+    assert "Reset HWID" in page.text
     updated = client.post(f"/admin/organizations/{organization.id}", data={
         "csrf": csrf, "organization_name": "TEST UBND Xã cập nhật",
         "province": "Hải Phòng", "district": "", "commune": "Xã kiểm thử",
@@ -126,14 +126,12 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
         "csrf": csrf,
     }, follow_redirects=False)
     assert deleted.status_code == 303
-    assert "Đã xóa key khỏi danh sách" in unquote(deleted.headers["location"])
+    assert "Đã xóa vĩnh viễn key" in unquote(deleted.headers["location"])
     page = client.get("/admin")
     assert "CUSTOM-COMMERCIAL-KEY" not in page.text
     with factory() as session:
-        item = session.get(License, license_id)
-        assert item.status == "REVOKED"
-        assert item.deleted_at is not None
-        assert any(log.action == "LICENSE_HIDDEN" and log.target_id == license_id
+        assert session.get(License, license_id) is None
+        assert any(log.action == "LICENSE_DELETED" and log.target_id == license_id
                    for log in session.scalars(select(AuditLog)))
 
 
@@ -155,6 +153,25 @@ def test_admin_can_create_multiple_generated_keys(tmp_path, monkeypatch):
         assert session.query(License).count() == 3
         assert all(item.device_policy == DevicePolicy.DEVICE_LOCKED
                    for item in session.scalars(select(License)))
+
+
+def test_admin_can_choose_unlimited_hwid_policy(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    _, csrf = web_login(client)
+    product = Product(code="POLICY", name="Policy product")
+    with factory.begin() as session:
+        session.add(product)
+        session.flush()
+        product_id = product.id
+    response = client.post("/admin/licenses", data={
+        "csrf": csrf, "product_id": product_id, "duration_days": "30",
+        "custom_key": "CIYE-UNLIMITED", "device_policy": "UNLIMITED",
+    })
+    assert response.status_code == 200
+    with factory() as session:
+        item = session.scalar(select(License))
+        assert item.device_policy == DevicePolicy.UNLIMITED
+    assert "Không khóa HWID" in client.get("/admin").text
 
 
 def test_read_only_dashboard_hides_controls_and_server_rejects_forged_form(tmp_path, monkeypatch):
@@ -239,7 +256,7 @@ def test_web_admin_sees_short_custom_key_in_full(tmp_path, monkeypatch):
     assert created.status_code == 200
     assert 'value="CIYE"' in created.text
     dashboard = client.get("/admin")
-    assert '<code class="license-key">CIYE</code>' in dashboard.text
+    assert '<code class="license-key" translate="no">CIYE</code>' in dashboard.text
     assert "••••-CIYE" not in dashboard.text
 
 
@@ -260,7 +277,7 @@ def test_web_admin_manages_exact_and_perpetual_expiration(tmp_path, monkeypatch)
         "device_policy": "DEVICE_LOCKED",
     })
     assert created.status_code == 200
-    assert "Chuyển thành vĩnh viễn" in client.get("/admin").text
+    assert "Vĩnh viễn (lifetime)" in client.get("/admin").text
     with factory() as session:
         item = session.scalar(select(License).where(License.license_key_hint.endswith("-WEB")))
         license_id = item.id
@@ -284,6 +301,15 @@ def test_web_admin_manages_exact_and_perpetual_expiration(tmp_path, monkeypatch)
         item = session.get(License, license_id)
         assert item.license_type == "PERPETUAL"
         assert item.expires_at is None
+
+    back_to_term = client.post(f"/admin/licenses/{license_id}/renew", data={
+        "csrf": csrf, "renewal_mode": "days", "days": "45",
+    }, follow_redirects=False)
+    assert back_to_term.status_code == 303
+    with factory() as session:
+        item = session.get(License, license_id)
+        assert item.license_type == "TERM"
+        assert item.expires_at is not None
 
 
 def test_web_duplicate_key_returns_admin_message_instead_of_500(tmp_path, monkeypatch):
