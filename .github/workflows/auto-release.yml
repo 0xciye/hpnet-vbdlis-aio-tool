@@ -197,6 +197,7 @@ jobs:
       - name: Upload verified release to VPS customer update channel
         shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
         run: |
           $manifestPath = Join-Path $PWD 'release\update-manifest.json'
