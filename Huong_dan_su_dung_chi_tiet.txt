@@ -1,145 +1,114 @@
-TÀI LIỆU HƯỚNG DẪN SỬ DỤNG - BỘ CÔNG CỤ TỰ ĐỘNG HÓA HPNET & VBDLIS
+HƯỚNG DẪN SỬ DỤNG HPNET & VBDLIS TOOLS
 
-=======================================================
-HƯỚNG DẪN KHỞI CHẠY HỆ THỐNG
-- Thực hiện giải nén toàn bộ thư mục lưu trữ ZIP vào hệ thống máy tính.
-- Khởi chạy tập tin "HPNET & VBDLIS Tools.exe".
-- Tại màn hình Bảng điều khiển chính (Dashboard), kích chọn tiện ích cần dùng dựa trên hướng dẫn nghiệp vụ tương ứng dưới đây:
-=======================================================
+1. TẢI PHẦN MỀM
 
-0. TẠO THÔNG BÁO ĐẤT ĐAI TỪ EXCEL
-- Ở bước “Chọn file”, chọn Excel và mẫu Word. Phần dưới trang có ảnh tham khảo hai trang chứa placeholder; bấm “Mở ảnh mẫu để xem rõ” để biết dữ liệu nào lấy từ Excel và dữ liệu nào phải nhập ở bước Thông tin thông báo.
-- Mẫu chuẩn đã được sửa khoảng cách từ tại các dòng placeholder nhưng giữ nguyên font, cỡ chữ, bảng, lề, header/footer và nội dung pháp lý.
-- Đi đủ quy trình: chọn trang tính/tiêu đề, đối chiếu cột, nhập thông tin, kiểm tra dữ liệu, tạo một bản xem trước, xác nhận rồi mới tạo hàng loạt.
-- Nếu chỉ cần chạy dữ liệu mới bổ sung, nhập đủ “Dòng bắt đầu xử lý” và “Dòng kết thúc xử lý” ở bước 2. Khoảng dòng tính theo số dòng thực tế trong Excel và bao gồm cả hai đầu; để trống cả hai ô để giữ cách xử lý toàn bộ file như trước.
-- Ở bước 4, “Ngày thông báo mặc định” áp dụng cho mọi số chưa có ngày riêng. Khi dùng “Danh sách số”, có thể để trống ô Danh sách số rồi bấm “+ Thêm số hoặc khoảng số”, nhập trực tiếp các số còn thiếu ở bên trái và chọn ngày ở bên phải. Các nhóm sẽ trở thành danh sách chạy theo thứ tự từ trên xuống và không được trùng số.
-- Ví dụ: nhóm `397-398,401-410` chọn 22/08/2026; nhóm `543,735,777-778,799` chọn 25/08/2026. Nếu vẫn nhập ô Danh sách số theo cách cũ, các nhóm chỉ được chứa số có trong danh sách và số chưa có nhóm dùng ngày mặc định. Nếu một file lỗi và số chưa được dùng, ngày vẫn đi theo chính số đó khi số được cấp cho file hợp lệ tiếp theo.
-- Ảnh placeholder chỉ dùng để hướng dẫn vị trí. Bản Word xem trước ở bước 6 mới là file cần kiểm tra nội dung thực tế trước khi xác nhận.
-- Diện tích sử dụng chung không cần nhập: phần mềm luôn lấy đúng bằng Diện tích của từng thửa trong Excel. Diện tích sử dụng riêng vẫn là ô không bắt buộc và có thể để trống hoặc điền dấu chấm.
-- Mỗi thửa dùng diện tích của chính dòng Excel đó. Nếu diện tích trống hoặc không hợp lệ, thửa bị bỏ qua và nhật ký ghi rõ lỗi; phần mềm không tự lấy diện tích từ thửa khác.
-- Cấu hình cũ từng lưu giá trị “Diện tích sử dụng chung” sẽ được bỏ qua. Lựa chọn “Điền ....” chỉ áp dụng cho các ô không bắt buộc còn lại, không ghi đè diện tích sử dụng chung.
+- Mở https://ciyetools.me/download.
+- Chọn “Tải xuống cho Windows”.
+- Website cung cấp một file Setup.exe cho Windows 10/11 64-bit.
+- Không tải ZIP và không cần giải nén.
 
-CÁC TRƯỜNG HỢP CẤP SỐ THƯỜNG GẶP
-- Số liên tục: chọn “Số bắt đầu”, nhập số đầu tiên; ứng dụng tăng dần sau mỗi file tạo thành công.
-- Số thiếu rời rạc nhưng cùng ngày: chọn “Danh sách số”, nhập ví dụ `397-398,401-410`; để ngày cần dùng ở “Ngày thông báo mặc định”.
-- Số thiếu rời rạc và khác ngày: để trống “Danh sách số”, thêm từng dòng số/khoảng số và ngày; ứng dụng chạy theo thứ tự các dòng từ trên xuống.
-- Có cả Danh sách số và nhóm ngày: nhóm ngày chỉ được chứa số đã có trong Danh sách số; số không thuộc nhóm dùng ngày mặc định.
-- Số bị lặp hoặc nằm trong hai nhóm: ứng dụng báo lỗi trước khi tạo; xóa số trùng rồi kiểm tra lại.
-- Không nhập Danh sách số và cũng không có nhóm: ứng dụng yêu cầu bổ sung số.
-- Hết danh sách nhưng còn hồ sơ: hồ sơ còn lại ghi “HẾT SỐ THÔNG BÁO”. Bật “Tiếp tục” nếu muốn cấp tiếp và nhập số tiếp nối lớn hơn mọi số đã khai báo.
-- Hồ sơ lỗi, file đã tồn tại hoặc không ghi được Word: không dùng mất số; số và ngày đó được giữ cho hồ sơ hợp lệ tiếp theo.
-- Số khai báo nhiều hơn hồ sơ hợp lệ: các số còn thừa không được sử dụng.
-- Luôn xem trước một file và kiểm tra nhật ký sau khi chạy để đối chiếu số, ngày, dòng Excel và lý do bỏ qua.
+2. CÀI ĐẶT
 
-CÁC TÌNH HUỐNG CÓ THỂ XẢY RA KHI TẠO THÔNG BÁO
+- Mở file HPNet-VBDLIS-Setup.exe vừa tải.
+- Chọn Có nếu Windows yêu cầu xác nhận.
+- Làm theo màn hình cài đặt. Lối tắt “HPNET & VBDLIS Tools” được tạo ngoài màn hình.
+- File chương trình nằm trong Program Files; cấu hình, license và dữ liệu cá nhân được lưu riêng.
 
-A. Chọn file, trang tính và phạm vi dòng
-- Không đọc được Excel hoặc mẫu Word: chọn lại đúng file .xlsx/.docx, đóng file nếu đang bị khóa và kiểm tra quyền truy cập.
-- Chọn sai dòng tiêu đề hoặc số tầng tiêu đề: tên cột sẽ sai hoặc không hiện ở bước Đối chiếu cột; quay lại bước 2 và chọn đúng dòng chứa tên cột.
-- Để trống cả hai ô dòng bắt đầu/kết thúc: ứng dụng xử lý toàn bộ dữ liệu sau tiêu đề như trước.
-- Chỉ nhập một trong hai ô: ứng dụng không chạy và yêu cầu nhập đủ cả hai.
-- Dòng bắt đầu lớn hơn dòng kết thúc, nằm trong phần tiêu đề hoặc vượt dòng cuối có dữ liệu: ứng dụng báo rõ giới hạn cần sửa.
-- Excel hoặc mẫu Word bị thay đổi sau khi kiểm tra/xem trước: ứng dụng yêu cầu kiểm tra và xem trước lại để tránh tạo theo dữ liệu cũ.
+3. MỞ PHẦN MỀM
 
-B. Đối chiếu cột và dữ liệu nguồn
-- Cột bắt buộc chưa chọn, cột không tồn tại hoặc một cột bị gán cho nhiều trường: ứng dụng dừng ở bước kiểm tra; quay lại bước 3 để đối chiếu lại.
-- Dòng trống, dòng “Tổng DT” hoặc dòng chỉ có tên nhưng chưa có thông tin thửa: được bỏ qua, không tạo Word và không dùng số.
-- Dòng thửa để trống tên hộ có thể dùng tên và giấy tờ của hộ gần nhất phía trên. Nếu ô tên phía trên bị lỗi công thức/#REF! hoặc chưa có tên hợp lệ thì không được kế thừa.
-- Thiếu họ tên, giấy tờ nhân thân, số tờ, số thửa hoặc diện tích: thửa bị bỏ qua; báo cáo ghi đúng dòng/ô cần sửa và không dùng số.
-- Số tờ, số thửa hoặc diện tích không hợp lệ: thửa bị ghi “LỖI DỮ LIỆU”; không tự lấy giá trị từ dòng khác.
-- Hai hay nhiều dòng trùng cùng tờ/thửa: toàn bộ nhóm trùng bị bỏ qua để tránh tạo lặp; nhật ký liệt kê các dòng liên quan.
-- Hai thửa tạo ra cùng tên file sau khi làm sạch ký tự: cả trường hợp xung đột được ghi “TRÙNG TÊN FILE”; không tạo file và không dùng số.
+- Nhấp đúp lối tắt “HPNET & VBDLIS Tools”.
+- Launcher hiển thị ô tìm kiếm, nhóm Chuẩn bị hồ sơ, nhóm Tác nghiệp HPNet và trạng thái bản quyền.
+- Có thể nhập tên công cụ vào ô tìm kiếm để mở nhanh.
 
-C. Thông tin thông báo và mẫu Word
-- Ô có dấu * bị bỏ trống hoặc chỉ có dấu chấm: ứng dụng báo “Cần nhập” và chưa cho tạo.
-- Ô không bắt buộc để trống: Word để trống hoặc điền “....” theo lựa chọn ở bước 4.
-- Diện tích sử dụng chung luôn bằng diện tích của chính thửa đang xử lý. Không cần nhập và cấu hình cũ của trường này không được dùng.
-- Mẫu thiếu placeholder bắt buộc, còn placeholder chưa điền hoặc không phải DOCX hợp lệ: ứng dụng dừng và báo lỗi mẫu; chọn lại mẫu chuẩn rồi xem trước lại.
+4. KÍCH HOẠT BẢN QUYỀN
 
-D. Xem trước, tạo hàng loạt và dừng tác vụ
-- Sau khi đã xem trước mà thay đổi file, ánh xạ, thông tin hoặc cách cấp số: bản xác nhận cũ mất hiệu lực; phải tạo và xác nhận bản xem trước mới.
-- File đích đã tồn tại: ứng dụng không ghi đè; số và ngày chưa dùng được giữ cho hồ sơ hợp lệ tiếp theo.
-- Word không ghi được do thiếu quyền, hết dung lượng, đường dẫn lỗi hoặc file đang mở: nhật ký ghi “LỖI GHI FILE”; số chưa bị dùng và ứng dụng tiếp tục nếu có thể.
-- Không còn số nhưng vẫn còn hồ sơ hợp lệ: các hồ sơ còn lại ghi “HẾT SỐ THÔNG BÁO”; bổ sung số rồi chạy lại sau khi kiểm tra.
-- Số nhiều hơn số hồ sơ hợp lệ: ứng dụng tự kết thúc khi đã duyệt hết dữ liệu; các số dư không được ghi nhận là đã sử dụng.
-- Bấm dừng: ứng dụng dừng an toàn sau phần đang xử lý; các dòng còn lại được ghi “CHƯA XỬ LÝ/ĐÃ DỪNG”, file đã tạo vẫn được giữ.
+- Mở khu vực “Bản quyền sử dụng”.
+- Dán nguyên mã bản quyền đã nhận và chọn Kích hoạt.
+- Khi thành công, launcher hiển thị trạng thái đang hoạt động và ghi nhớ máy hiện tại.
+- Mỗi mã mặc định dùng cho 1 máy. Khi đổi máy, liên hệ hỗ trợ để đặt lại khóa máy cũ.
+- Khi mạng tạm mất, license đã xác minh có thể tiếp tục dùng offline trong thời hạn được cấp.
 
-E. Đọc kết quả và nhật ký
-- “THÀNH CÔNG” nghĩa là DOCX đã được kiểm tra và số/ngày đã được sử dụng cho đúng dòng nguồn.
-- Nhật ký TXT và XLSX nằm trong thư mục “Nhat_ky” ở thư mục đầu ra. Tra theo dòng Excel, hộ, tờ/thửa, số thông báo, trạng thái, loại lỗi và chi tiết.
-- Nếu không xuất được XLSX nhật ký, đọc file TXT và kiểm tra quyền ghi/dung lượng. Nếu không thể ghi tiếp nhật ký, ứng dụng dừng để tránh mất dấu vết.
-- Không gửi nhật ký cho người không có quyền vì nhật ký có thể chứa tên hộ, giấy tờ và thông tin thửa đất.
+5. CÁC CÔNG CỤ HIỆN CÓ
 
-1. HPNet Auto Rename (Tiện ích Nhân bản & Đổi tên tập tin tự động)
-- Chức năng: Đọc, đối soát dữ liệu từ tệp Excel và tự động nhân bản, đổi tên phân loại các tập tin quyết định/chứng nhận (Word/PDF) theo cấu trúc chuẩn: "Mã xã_Số tờ_Số thửa".
-- Thao tác:
-  + Tại Bảng điều khiển, khởi chạy công cụ "Auto Rename".
-  + Tại hạng mục "Dữ liệu Excel", chọn đường dẫn tệp danh sách Excel, cung cấp số thứ tự dòng tiêu đề và chọn lệnh "Đọc dữ liệu".
-  + Tại hạng mục "File Nguồn", điều hướng đến thư mục đang lưu trữ các tài liệu gốc cần xử lý.
-  + Tại hạng mục "Ánh xạ", đối chiếu các trường dữ liệu tương ứng phục vụ phân tích (Họ tên, Số tờ, Số thửa,...). Chọn "Phân tích Match".
-  + Thiết lập "Mã ĐVHC" (Ví dụ: 10930) và cấu hình "Thư mục đích" để tiếp nhận kết quả đầu ra.
-  + Nhấp "Tạo File". Hệ thống sẽ trích xuất và kết tạo danh sách các tập tin đã được chuẩn hóa vào thư mục đích, bảo đảm tính toàn vẹn 100% đối với dữ liệu gốc ban đầu.
+5.1. Tạo thông báo đất đai
+- Đầu vào: Excel nguồn và mẫu Word.
+- Thực hiện: chọn sheet/dòng tiêu đề, đối chiếu cột, nhập thông tin thông báo, kiểm tra dữ liệu, tạo 1 bản xem trước và xác nhận.
+- Kết quả: file Word riêng theo từng hồ sơ cùng nhật ký dòng thành công/bỏ qua/lỗi.
+- Số thông báo là tùy chọn; bỏ chọn để mục này để trống.
 
-2. HPNet PDF Cleaner (Tiện ích Làm sạch và hệ thống hóa tập tin sau ký số)
-- Chức năng: Rà soát, thanh lọc tự động các phiên bản PDF không còn cần thiết. Đồng thời đổi tên hàng loạt cho các tài liệu cần giữ lại theo quy tắc hậu tố do người dùng nhập.
-- Thao tác:
-  + Lựa chọn tiện ích "PDF Cleaner".
-  + Chọn "Chọn..." nhằm trỏ đường dẫn tới thư mục kho chứa văn bản hồ sơ.
-  + Nhập hậu tố cần xóa và hậu tố của file cần đổi tên. Có thể nhập nhiều hậu tố, ngăn cách bằng dấu phẩy; ví dụ xóa ".signed, .ldsigned" và đổi tên ".signed.signed, .ldsigned.signed". Phần mềm tự thêm ".pdf" nếu chưa nhập.
-  + Các hậu tố được ghép theo cặp tương ứng. File ".signed.signed.pdf" sẽ thay cho ".signed.pdf" rồi được đổi tên thành tên gốc chỉ còn ".pdf"; file ".ldsigned.signed.pdf" cũng xử lý tương tự.
-  + Bấm lệnh "Quét / Xem trước". Phần mềm sẽ kiểm đếm và thống kê số lượng hồ sơ hợp lệ.
-  + Bấm lệnh "Thực hiện xử lý". Hệ thống sẽ tự động vô hiệu hóa và luân chuyển các tập tin tài liệu chưa ký vào thư mục Recycle Bin (Thùng rác), hoàn tất quy trình tinh gọn không gian lưu trữ hiệu quả.
+5.2. Chuẩn bị hồ sơ VBDLIS
+- Đầu vào: Excel dữ liệu nguồn.
+- Thực hiện: chọn sheet và tiêu đề, kiểm tra cột tự nhận diện, nhập mã đơn vị hành chính/địa chỉ, chọn Kiểm tra/Xem trước.
+- Chỉ các dòng đủ tờ + thửa được đưa vào xử lý; dòng tổng/cộng dồn được ghi nhận là bỏ qua.
+- CCCD/CMND 9 số không suy luận giới tính. CCCD 12 số dùng mã giới tính/thế kỷ theo quy tắc hiện hành.
+- Kết quả: Excel theo biểu mẫu VBDLIS và báo cáo cảnh báo.
 
-3. VBDLIS Excel Builder (Tiện ích Khởi tạo, đối soát Form chuẩn VBDLIS)
-- Chức năng: Chuyển đổi, chuẩn hóa dữ liệu sang cấu trúc bản ghi khắt khe của hệ thống VBDLIS, hỗ trợ định danh tự động vai trò công dân, và kiểm tra tính hợp lệ về logic nhân khẩu (số CCCD, giới tính...).
-- Thao tác:
-  + Chọn khởi chạy tính năng "Excel Builder".
-  + Tại thẻ chức năng "Dữ liệu", nạp danh sách dữ liệu thô của đơn vị lên phần mềm.
-  + Tại thẻ "Ánh xạ", thiếp lập gán cột dữ liệu đối xứng, hoặc sử dụng chức năng "Tự động phân loại".
-  + Tại thẻ "Kiểm tra & Xuất", chọn chức năng "Kiểm tra quy định hệ thống". Báo cáo lỗi sẽ thông báo chính xác số dòng chứa dữ liệu định danh sai lệch yêu cầu để cán bộ kịp thời chỉnh lý tại tệp gốc.
-  + Sau khi mọi thông tin xác thực vượt yêu cầu hợp lệ, sử dụng lệnh "Khởi tạo Excel" để kết xuất biểu mẫu hoàn chỉnh phục vụ tác vụ đẩy thông tin lên Cơ sở dữ liệu VBDLIS.
+5.3. Kiểm tra dữ liệu upload VBDLIS
+- Đầu vào: Excel upload, tùy chọn Excel nguồn, thư mục TBXN và DDK.
+- Thực hiện: ánh xạ tờ/thửa/chủ hộ/tài liệu, kiểm tra đầu vào rồi Validate Data.
+- Kết quả: READY_TO_UPLOAD, NEED_SIGNATURE, MISSING_OR_INVALID, DOCUMENT_COMPLETE, báo cáo tổng hợp và validation.log.
 
-4. VBDLIS Upload Data Validation
-- Chức năng: Kiểm tra dữ liệu ở cấp hộ + tờ + thửa giữa Excel chuẩn bị upload và các file TBXN/DDK; có thể đối chiếu thêm Excel nguồn; xác minh chữ ký PDF và giữ đủ mọi dòng thành viên.
-- Thao tác:
-  + Chọn Excel VBDLIS, folder TBXN và folder DDK. Nếu không có Excel nguồn, bật chế độ chỉ kiểm tra VBDLIS; nếu có nguồn, chọn Excel nguồn để chạy đối chiếu đầy đủ.
-  + Chọn đúng sheet và dòng tiêu đề tầng 1. Nếu Excel dùng hai tầng tiêu đề, chọn thêm tầng 2; công cụ ghép tên hai tầng để mapping và tự đọc dữ liệu từ dòng ngay sau tầng 2.
-  + Map các cột Chủ hộ/Tên người/Vai trò/Số tờ/Số thửa/TBXN/DDK hoặc cột tài liệu dùng chung.
-  + Chọn phạm vi cột cần giữ trong Excel kết quả, bấm "KIỂM TRA ĐẦU VÀO", đọc số dòng/hộ/thửa/PDF và mọi cảnh báo.
-  + Bấm "VALIDATE DATA". Có đủ TBXN + DDK nhưng chưa ký được giữ lại với trạng thái NEED_SIGNATURE; không bị coi là thiếu hoặc sẵn sàng upload. Trường hợp không chắc chắn có trạng thái REVIEW_REQUIRED.
-  + Mở thư mục kết quả để kiểm tra các file READY_TO_UPLOAD, NEED_SIGNATURE, MISSING_OR_INVALID, DOCUMENT_COMPLETE, Validation_Summary.xlsx, DOCUMENT_ACTIONS và validation.log.
-- Cách đọc lỗi: ưu tiên hai cột "Lý do dễ hiểu" và "Cách xử lý đề nghị". Cột "Technical_Issue_Codes" chỉ dùng khi cần gửi mã cho người hỗ trợ kỹ thuật.
-- Lưu ý: Công cụ không sửa hoặc di chuyển input. Trạng thái chữ ký mật mã và trạng thái tin cậy chứng thư được báo riêng; nên kiểm tra Trust_Verified theo chính sách CA của đơn vị.
+5.4. Kiểm tra thửa đất trùng
+- Chọn Excel, xác định cột tờ và thửa, quét xem trước.
+- Chỉ xác nhận xử lý sau khi danh sách trùng đã đúng.
 
-5. HPNet PDF Downloader (Tiện ích Truy xuất và tải hồ sơ tự động)
-- Chức năng: Quét Văn bản đi tài khoản được quyền xem, lọc văn bản và tải các PDF khớp quy tắc tên; xuất nhật ký TXT/CSV và bảng đối soát đầy đủ.
-- Thao tác:
-  + Mở mục công cụ "PDF Downloader".
-  + Chọn phạm vi "Theo bộ lọc" để dùng trích yếu, số thông báo, ký hiệu, ngày và trạng thái xem. Các nhóm bật kết hợp theo AND; nhiều giá trị trong một nhóm kết hợp theo OR.
-  + Nếu cần xét mọi Văn bản đi được quyền xem, chủ động chọn "Toàn bộ Văn bản đi được quyền xem". Phạm vi này bỏ qua cả trạng thái xem nhưng không mở rộng quyền tài khoản.
-  + Chọn "Mẫu hồ sơ CHUACOGIAY" để dùng mã xã và ngoại lệ tên thiếu mã xã như bản cũ; hoặc chọn "Theo hậu tố tên file" để tải tên bất kỳ kết thúc bằng hậu tố như .signed ngay trước .pdf.
-  + Có thể chọn đồng thời .signed, .ldsigned, .lsigned và nhập hậu tố khác. Ví dụ hợp lệ với .signed: "Kế Hoạch.signed.pdf". Đây là lọc tên, không xác thực chữ ký số.
-  + Chọn thư mục lưu, bấm "BẮT ĐẦU QUÉT VÀ TẢI", đọc kỹ hộp xác nhận rồi đăng nhập VNeID trong Edge.
-  + Khi hoàn tất, kiểm tra cả file PDF, nhật ký tải và CSV đối soát. File không khớp hoặc tên không an toàn được bỏ qua và ghi rõ lý do.
+5.5. Chuẩn hóa họ tên và ngày sinh
+- Chọn Excel và các cột cần chuẩn hóa.
+- Phần mềm giữ nguyên dữ liệu chưa đủ điều kiện thay vì tự đoán.
 
-6. HPNet Upload Văn Bản Dự Thảo
-- Chức năng: Tự động hóa tiến trình đẩy (đăng tải) các tập tin văn bản gốc đã soạn thảo (Word/PDF) vào kho dữ liệu thông tin nội bộ HPNet, cho phép tự động cung cấp thông số Trích yếu và khai báo thông tin chỉ định chuyên viên kiểm duyệt.
-- Thao tác:
-  + Kiểm tra trạng thái phiên làm việc (session login) của quản trị viên trên trình duyệt cơ sở.
-  + Khởi chạy công cụ "Upload Dự Thảo".
-  + Nhập đường dẫn trỏ đến thư mục đang chứa các văn bản chờ phê duyệt.
-  + Cung cấp nội dung "Trích Yếu" của đợt công tác và cấp phân quyền thuộc danh mục "Cán bộ phê duyệt".
-  + Nhấp tiến hành lệnh "Bắt đầu" ở chế độ "Chạy thật". Hệ thống phần mềm tự động thay thế giao diện tương tác thủ công nhằm giảm bớt đáng kể quỹ thời gian.
+5.6. Đặt tên hồ sơ tự động
+- Chọn Excel và thư mục file nguồn.
+- Ánh xạ họ tên, số tờ, số thửa; xem trước rồi sao chép sang thư mục đích.
 
-7. HPNet Duyệt Văn Bản Dự Thảo
-- Chức năng: Tìm kiếm và thu thập, nhóm các hồ sơ/giấy tờ chờ phê duyệt theo mã từ khóa, phục vụ tác vụ luân chuyển và phê duyệt dự thảo số lượng lớn qua hệ thống hạ tầng mạng lưu trữ.
-- Thao tác:
-  + Kiểm tra trạng thái bảo mật của tài khoản ủy quyền trên trình duyệt web.
-  + Khởi chạy ứng dụng "Duyệt Dự Thảo".
-  + Cung cấp Từ khóa "Trích Yếu" của danh mục hồ sơ cần xử lý vào ô truy vấn. Phần mềm sẽ kết nối, tra cứu và trả về tập hợp các văn bản có thuộc tính phù hợp đang nằm chờ.
-  + Đề cử/bầu chọn Cán bộ quản lý sẽ tiếp quản quy trình xử lý kế tiếp.
-  + Nhấp thao tác "Xác nhận & Duyệt tự động". Khi toàn bộ tiến trình xử lý thông tin hoàn tất, log nhật ký quá trình sẽ được truy xuất thành tệp tin (.CSV hoặc .TXT) hỗ trợ công tác hậu kiểm.
+5.7. Làm sạch tệp PDF
+- Chọn thư mục PDF và quy tắc hậu tố.
+- Quét/Xem trước trước khi xác nhận đổi tên hoặc chuyển file không dùng đến vào Thùng rác.
 
-8. NHẬT KÝ TIẾNG VIỆT CỦA CÁC CÔNG CỤ HPNET
-- Khung “Nhật ký hoạt động” trong PDF Downloader, Upload Dự Thảo và Duyệt Dự Thảo dùng UTF-8 để hiển thị tiếng Việt sau khi tác vụ kết thúc.
-- File nhật ký TXT/CSV cũng được ghi UTF-8 có dấu nhận diện dành cho Windows. Nếu vẫn thấy ký tự lạ, không sửa file; hãy kiểm tra đúng bản release mới và mở lại bằng Notepad/Excel.
+5.8. PDF Downloader
+- Chọn phạm vi văn bản đi, bộ lọc, quy tắc tên PDF và thư mục lưu.
+- Bấm bắt đầu, đăng nhập VNeID trong Edge khi được yêu cầu.
+- Kiểm tra PDF tải về, CSV đối soát và nhật ký.
+
+5.9. Upload Dự Thảo
+- Chọn thư mục Word, nhập trích yếu và người duyệt.
+- Chạy kiểm tra trước; chỉ xác nhận tải lên sau khi danh sách đúng.
+
+5.10. Duyệt Dự Thảo
+- Nhập 1 hoặc nhiều trích yếu cần tìm.
+- Kiểm tra danh sách văn bản và người nhận, sau đó xác nhận chuyển duyệt.
+
+6. MUA HOẶC GIA HẠN
+
+- Mở https://ciyetools.me/buy.
+- Chọn gói tháng hoặc vĩnh viễn.
+- Nhập tên, số điện thoại, email nhận mã và số lượng key.
+- Quét QR trong 10 phút, chuyển đúng số tiền và giữ nguyên nội dung.
+- Khi SePay xác nhận, key hiển thị trên trang kết quả và được gửi qua email.
+- Giữ lại hóa đơn chuyển khoản và license key để được hỗ trợ nhanh.
+
+7. CẬP NHẬT PHẦN MỀM
+
+- Launcher tự kiểm tra phiên bản mới từ máy chủ chính thức.
+- Gói cập nhật được tải vào vùng tạm, kiểm tra SHA-256/chữ ký, giải nén staging rồi mới cài.
+- Ứng dụng đang chạy được đóng an toàn trước khi thay file.
+- Bản mới phải vượt qua kiểm tra khởi động; nếu thất bại, updater khôi phục bản đang hoạt động.
+- Không tự tải ZIP hoặc chép đè file trong Program Files.
+
+8. LỖI THƯỜNG GẶP
+
+- Không kết nối Internet: kiểm tra mạng, ngày giờ Windows, VPN/proxy và chọn Thử lại.
+- License không hợp lệ: dán lại đúng mã, không thêm khoảng trắng.
+- License đã khóa máy: liên hệ hỗ trợ để đặt lại khóa máy cũ.
+- License hết hạn: mở trang mua/gia hạn hoặc liên hệ hỗ trợ.
+- Không cập nhật được: đóng các công cụ HPNet, kiểm tra dung lượng, chọn Thử lại; gửi mã lỗi và gói chẩn đoán nếu lỗi lặp lại.
+- Không mở/ghi được Excel, Word, PDF: đóng file đang mở, kiểm tra quyền thư mục và dung lượng trống.
+- Dữ liệu bị bỏ qua: đọc cột lý do trong báo cáo; sửa file nguồn rồi chạy lại.
+
+9. HỖ TRỢ
+
+- Website: https://ciyetools.me/support
+- Điện thoại/Zalo: 0325616882
+- Email: hoangv2917@gmail.com
+- Facebook: https://www.facebook.com/vuwng/
+- Giờ hỗ trợ: 07:00–24:00 (GMT+7, giờ Việt Nam/Bangkok).
+- Khi báo lỗi, gửi ảnh màn hình, tên công cụ, phiên bản và thao tác ngay trước khi lỗi xuất hiện.

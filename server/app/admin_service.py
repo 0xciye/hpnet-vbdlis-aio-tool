@@ -4,13 +4,13 @@ from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 import re
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .licensing import encrypt_license_key, generate_license_key, license_key_hash, mask_license_key
 from .models import (AuditLog, Device, DevicePolicy, DeviceStatus, License, LicenseActivation, LicenseEvent,
-                     LicenseStatus, LicenseType, Organization, Product)
+                     LicenseStatus, LicenseType, Organization, PaymentOrder, Product)
 
 
 def audit(session: Session, *, actor_id: str | None, action: str, target_type: str,
@@ -156,6 +156,20 @@ def set_license_status(session: Session, license: License, status: LicenseStatus
                              old_value={"status": old}, new_value={"status": status}, ip=ip))
     audit(session, actor_id=actor_id, action="LICENSE_STATUS_CHANGED", target_type="license",
           target_id=license.id, old={"status": old}, new={"status": status}, ip=ip)
+
+
+def delete_license(session: Session, license: License, *, actor_id: str, ip: str = "") -> None:
+    """Physically delete a key while keeping payment and admin audit history."""
+    license_id = license.id
+    old = {"status": license.status, "key_hint": license.license_key_hint,
+           "product_id": license.product_id}
+    session.execute(update(PaymentOrder).where(PaymentOrder.license_id == license_id).values(
+        license_id=None))
+    audit(session, actor_id=actor_id, action="LICENSE_DELETED",
+          target_type="license", target_id=license_id, old=old,
+          new={"deleted": True}, ip=ip)
+    session.execute(delete(License).where(License.id == license_id).execution_options(
+        synchronize_session=False))
 
 
 def change_seats(session: Session, license: License, seats: int, *, actor_id: str, ip: str = "") -> None:

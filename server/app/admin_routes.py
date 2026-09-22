@@ -15,7 +15,7 @@ from .admin_schemas import (AdminPasswordReset, AdminUserCreate, DeviceStatusReq
                             PaymentMatchRequest, PaymentReconcileRequest, PaymentRefundRequest,
                             RenewalRequest, SeatRequest,
                             StatusRequest, UpdateReleaseCreate)
-from .admin_service import (audit, change_seats, create_license, create_organization,
+from .admin_service import (audit, change_seats, create_license, create_organization, delete_license,
                             renew_license, reset_device, set_device_status,
                             set_license_status, update_organization)
 from .licensing import decrypt_license_key
@@ -265,22 +265,16 @@ def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter:
 
 @router.post("/licenses/{license_id}/delete")
 def license_delete(license_id: str, request: Request, session: DatabaseSession, admin: Admin):
-    """Hide a license from active admin lists without destroying its history."""
+    """Physically delete a key while preserving payment and admin audit history."""
     authorize(admin, AdminRole.ADMIN)
     item = session.scalar(select(License).where(
         License.id == license_id, License.deleted_at.is_(None)).with_for_update())
     if not item:
         raise HTTPException(status.HTTP_404_NOT_FOUND,
                             detail={"code": "LICENSE_NOT_FOUND"})
-    set_license_status(session, item, LicenseStatus.REVOKED,
-                       actor_id=admin.id, ip=client_ip(request))
-    item.deleted_at = datetime.now(timezone.utc)
-    audit(session, actor_id=admin.id, action="LICENSE_HIDDEN",
-          target_type="license", target_id=item.id,
-          new={"status": item.status, "deleted_at": item.deleted_at.isoformat()},
-          ip=client_ip(request))
+    delete_license(session, item, actor_id=admin.id, ip=client_ip(request))
     session.commit()
-    return {"id": item.id, "status": item.status, "deleted": True}
+    return {"id": license_id, "status": "DELETED", "deleted": True}
 
 
 @router.post("/payment-transactions/{transaction_id}/retry")

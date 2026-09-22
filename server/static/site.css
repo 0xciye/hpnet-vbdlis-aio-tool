@@ -145,15 +145,19 @@ p { margin: 0 0 18px; }
 .buy-layout { max-width: 1050px; }
 .buy-error { margin-bottom: 20px; padding: 14px 18px; color: #8c1d18; background: #fff0ef; border: 1px solid #f2c1bd; border-radius: 12px; }
 .pricing-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 20px; }
-.price-card { position: relative; min-height: 220px; padding: 28px; display: flex; flex-direction: column; border: 2px solid var(--line); border-radius: 20px; background: white; cursor: pointer; transition: .18s ease; }
+.price-card { position: relative; min-height: 220px; padding: 28px; display: flex; flex-direction: column; border: 2px solid var(--line); border-radius: 20px; background: white; cursor: pointer; transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease; }
 .price-card:hover { border-color: #99b9f7; transform: translateY(-2px); box-shadow: var(--shadow); }
 .price-card input { position: absolute; opacity: 0; }
 .price-card:has(input:checked) { border-color: var(--primary); box-shadow: 0 15px 35px rgba(21,94,239,.13); }
 .price-card:has(input:focus-visible) { outline: 3px solid #7aa7ff; outline-offset: 3px; }
 .price-check { position: absolute; right: 20px; top: 20px; width: 28px; height: 28px; display: grid; place-items: center; color: white; background: #c7d0de; border-radius: 50%; font-weight: 900; }
 .price-card:has(input:checked) .price-check { background: var(--primary); }
+.price-kicker { color: #66758d; font-size: 12px; font-weight: 850; letter-spacing: .11em; text-transform: uppercase; }
 .price-name { color: var(--primary); font-weight: 800; }
 .price-card strong { margin: 20px 0 2px; font-size: 36px; line-height: 1; }
+.price-subtitle { color: #253b5b; font-weight: 750; }
+.price-features { display: grid; gap: 7px; margin: 18px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
+.price-features li::before { content: "✓"; margin-right: 8px; color: var(--success); font-weight: 900; }
 .price-card small { margin-top: auto; padding-top: 20px; color: var(--muted); }
 .buyer-panel { margin-top: 28px; padding: 34px; background: var(--soft); border: 1px solid var(--line); border-radius: 22px; }
 .buyer-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 17px; margin-bottom: 22px; }
@@ -235,12 +239,16 @@ p { margin: 0 0 18px; }
   outline: 3px solid #7aa7ff;
   outline-offset: 2px;
 }
+:where(a, button, input, select, textarea, summary) { touch-action: manipulation; }
+:where(h1, h2, h3, h4, h5, h6)[id] { scroll-margin-top: 96px; }
+.countdown-box strong, .money, table { font-variant-numeric: tabular-nums; }
 .nav a, .button, button, .copy-inline { transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease; }
 .button:hover { transform: translateY(-1px); }
 .button:active, button:active { transform: translateY(0); }
 .site-header { box-shadow: 0 1px 0 rgba(20,33,61,.06); }
 .card, .support-card, .price-card, .download-card, .payment-success { box-shadow: 0 10px 28px rgba(20,33,61,.05); }
 .card:hover, .support-card:hover { border-color: #b6c9ea; }
+.plan-price { display: block; margin: 12px 0; color: var(--primary); font-size: 27px; }
 .fine { line-height: 1.6; }
 @media (prefers-reduced-motion: reduce) {
   .nav a, .button, button, .copy-inline, .card, .support-card { transition: none; }

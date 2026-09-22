@@ -102,13 +102,13 @@ function New-HPNetSplitWorkspace {
     $activityTitleLabel.Text = $ActivityTitle
     $activityTitleLabel.Dock = 'Fill'
     $activityTitleLabel.Font = New-Object System.Drawing.Font('Segoe UI', 10.5, [System.Drawing.FontStyle]::Bold)
-    $activityTitleLabel.ForeColor = [System.Drawing.Color]::FromArgb(41, 50, 60)
+    $activityTitleLabel.ForeColor = [System.Drawing.Color]::FromArgb(23, 43, 66)
     $activityHintLabel = New-Object System.Windows.Forms.Label
     $activityHintLabel.Text = $ActivityHint
     $activityHintLabel.Dock = 'Fill'
     $activityHintLabel.AutoEllipsis = $true
     $activityHintLabel.Font = New-Object System.Drawing.Font('Segoe UI', 8.5)
-    $activityHintLabel.ForeColor = [System.Drawing.Color]::FromArgb(100, 100, 100)
+    $activityHintLabel.ForeColor = [System.Drawing.Color]::FromArgb(83, 101, 122)
 
     $ProgressPanel.Dock = 'Fill'
     $ProgressPanel.Margin = New-Object System.Windows.Forms.Padding(0, 3, 0, 3)

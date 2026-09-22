@@ -152,7 +152,7 @@ $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object System.Drawing.Size(1420, 920)
 $form.MinimumSize = New-Object System.Drawing.Size(1240, 840)
 $form.Font = New-Object System.Drawing.Font('Segoe UI', 9.75)
-$form.BackColor = [System.Drawing.Color]::FromArgb(245, 246, 248)
+$form.BackColor = [System.Drawing.Color]::FromArgb(245, 247, 251)
 Set-HPNetWindowIdentity -Form $form -ToolRoot $toolRoot -AppId 'HPNET.VBDLIS.Tools.Approve'
 
 $headerPanel = New-Object System.Windows.Forms.Panel
@@ -164,7 +164,7 @@ $title = New-Object System.Windows.Forms.Label
 $title.Location = New-Object System.Drawing.Point(15, 10)
 $title.AutoSize = $true
 $title.Font = New-Object System.Drawing.Font('Segoe UI', 14, [System.Drawing.FontStyle]::Bold)
-$title.ForeColor = [System.Drawing.Color]::FromArgb(41, 50, 60)
+$title.ForeColor = [System.Drawing.Color]::FromArgb(23, 43, 66)
 $title.Text = 'HPNet Duyệt văn bản dự thảo'
 $headerPanel.Controls.Add($title)
 
@@ -172,7 +172,7 @@ $subtitle = New-Object System.Windows.Forms.Label
 $subtitle.Location = New-Object System.Drawing.Point(17, 35)
 $subtitle.AutoSize = $true
 $subtitle.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$subtitle.ForeColor = [System.Drawing.Color]::FromArgb(100, 100, 100)
+$subtitle.ForeColor = [System.Drawing.Color]::FromArgb(83, 101, 122)
 $subtitle.Text = 'Tự động hóa việc kiểm tra và chuyển duyệt văn bản dự thảo'
 $headerPanel.Controls.Add($subtitle)
 
@@ -181,7 +181,7 @@ $mainPanel.Dock = 'Fill'
 $mainPanel.Padding = New-Object System.Windows.Forms.Padding(15)
 $contentPanel = New-Object System.Windows.Forms.Panel
 $contentPanel.Dock = 'Fill'
-$contentPanel.BackColor = [System.Drawing.Color]::FromArgb(245, 246, 248)
+$contentPanel.BackColor = [System.Drawing.Color]::FromArgb(245, 247, 251)
 $contentPanel.Controls.Add($mainPanel)
 $form.Controls.Add($contentPanel)
 $form.Controls.Add($headerPanel)

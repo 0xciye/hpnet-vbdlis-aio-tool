@@ -171,13 +171,13 @@ function New-Label($parent,[string]$text,[int]$x,[int]$y,[int]$w,[int]$h,$font) 
 $fontNormal = New-Object System.Drawing.Font('Segoe UI',9.75)
 $fontBold = New-Object System.Drawing.Font('Segoe UI',9.75,[System.Drawing.FontStyle]::Bold)
 $form = New-Object System.Windows.Forms.Form
-$form.Text='HPNet PDF Downloader - Lọc và kiểm tra văn bản PDF'; $form.StartPosition='CenterScreen'; $form.Size=New-Object System.Drawing.Size(1500,1040); $form.MinimumSize=New-Object System.Drawing.Size(1280,920); $form.Font=$fontNormal; $form.BackColor=[Drawing.Color]::FromArgb(245,246,248)
+$form.Text='HPNet PDF Downloader - Lọc và kiểm tra văn bản PDF'; $form.StartPosition='CenterScreen'; $form.Size=New-Object System.Drawing.Size(1500,1040); $form.MinimumSize=New-Object System.Drawing.Size(1280,920); $form.Font=$fontNormal; $form.BackColor=[Drawing.Color]::FromArgb(245,247,251)
 Set-HPNetWindowIdentity -Form $form -ToolRoot $toolRoot -AppId 'HPNET.VBDLIS.Tools.Downloader'
 $header = New-Object System.Windows.Forms.Panel; $header.Dock='Top'; $header.Height=65; $header.BackColor=[Drawing.Color]::White
 $headTitle=New-Label $header 'HPNet PDF Downloader' 16 8 500 28 (New-Object Drawing.Font('Segoe UI',14,[Drawing.FontStyle]::Bold))
 $headSub=New-Label $header 'Thiết lập phạm vi, quy tắc đặt tên và thư mục lưu văn bản PDF' 18 38 700 22 $fontNormal; $headSub.ForeColor=[Drawing.Color]::DimGray
 $main = New-Object System.Windows.Forms.Panel; $main.Dock='Fill'; $main.Padding=New-Object Windows.Forms.Padding(15)
-$contentPanel=New-Object Windows.Forms.Panel; $contentPanel.Dock='Fill'; $contentPanel.BackColor=[Drawing.Color]::FromArgb(245,246,248); $contentPanel.Controls.Add($main)
+$contentPanel=New-Object Windows.Forms.Panel; $contentPanel.Dock='Fill'; $contentPanel.BackColor=[Drawing.Color]::FromArgb(245,247,251); $contentPanel.Controls.Add($main)
 $form.Controls.Add($contentPanel); $form.Controls.Add($header)
 
 $group1=New-Object Windows.Forms.GroupBox; $group1.Text=' PHẠM VI VÀ QUY TẮC TÊN FILE '; $group1.Font=$fontBold; $group1.Size=New-Object Drawing.Size(860,300); $group1.Margin=New-Object Windows.Forms.Padding(0,0,0,12); $group1.BackColor=[Drawing.Color]::White; $main.Controls.Add($group1)
@@ -236,7 +236,7 @@ $null=New-Label $group3 'Số PDF tối đa / thư mục con (Tên cha_001, cha_
 $browseButton=New-Object Windows.Forms.Button; $browseButton.Text='Chọn thư mục'; $browseButton.Location=New-Object Drawing.Point(685,30); $browseButton.Size=New-Object Drawing.Size(150,30); $browseButton.FlatStyle='Flat'; $browseButton.BackColor=[Drawing.Color]::White; $group3.Controls.Add($browseButton)
 
 $actions=New-Object Windows.Forms.Panel; $actions.Size=New-Object Drawing.Size(860,45); $actions.Margin=New-Object Windows.Forms.Padding(0,0,0,12); $main.Controls.Add($actions)
-$startButton=New-Object Windows.Forms.Button; $startButton.Text='BẮT ĐẦU RÀ SOÁT VÀ TẢI'; $startButton.Location=New-Object Drawing.Point(0,0); $startButton.Size=New-Object Drawing.Size(215,40); $startButton.Font=$fontBold; $startButton.BackColor=[Drawing.Color]::FromArgb(25,118,210); $startButton.ForeColor=[Drawing.Color]::White; $startButton.FlatStyle='Flat'; $startButton.FlatAppearance.BorderSize=0
+$startButton=New-Object Windows.Forms.Button; $startButton.Text='Bắt đầu rà soát và tải'; $startButton.Location=New-Object Drawing.Point(0,0); $startButton.Size=New-Object Drawing.Size(215,40); $startButton.Font=$fontBold; $startButton.BackColor=[Drawing.Color]::FromArgb(36,88,197); $startButton.ForeColor=[Drawing.Color]::White; $startButton.FlatStyle='Flat'; $startButton.FlatAppearance.BorderSize=0
 $openFolderButton=New-Object Windows.Forms.Button; $openFolderButton.Text='Mở thư mục kết quả'; $openFolderButton.Location=New-Object Drawing.Point(230,0); $openFolderButton.Size=New-Object Drawing.Size(180,40); $openFolderButton.FlatStyle='Flat'; $openFolderButton.BackColor=[Drawing.Color]::White
 $resetButton=New-Object Windows.Forms.Button; $resetButton.Text='Đặt lại bộ lọc'; $resetButton.Location=New-Object Drawing.Point(425,0); $resetButton.Size=New-Object Drawing.Size(150,40); $resetButton.FlatStyle='Flat'; $resetButton.BackColor=[Drawing.Color]::White
 $stopButton=New-Object Windows.Forms.Button; $stopButton.Text='DỪNG TÁC VỤ'; $stopButton.Location=New-Object Drawing.Point(590,0); $stopButton.Size=New-Object Drawing.Size(155,40); $stopButton.FlatStyle='Flat'; $stopButton.Enabled=$false

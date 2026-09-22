@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 import secrets
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Body, Depends, File, Form, Header, HTTPException, Response, UploadFile, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,6 +20,7 @@ from .database import session_dependency
 from .admin_schemas import InstallerReleaseInfo, UpdateReleaseCreate
 from .leases import LeaseSigner, verify_lease
 from .models import Device, DeviceUpdateStatus, Product, ReleaseStatus, UpdateRelease
+from .release_storage import delete_release_files, save_upload
 from .schemas import UpdateStatusRequest
 
 
@@ -167,6 +170,82 @@ def publish_update_release(response: Response, session: DatabaseSession,
         item.installer_size = installer.size
         item.installer_sha256 = installer.sha256.casefold()
     session.commit()
+    return {"id": item.id, "product": product.code, "channel": item.channel,
+            "version": item.version, "status": item.status}
+
+
+@router.post("/updates/releases/upload", status_code=201)
+def upload_update_release(response: Response, session: DatabaseSession,
+                          authorization: Annotated[str, Header()] = "",
+                          manifest: str = Form(...),
+                          installer: UploadFile = File(...),
+                          update_package: UploadFile = File(...)):
+    """Publish a signed release and its binaries to VPS storage.
+
+    GitHub remains private; customer clients only receive the public VPS route
+    embedded in the signed manifest.  The endpoint is CI-token protected and
+    verifies both uploaded files before making the release visible.
+    """
+    expected_token = os.environ.get("RELEASE_PUBLISH_TOKEN", "")
+    supplied_token = authorization.removeprefix("Bearer ").strip()
+    if len(expected_token) < 32 or not secrets.compare_digest(supplied_token, expected_token):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED,
+                            detail={"code": "RELEASE_PUBLISH_UNAUTHORIZED"})
+    try:
+        payload = json.loads(manifest)
+    except (TypeError, ValueError) as error:
+        raise HTTPException(422, detail={"code": "UPDATE_MANIFEST_JSON_INVALID"}) from error
+    if not isinstance(payload, dict) or set(payload) != MANIFEST_FIELDS:
+        raise HTTPException(422, detail={"code": "UPDATE_MANIFEST_SCHEMA_INVALID"})
+    signed = dict(payload)
+    try:
+        signature = base64.b64decode(signed.pop("signature"), validate=True)
+        canonical = json.dumps(signed, ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":")).encode("utf-8")
+        _update_signer().public_key().verify(signature, canonical)
+        release = UpdateReleaseCreate(
+            product_code=signed["product"], channel=signed["channel"],
+            version=signed["version"], mandatory=signed["mandatory"],
+            minimum_launcher_version=signed["minimum_launcher_version"],
+            minimum_supported_version=signed["minimum_supported_version"],
+            package_url=signed["package_url"], package_size=signed["package_size"],
+            required_disk_space=signed["required_disk_space"], sha256=signed["sha256"],
+            architecture=signed["architecture"], minimum_os=signed["minimum_os"],
+            required_runtime=signed["required_runtime"], release_notes=signed["release_notes"],
+            released_at=datetime.fromisoformat(str(signed["release_date"]).replace("Z", "+00:00")),
+        )
+        parsed_url = urlsplit(release.package_url)
+        expected_path = (f"/releases/by-version/{release.product_code.strip().upper()}"
+                         f"/{release.channel}/{release.version}/update")
+        if parsed_url.scheme != "https" or parsed_url.username or parsed_url.password or parsed_url.path != expected_path:
+            raise ValueError("Manifest phải trỏ tới route cập nhật công khai của VPS.")
+    except (InvalidSignature, ValidationError, ValueError, TypeError, KeyError) as error:
+        raise HTTPException(422, detail={"code": "UPDATE_MANIFEST_SIGNATURE_INVALID"}) from error
+    existing = session.execute(select(UpdateRelease, Product).join(Product).where(
+        Product.code == release.product_code.strip().upper(),
+        UpdateRelease.channel == release.channel,
+        UpdateRelease.version == release.version,
+    )).first()
+    if existing:
+        raise HTTPException(409, detail={"code": "UPDATE_RELEASE_EXISTS"})
+    release_id = ""
+    try:
+        item, product = store_update_release(session, release)
+        release_id = item.id
+        installer_name, installer_size, installer_hash = save_upload(installer, item.id, "installer")
+        package_name, package_size, package_hash = save_upload(update_package, item.id, "update")
+        if package_size != release.package_size or package_hash.casefold() != release.sha256.casefold():
+            raise ValueError("Gói cập nhật không khớp dung lượng hoặc SHA-256 trong manifest.")
+        item.installer_filename = installer_name
+        item.installer_size = installer_size
+        item.installer_sha256 = installer_hash
+        item.package_filename = package_name
+        session.commit()
+    except (ValueError, OSError) as error:
+        session.rollback()
+        if release_id:
+            delete_release_files(release_id)
+        raise HTTPException(422, detail={"code": "UPDATE_BINARY_INVALID", "message": str(error)}) from error
     return {"id": item.id, "product": product.code, "channel": item.channel,
             "version": item.version, "status": item.status}
 

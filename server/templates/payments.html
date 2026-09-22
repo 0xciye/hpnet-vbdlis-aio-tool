@@ -6,6 +6,8 @@
 {% if can_manage %}<section class="panel" style="margin-top:22px"><h2>Bảng giá trên website</h2><form method="post" action="/admin/payments/plans"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
 <div><label for="price-product">Sản phẩm</label><select id="price-product" name="product_id" required>{% for item in products %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></div>
 <div><label for="month-amount">Gói 1 tháng</label><input id="month-amount" name="month_amount" type="number" min="1000" step="1000" value="{{ plan_prices.get('MONTH', '') }}" required></div>
+<div><label for="month-2-amount">Gói 2 tháng</label><input id="month-2-amount" name="month_2_amount" type="number" min="1000" step="1000" value="{{ plan_prices.get('MONTH_2', 3500000) }}" required><span class="hint">Professional · mặc định 3.500.000 đ</span></div>
+<div><label for="month-3-amount">Gói 3 tháng</label><input id="month-3-amount" name="month_3_amount" type="number" min="1000" step="1000" value="{{ plan_prices.get('MONTH_3', 5000000) }}" required><span class="hint">Office · mặc định 5.000.000 đ</span></div>
 <div><label for="perpetual-amount">Gói vĩnh viễn</label><input id="perpetual-amount" name="perpetual_amount" type="number" min="1000" step="1000" value="{{ plan_prices.get('PERPETUAL', '') }}" required></div>
 </div><div class="actions"><button>Lưu và công khai bảng giá</button><a class="admin-button secondary" href="/buy" target="_blank">Xem trang mua</a></div></form></section>{% endif %}
 {% if can_manage %}<div class="payment-forms">

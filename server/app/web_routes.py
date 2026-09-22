@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import selectinload
 
-from .admin_service import (audit, change_seats, create_license, create_organization,
+from .admin_service import (audit, change_seats, create_license, create_organization, delete_license,
                             renew_license, reset_device, set_device_status,
                             set_license_status, update_organization)
 from .licensing import decrypt_license_key, license_key_hash
@@ -87,6 +87,26 @@ def public_url(request: Request, path: str) -> str:
     return f"{base}/{path.lstrip('/')}"
 
 
+def _ensure_standard_payment_plans(session: Session) -> None:
+    """Backfill the two standard term plans from the configured monthly price."""
+    monthly_plans = list(session.scalars(select(PaymentPlan).where(
+        PaymentPlan.code == "MONTH", PaymentPlan.active.is_(True))))
+    for monthly in monthly_plans:
+        for code, name, days, amount, display_order in (
+            ("MONTH_2", "Gói 2 tháng", 60, 3_500_000, 15),
+            ("MONTH_3", "Gói 3 tháng", 90, 5_000_000, 18),
+        ):
+            exists = session.scalar(select(PaymentPlan.id).where(
+                PaymentPlan.product_id == monthly.product_id,
+                PaymentPlan.code == code))
+            if not exists:
+                session.add(PaymentPlan(
+                    product_id=monthly.product_id, code=code, name=name,
+                    amount=amount, duration_days=days,
+                    perpetual=False, active=True, display_order=display_order,
+                ))
+
+
 @router.get("/admin/login", response_class=HTMLResponse)
 def login_page(request: Request):
     return templates.TemplateResponse(request, "login.html", {"error": ""})
@@ -151,7 +171,8 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         license_page_count = max(1, (license_total + page_size - 1) // page_size)
         page = min(page, license_page_count)
         licenses = (select(License).join(Organization)
-                    .options(selectinload(License.organization), selectinload(License.activations))
+                    .options(selectinload(License.organization),
+                             selectinload(License.activations).selectinload(LicenseActivation.device))
                     .where(*license_filters)
                     .order_by(License.created_at.desc())
                     .offset((page - 1) * page_size).limit(page_size))
@@ -177,6 +198,22 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
                 select(DeviceUpdateStatus).where(DeviceUpdateStatus.device_id.in_(device_ids))
             )
         } if device_ids else {}
+        def remaining(expires_at):
+            if expires_at is None:
+                return "Vĩnh viễn"
+            value = expires_at.replace(tzinfo=expires_at.tzinfo or timezone.utc)
+            seconds = int((value - now).total_seconds())
+            if seconds <= 0:
+                return "Đã hết hạn"
+            days, seconds = divmod(seconds, 86400)
+            hours, seconds = divmod(seconds, 3600)
+            minutes = seconds // 60
+            if days:
+                return f"Còn {days} ngày {hours} giờ"
+            if hours:
+                return f"Còn {hours} giờ {minutes} phút"
+            return f"Còn {max(1, minutes)} phút"
+        license_remaining = {item.id: remaining(item.expires_at) for item in rows}
         update_failures = session.scalar(select(func.count()).select_from(DeviceUpdateStatus).where(
             DeviceUpdateStatus.result.not_in(("", "CHECK", "SUCCESS")))) or 0
         latest_release = session.scalar(select(UpdateRelease).where(
@@ -218,6 +255,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "latest_release": latest_release,
             "licenses": rows,
             "license_keys": license_keys,
+            "license_remaining": license_remaining,
             "license_page": page,
             "license_page_count": license_page_count,
             "license_total": license_total,
@@ -237,7 +275,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
                 "ROLLED_BACK": "Đã khôi phục bản cũ",
             },
             "audit_action_labels": {
-                "LICENSE_CREATED": "Tạo mã bản quyền", "LICENSE_HIDDEN": "Xóa mã khỏi danh sách",
+                "LICENSE_CREATED": "Tạo mã bản quyền", "LICENSE_DELETED": "Xóa vĩnh viễn mã",
                 "LICENSE_STATUS_CHANGED": "Đổi trạng thái mã", "LICENSE_RENEWED": "Gia hạn mã",
                 "PRODUCT_FORCE_UPDATE_CHANGED": "Đổi yêu cầu cập nhật",
             },
@@ -258,6 +296,8 @@ def payments_page(request: Request, message: str = "", q: str = "",
             user, token = web_session(request, session)
         except HTTPException:
             return redirect("/admin/login")
+        _ensure_standard_payment_plans(session)
+        session.commit()
         query = q.strip()
         selected_status = status_filter.strip().upper()
         pattern = f"%{query}%"
@@ -363,13 +403,16 @@ def payments_page(request: Request, message: str = "", q: str = "",
 @router.post("/admin/payments/plans")
 def payment_plans_update_web(
     request: Request, csrf: str = Form(...), product_id: str = Form(...),
-    month_amount: int = Form(...), perpetual_amount: int = Form(...),
+    month_amount: int = Form(...), month_2_amount: int = Form(0),
+    month_3_amount: int = Form(0), perpetual_amount: int = Form(...),
 ):
     definitions = (
         ("MONTH", "Gói 1 tháng", 30, False, month_amount, 10),
+        ("MONTH_2", "Gói 2 tháng", 60, False, month_2_amount, 15),
+        ("MONTH_3", "Gói 3 tháng", 90, False, month_3_amount, 18),
         ("PERPETUAL", "Gói vĩnh viễn", 0, True, perpetual_amount, 20),
     )
-    if any(amount < 1_000 or amount > 10_000_000_000 for *_, amount, _ in definitions):
+    if any(amount < 0 or amount > 10_000_000_000 for *_, amount, _ in definitions):
         return redirect("/admin/payments", "Mỗi mức giá phải từ 1.000 đến 10 tỷ đồng.")
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
@@ -379,6 +422,10 @@ def payment_plans_update_web(
         for code, name, days, perpetual, amount, display_order in definitions:
             plan = session.scalar(select(PaymentPlan).where(
                 PaymentPlan.product_id == product_id, PaymentPlan.code == code).with_for_update())
+            if amount == 0:
+                continue
+            if amount < 1_000:
+                return redirect("/admin/payments", "Mỗi gói đang bật phải từ 1.000 đồng.")
             if not plan:
                 plan = PaymentPlan(product_id=product_id, code=code, name=name)
                 session.add(plan)
@@ -708,7 +755,7 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                     seats=1, starts_at=now, expires_at=expires_at,
                     perpetual=mode == "perpetual", custom_key=custom_key or None,
                     key_prefix=None if custom_key else key_prefix,
-                    device_policy="DEVICE_LOCKED", ip=request.client.host if request.client else "")
+                    device_policy=device_policy, ip=request.client.host if request.client else "")
                 created_items.append((created, key))
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")
@@ -748,14 +795,9 @@ def license_delete_web(license_id: str, request: Request, csrf: str = Form(...))
             License.id == license_id, License.deleted_at.is_(None)).with_for_update())
         if not license:
             raise HTTPException(404)
-        set_license_status(session, license, LicenseStatus.REVOKED, actor_id=user.id,
-                           ip=request.client.host if request.client else "")
-        license.deleted_at = datetime.now(timezone.utc)
-        audit(session, actor_id=user.id, action="LICENSE_HIDDEN",
-              target_type="license", target_id=license.id,
-              new={"status": LicenseStatus.REVOKED, "deleted_at": str(license.deleted_at)},
-              ip=request.client.host if request.client else "")
-    return redirect("/admin", "Đã xóa key khỏi danh sách (lịch sử vẫn được giữ lại).")
+        delete_license(session, license, actor_id=user.id,
+                       ip=request.client.host if request.client else "")
+    return redirect("/admin", "Đã xóa vĩnh viễn key. Lịch sử quản trị và thanh toán vẫn được giữ lại.")
 
 
 @router.post("/admin/licenses/{license_id}/renew")

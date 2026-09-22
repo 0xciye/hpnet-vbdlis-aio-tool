@@ -131,7 +131,9 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
     client, factory = setup_payments(tmp_path, monkeypatch)
     buy = client.get("/buy")
     assert buy.status_code == 200
-    assert "Gói 1 tháng" in buy.text and "Gói vĩnh viễn" in buy.text
+    assert "Gói 1 tháng" in buy.text and "Gói 2 tháng" in buy.text
+    assert "Gói 3 tháng" in buy.text and "Gói vĩnh viễn" in buy.text
+    assert "Personal" in buy.text and "Professional" in buy.text and "Office" in buy.text
     assert "Gói 1 ngày" not in buy.text and "Gói 1 tuần" not in buy.text
     assert "data-submit-once" in buy.text
     assert "Email nhận mã" in buy.text
@@ -174,6 +176,29 @@ def test_public_purchase_and_sepay_webhook_issue_license_exactly_once(tmp_path, 
         assert session.scalar(select(func.count()).select_from(License)) == 1
         key = payments.decrypt_license_key(session.get(PaymentOrder, order_id).encrypted_license_key)
     assert key in client.get(f"/pay/{token}").text
+
+
+def test_two_and_three_month_plans_use_their_duration_and_quantity(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    client.get("/buy")  # lazily backfills plans for legacy databases
+    with factory() as session:
+        plans = {plan.code: plan for plan in session.scalars(select(PaymentPlan))}
+    for code, days in (("MONTH_2", 60), ("MONTH_3", 90)):
+        page = client.get("/buy")
+        request_token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"',
+                                  page.text).group(1)
+        response = client.post("/buy", data={
+            "plan_id": plans[code].id,
+            "customer_name": "Nguyễn Văn B", "customer_phone": "0325616882",
+            "customer_email": f"{code.lower()}@example.test", "quantity": "2",
+            "request_token": request_token, "website": "",
+        }, follow_redirects=False)
+        assert response.status_code == 303
+        with factory() as session:
+            order = session.scalar(select(PaymentOrder).where(
+                PaymentOrder.public_token == response.headers["location"].rsplit("/", 1)[-1]))
+            assert order.quantity == 2
+            assert order.duration_days == days
 
 
 def test_paid_order_sends_a_friendly_html_license_email(tmp_path, monkeypatch):
@@ -806,19 +831,22 @@ def test_webhook_rejects_missing_transaction_id_without_server_error(tmp_path, m
     assert response.json()["detail"]["code"] == "SEPAY_TRANSACTION_ID_MISSING"
 
 
-def test_admin_can_price_only_monthly_and_perpetual_plans(tmp_path, monkeypatch):
+def test_admin_can_price_monthly_tiers_and_perpetual_plan(tmp_path, monkeypatch):
     client, factory = setup_payments(tmp_path, monkeypatch)
     csrf = admin_csrf(client)
     with factory() as session:
         product = session.scalar(select(Product))
     response = client.post("/admin/payments/plans", data={
         "csrf": csrf, "product_id": product.id,
-        "month_amount": "199000", "perpetual_amount": "2999000",
+        "month_amount": "2000000", "month_2_amount": "3500000",
+        "month_3_amount": "5000000", "perpetual_amount": "2999000",
     }, follow_redirects=False)
     assert response.status_code == 303
     with factory() as session:
         prices = {item.code: item.amount for item in session.scalars(select(PaymentPlan))}
-    assert prices == {"MONTH": 199000, "PERPETUAL": 2999000}
+    assert prices == {"MONTH": 2000000, "MONTH_2": 3500000,
+                      "MONTH_3": 5000000, "PERPETUAL": 2999000}
     page = client.get("/admin/payments")
-    assert "Gói 1 tháng" in page.text and "Gói vĩnh viễn" in page.text
+    assert "Gói 1 tháng" in page.text and "Gói 2 tháng" in page.text
+    assert "Gói 3 tháng" in page.text and "Gói vĩnh viễn" in page.text
     assert "Gói 1 ngày" not in page.text and "Gói 1 tuần" not in page.text

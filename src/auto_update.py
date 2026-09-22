@@ -1,4 +1,4 @@
-"""Small, dependency-free updater for verified GitHub Release ZIPs."""
+"""Small updater for signed packages served by the private VPS channel."""
 import hashlib
 from http.client import IncompleteRead
 import json
@@ -348,39 +348,8 @@ def check_for_update():
                               current_version=current_version,
                               target_version=release["version"], source="signed")
         return release
-    request = Request(API_URL, headers={
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "HPNet-VBDLIS-AIO-Updater",
-        "X-GitHub-Api-Version": "2022-11-28",
-    })
-    diagnostics.event("manifest_request_start", url=API_URL, timeout_seconds=8)
-    try:
-        with urlopen(request, timeout=8) as response:
-            diagnostics.event("manifest_http_result", url=API_URL,
-                              status=getattr(response, "status", response.getcode()))
-            payload = json.loads(response.read(2_000_000))
-    except Exception as error:
-        raise diagnostics.failure(error, phase="manifest") from error
-    release = parse_release(payload, current_version)
-    if not release:
-        diagnostics.event("update_check_complete", result="NO_UPDATE", current_version=current_version)
-        return None
-    try:
-        history_request = Request(RELEASES_API_URL, headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "HPNet-VBDLIS-AIO-Updater",
-            "X-GitHub-Api-Version": "2022-11-28",
-        })
-        with urlopen(history_request, timeout=8) as response:
-            history_payload = json.loads(response.read(4_000_000))
-        release["release_history"] = parse_release_history(
-            history_payload, current_version, release["version"]
-        ) or [{"version": release["version"], "release_notes": release["release_notes"]}]
-    except (OSError, ValueError, TypeError):
-        release["release_history"] = [{"version": release["version"], "release_notes": release["release_notes"]}]
-    diagnostics.event("update_check_complete", result="UPDATE_AVAILABLE",
-                      current_version=current_version, target_version=release["version"])
-    return release
+    raise diagnostics.failure(
+        ValueError("Nguồn cập nhật VPS riêng tư chưa được cấu hình."), phase="manifest")
 
 
 def prepare_repair(progress=None):
@@ -404,25 +373,11 @@ def prepare_repair(progress=None):
 
 
 def fetch_latest_version():
-    """Return the latest published tag for display in the desktop launcher."""
+    """Return the latest signed VPS version for display in the desktop launcher."""
     diagnostics = UpdaterDiagnostics()
-    request = Request(API_URL, headers={
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "HPNet-VBDLIS-AIO-Updater",
-        "X-GitHub-Api-Version": "2022-11-28",
-    })
-    diagnostics.event("latest_version_request_start", url=API_URL, timeout_seconds=8)
-    try:
-        with urlopen(request, timeout=8) as response:
-            diagnostics.event("latest_version_http_result", url=API_URL,
-                              status=getattr(response, "status", response.getcode()))
-            payload = json.loads(response.read(2_000_000))
-    except Exception as error:
-        raise diagnostics.failure(error, phase="manifest") from error
-    tag = str(payload.get("tag_name", "")).strip()
-    if not tag or payload.get("draft") or payload.get("prerelease"):
-        return None
-    return tag
+    current = str(build_info().get("version", "development"))
+    release = _check_signed_manifest(load_update_config(), current, diagnostics, allow_current=True)
+    return release["version"] if release else current
 
 
 def _download(url, target, limit=MAX_DOWNLOAD_BYTES, progress=None):

@@ -163,3 +163,39 @@ def test_ci_publish_requires_token_and_signed_manifest_and_is_idempotent(tmp_pat
     payload["package_size"] = 101
     assert client.post(endpoint, headers=headers, json=payload).status_code == 422
     app.dependency_overrides.clear()
+
+
+def test_ci_upload_publishes_binaries_to_vps_route(tmp_path, monkeypatch):
+    client, factory, _, _, private = setup_update_api(tmp_path, monkeypatch)
+    monkeypatch.setenv("RELEASE_STORAGE_DIR", str(tmp_path / "releases"))
+    package = b"PK" + b"verified update package"
+    installer = b"MZ" + b"verified installer"
+    payload = {
+        "product": "HPNET-VBDLIS", "channel": "stable", "version": "1.12.0",
+        "minimum_launcher_version": "1.5.0", "minimum_supported_version": "1.3.0",
+        "mandatory": False, "release_date": "2026-09-22T10:00:00+00:00",
+        "package_url": "https://ciyetools.me/releases/by-version/HPNET-VBDLIS/stable/1.12.0/update",
+        "package_size": len(package), "sha256": __import__("hashlib").sha256(package).hexdigest(),
+        "release_notes": "Private CI release.", "required_disk_space": len(package),
+        "architecture": "win-x64", "minimum_os": "Windows 10", "required_runtime": "",
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":")).encode()
+    payload["signature"] = base64.b64encode(private.sign(canonical)).decode()
+    response = client.post("/api/v1/updates/releases/upload",
+                           headers={"Authorization": "Bearer release-publish-token-for-tests-123456789"},
+                           data={"manifest": json.dumps(payload)},
+                           files={
+                               "installer": ("HPNet-Setup-1.12.0.exe", installer, "application/octet-stream"),
+                               "update_package": ("HPNet.VBDLIS.AIO.Tool.zip", package, "application/zip"),
+                           })
+    assert response.status_code == 201, response.text
+    with factory() as session:
+        release = session.scalar(select(UpdateRelease).where(UpdateRelease.version == "1.12.0"))
+        assert release.status == "PUBLISHED"
+        assert release.installer_size == len(installer)
+        assert release.package_size == len(package)
+        release_id = release.id
+    assert (tmp_path / "releases" / release_id / "installer.exe").is_file()
+    assert (tmp_path / "releases" / release_id / "update.zip").is_file()
+    app.dependency_overrides.clear()

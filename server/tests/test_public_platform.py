@@ -138,6 +138,9 @@ def test_release_publish_drives_website_download_manifest_and_changelog(tmp_path
     assert manifest.status_code == 200
     assert manifest.json()["version"] == "1.5.0"
     assert manifest.json()["package_url"].endswith(f"/releases/{release_id}/update")
+    version_route = client.get("/releases/by-version/HPNET-VBDLIS/stable/1.5.0/update")
+    assert version_route.status_code == 200
+    assert version_route.content == package
     app.dependency_overrides.clear()
 
 
