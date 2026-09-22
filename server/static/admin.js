@@ -29,3 +29,41 @@ document.querySelectorAll('form:has(input[name="key_mode"])').forEach((form) => 
     radio.addEventListener('change', updateKeyMode));
   updateKeyMode();
 });
+
+document.querySelectorAll('[data-expiration-mode]').forEach((select) => {
+  const form = select.form;
+  const daysBox = form.querySelector('[data-expiration-days]');
+  const exactBox = form.querySelector('[data-expiration-exact]');
+  const update = () => {
+    const exact = select.value === 'exact';
+    const days = select.value === 'days';
+    daysBox.hidden = !days;
+    exactBox.hidden = !exact;
+    daysBox.querySelector('input').disabled = !days;
+    const exactInput = exactBox.querySelector('input');
+    exactInput.disabled = !exact;
+    exactInput.required = exact;
+  };
+  select.addEventListener('change', update);
+  update();
+});
+
+document.querySelectorAll('[data-renewal-form]').forEach((form) => {
+  const select = form.querySelector('[data-renewal-mode]');
+  const fields = {
+    days: form.querySelector('[data-renewal-days]'),
+    months: form.querySelector('[data-renewal-months]'),
+    exact: form.querySelector('[data-renewal-exact]'),
+  };
+  const update = () => {
+    Object.entries(fields).forEach(([mode, field]) => {
+      const active = select.value === mode;
+      field.hidden = !active;
+      const input = field.matches('input') ? field : field.querySelector('input');
+      input.disabled = !active;
+      input.required = active;
+    });
+  };
+  select.addEventListener('change', update);
+  update();
+});

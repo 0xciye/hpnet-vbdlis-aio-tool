@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from typing import Literal
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
@@ -40,6 +41,15 @@ router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))
 COOKIE_NAME = "hpnet_admin_session"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
+VIETNAM_TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def vietnam_form_datetime(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=VIETNAM_TIMEZONE)
+    return value.astimezone(timezone.utc)
 
 
 def redirect(path: str, message: str = ""):
@@ -614,16 +624,30 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                        product_id: str = Form(...), seats: int = Form(1), duration_days: int = Form(365),
                        custom_key: str = Form(""), key_prefix: str = Form("HPNET"),
                        device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
+                       expiration_mode: str = Form(""),
+                       exact_expiration: datetime | None = Form(None),
                        perpetual: bool = Form(False)):
     now = datetime.now(timezone.utc)
+    mode = expiration_mode or ("perpetual" if perpetual else "days")
+    exact_expiration = vietnam_form_datetime(exact_expiration)
+    if mode == "days":
+        expires_at = now + timedelta(days=duration_days) if duration_days >= 1 else None
+    elif mode == "exact":
+        expires_at = exact_expiration
+    elif mode == "perpetual":
+        expires_at = None
+    else:
+        return redirect("/admin", "Không thể tạo license: kiểu thời hạn không hợp lệ.")
+    if mode != "perpetual" and (expires_at is None or expires_at <= now):
+        return redirect("/admin", "Không thể tạo license: thời hạn phải ở tương lai.")
     try:
         with SessionLocal.begin() as session:
             user = mutation_session(request, session, csrf)
             authorize_web(user, AdminRole.ADMIN)
             created, key = create_license(session, actor_id=user.id, organization_id=organization_id,
                                           product_id=product_id, seats=seats, starts_at=now,
-                                          expires_at=None if perpetual else now + timedelta(days=duration_days),
-                                          perpetual=perpetual, custom_key=custom_key or None,
+                                          expires_at=expires_at, perpetual=mode == "perpetual",
+                                          custom_key=custom_key or None,
                                           key_prefix=None if custom_key else key_prefix,
                                           device_policy=device_policy,
                                           ip=request.client.host if request.client else "")
@@ -677,7 +701,13 @@ def license_delete_web(license_id: str, request: Request, csrf: str = Form(...))
 
 @router.post("/admin/licenses/{license_id}/renew")
 def license_renew_web(license_id: str, request: Request, csrf: str = Form(...),
-                      days: int = Form(0), months: int = Form(0), perpetual: bool = Form(False)):
+                      renewal_mode: str = Form(""), days: int = Form(0),
+                      months: int = Form(0), exact_expiration: datetime | None = Form(None),
+                      perpetual: bool = Form(False)):
+    mode = renewal_mode or ("perpetual" if perpetual else "days")
+    exact_expiration = vietnam_form_datetime(exact_expiration)
+    if mode not in {"days", "months", "exact", "perpetual"}:
+        return redirect("/admin", "Không thể gia hạn: kiểu gia hạn không hợp lệ.")
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
         authorize_web(user, AdminRole.ADMIN)
@@ -686,8 +716,14 @@ def license_renew_web(license_id: str, request: Request, csrf: str = Form(...),
         if not license:
             raise HTTPException(404)
         try:
-            renew_license(session, license, actor_id=user.id, days=days, months=months,
-                          perpetual=perpetual)
+            renew_license(
+                session, license, actor_id=user.id,
+                days=days if mode == "days" else 0,
+                months=months if mode == "months" else 0,
+                exact_expiration=exact_expiration if mode == "exact" else None,
+                perpetual=mode == "perpetual",
+                ip=request.client.host if request.client else "",
+            )
         except ValueError as error:
             return redirect("/admin", f"Không thể gia hạn: {error}")
     return redirect("/admin", "Đã gia hạn license.")

@@ -206,6 +206,49 @@ def test_web_admin_sees_short_custom_key_in_full(tmp_path, monkeypatch):
     assert "••••-CIYE" not in dashboard.text
 
 
+def test_web_admin_manages_exact_and_perpetual_expiration(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    page, csrf = web_login(client)
+    assert "Ngày giờ hết hạn chính xác" in page.text
+    assert client.post("/admin/products", data={
+        "csrf": csrf, "code": "EXPIRATION", "name": "Expiration test",
+    }, follow_redirects=False).status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+
+    created = client.post("/admin/licenses", data={
+        "csrf": csrf, "organization_id": "", "product_id": product.id,
+        "seats": "1", "expiration_mode": "exact",
+        "exact_expiration": "2030-01-02T00:00", "custom_key": "EXACT-WEB",
+        "device_policy": "DEVICE_LOCKED",
+    })
+    assert created.status_code == 200
+    assert "Chuyển thành vĩnh viễn" in client.get("/admin").text
+    with factory() as session:
+        item = session.scalar(select(License).where(License.license_key_hint.endswith("-WEB")))
+        license_id = item.id
+        assert item.expires_at.replace(tzinfo=item.expires_at.tzinfo or timezone.utc) == \
+            datetime(2030, 1, 1, 17, 0, tzinfo=timezone.utc)
+
+    renewed = client.post(f"/admin/licenses/{license_id}/renew", data={
+        "csrf": csrf, "renewal_mode": "exact", "exact_expiration": "2031-02-03T04:05",
+    }, follow_redirects=False)
+    assert renewed.status_code == 303
+    with factory() as session:
+        item = session.get(License, license_id)
+        assert item.expires_at.replace(tzinfo=item.expires_at.tzinfo or timezone.utc) == \
+            datetime(2031, 2, 2, 21, 5, tzinfo=timezone.utc)
+
+    permanent = client.post(f"/admin/licenses/{license_id}/renew", data={
+        "csrf": csrf, "renewal_mode": "perpetual",
+    }, follow_redirects=False)
+    assert permanent.status_code == 303
+    with factory() as session:
+        item = session.get(License, license_id)
+        assert item.license_type == "PERPETUAL"
+        assert item.expires_at is None
+
+
 def test_web_duplicate_key_returns_admin_message_instead_of_500(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     _, csrf = web_login(client)

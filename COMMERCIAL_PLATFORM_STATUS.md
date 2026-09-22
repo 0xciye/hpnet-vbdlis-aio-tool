@@ -40,6 +40,9 @@ independently controlled by authorized Admin users.
   recovery and signed repair mode.
 - Organization/license/seat/device server, signed leases and offline cache.
 - Admin dashboard, roles, audit log, CSV export, device and update-status views.
+- Admin can create term licenses by day count or an exact Vietnam date/time, create perpetual
+  licenses, and renew by days, months, exact expiration or conversion to perpetual entirely in
+  the dashboard.
 - Full license keys are visible to authorized Admin/Super Admin users in the dashboard;
   deleting a key hides it from active lists/CSV and revokes it while retaining audit history.
 - The license list is paginated in 100-row pages with a total count, so Admin can browse every
@@ -239,8 +242,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 573 passed, 4 skipped, 108 subtests passed
-  (`--import-mode=importlib --basetemp .pytest-full-support-payment`).
+- Full desktop/QA/server suite: 574 passed, 4 skipped, 108 subtests passed
+  (`--import-mode=importlib --basetemp .pytest-full-admin-expiration-ui`).
+- Admin expiration workflow: PASS for exact Vietnam-time creation, exact renewal and conversion
+  to a perpetual license; the native dashboard controls also support day/month renewal.
 - Dashboard/API license-management regression includes web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
 - Full regression after license-list pagination: 558 passed, 4 skipped, 108 subtests passed.
