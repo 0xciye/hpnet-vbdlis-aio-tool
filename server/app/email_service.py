@@ -79,8 +79,10 @@ def _message_for_order(order: PaymentOrder, keys: list[str]) -> EmailMessage:
               "license.ciyetools.me").strip()
     key_text = "\n".join(f"{index}. {value}" for index, value in enumerate(keys, 1))
     key_html = "".join(
-        f'<div style="background:#fff8e7;border:1px solid #f1cf79;border-radius:12px;padding:14px 18px;margin:8px 0;text-align:center"><code style="font-size:20px;font-weight:700;letter-spacing:.06em;color:#8a5b00;word-break:break-all">{escape(value)}</code></div>'
-        for value in keys
+        f'<div style="background:#fffaf0;border:1px solid #f1d28a;border-radius:12px;padding:13px 16px;margin:10px 0">'
+        f'<div style="font-size:11px;color:#9a6b16;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px">Mã bản quyền {index}</div>'
+        f'<code style="display:block;font-size:19px;line-height:1.45;font-weight:800;letter-spacing:.06em;color:#7b4f00;word-break:break-all">{escape(value)}</code></div>'
+        for index, value in enumerate(keys, 1)
     )
 
     text = f"""Xin chào {greeting}
@@ -113,31 +115,33 @@ Trân trọng,
 
     esc = lambda value: escape(str(value))
     html = f"""<!doctype html>
-<html lang="vi"><body style="margin:0;background:#f4f7fb;color:#172033;font-family:Segoe UI,Arial,sans-serif;line-height:1.6">
-  <div style="max-width:640px;margin:24px auto;padding:0 14px">
-    <div style="background:#123b69;border-radius:18px 18px 0 0;padding:28px 32px;color:#fff">
-      <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">HPNet VBDLIS</div>
-      <h1 style="margin:8px 0 0;font-size:25px;line-height:1.25">Mã bản quyền của bạn đã sẵn sàng</h1>
+<html lang="vi"><body style="margin:0;background:#eef3f8;color:#172033;font-family:Segoe UI,Arial,sans-serif;line-height:1.6">
+  <div style="max-width:650px;margin:24px auto;padding:0 12px">
+    <div style="background:#102f55;border-radius:20px 20px 0 0;padding:30px 32px;color:#fff">
+      <div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#b9d6f5;font-weight:700">HPNet VBDLIS</div>
+      <h1 style="margin:10px 0 0;font-size:27px;line-height:1.25">Thanh toán thành công</h1>
+      <p style="margin:8px 0 0;color:#d9e8f7;font-size:15px">Mã bản quyền của bạn đã sẵn sàng</p>
     </div>
-    <div style="background:#fff;border:1px solid #dfe6ef;border-top:0;border-radius:0 0 18px 18px;padding:30px 32px">
-      <p>Xin chào <strong>{esc(customer)}</strong>,</p>
-      <p>Cảm ơn bạn đã lựa chọn <strong>{esc(product_name)}</strong>. Thanh toán đã được xác nhận và mã bản quyền đã được kích hoạt.</p>
-      <div style="background:#f6f9fc;border:1px solid #e4ebf3;border-radius:12px;padding:16px 18px;margin:22px 0">
-        <div style="font-size:13px;color:#64748b">THÔNG TIN BẢN QUYỀN</div>
-        <p style="margin:8px 0 0"><strong>Người mua:</strong> {esc(customer or 'Quý khách')}<br>
-        <strong>Gói sử dụng:</strong> {esc(plan_name)}<br>
-        <strong>Mã đơn hàng:</strong> {esc(order.order_code)}<br>
-        <strong>Thời hạn:</strong> {esc(expiry)}</p>
+    <div style="background:#fff;border:1px solid #dce5ef;border-top:0;border-radius:0 0 20px 20px;padding:30px 32px">
+      <div style="display:inline-block;background:#e8f7ef;border:1px solid #b9e4cb;border-radius:999px;padding:6px 12px;color:#167447;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase">✓ Đã xác nhận giao dịch</div>
+      <p style="margin:20px 0 8px;font-size:17px">Xin chào <strong>{esc(customer)}</strong>,</p>
+      <p style="margin:0 0 22px;color:#526176">Cảm ơn bạn đã lựa chọn <strong style="color:#172033">{esc(product_name)}</strong>. Vui lòng giữ email này để tra cứu mã khi cần.</p>
+      <div style="background:#f6f9fc;border:1px solid #e1e9f2;border-radius:14px;padding:18px 20px;margin:0 0 24px">
+        <div style="font-size:11px;color:#718096;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Thông tin đơn hàng</div>
+        <table role="presentation" style="width:100%;border-collapse:collapse;margin-top:9px;font-size:14px"><tr><td style="padding:4px 0;color:#718096">Người mua</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(customer or 'Quý khách')}</td></tr><tr><td style="padding:4px 0;color:#718096">Gói sử dụng</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(plan_name)}</td></tr><tr><td style="padding:4px 0;color:#718096">Mã đơn hàng</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(order.order_code)}</td></tr><tr><td style="padding:4px 0;color:#718096">Thời hạn</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(expiry)}</td></tr></table>
       </div>
-      <p style="margin-bottom:8px;font-weight:600">Mã bản quyền</p>
-      {key_html}
-      <p style="margin:22px 0 8px;font-weight:600">Kích hoạt nhanh</p>
-      <ol style="padding-left:22px;margin-top:6px"><li>Mở trình khởi động HPNet VBDLIS.</li><li>Chọn mục Bản quyền.</li><li>Dán mã và bấm <strong>Kích hoạt</strong>.</li></ol>
-      <p style="margin:24px 0"><a href="{esc(download_url)}" style="display:inline-block;background:#1769d1;color:#fff;text-decoration:none;border-radius:9px;padding:11px 18px;margin-right:6px">Tải phần mềm</a><a href="{esc(help_url)}" style="display:inline-block;background:#edf3fb;color:#1553a1;text-decoration:none;border-radius:9px;padding:11px 18px">Xem hướng dẫn</a></p>
-      <p>Nếu cần hỗ trợ, bạn chỉ cần trả lời email này và mô tả ngắn gọn vấn đề đang gặp.</p>
-      <p style="margin-bottom:0">Trân trọng,<br><strong>Đội ngũ hỗ trợ HPNet VBDLIS</strong></p>
+      <div style="border:1px solid #f1d28a;border-radius:14px;padding:18px 18px 12px;background:#fffdf7">
+        <div style="font-size:15px;font-weight:800;color:#7b4f00">Mã bản quyền của bạn</div>
+        <p style="margin:3px 0 12px;font-size:13px;color:#8b6b2b">Sao chép chính xác mã bên dưới để kích hoạt.</p>
+        {key_html}
+      </div>
+      <div style="background:#fff7e6;border-left:4px solid #e3a52a;border-radius:8px;padding:11px 13px;margin:20px 0;font-size:13px;color:#765316"><strong>Lưu ý:</strong> Không chia sẻ mã bản quyền cho người khác. Mỗi mã mặc định chỉ hoạt động trên một máy.</div>
+      <div style="border-top:1px solid #e7edf4;margin-top:24px;padding-top:22px"><div style="font-size:15px;font-weight:800">Kích hoạt nhanh trong 3 bước</div><ol style="padding-left:22px;margin:8px 0 0;color:#526176;font-size:14px"><li>Mở trình khởi động HPNet VBDLIS.</li><li>Chọn mục <strong>Bản quyền</strong>.</li><li>Dán mã và bấm <strong>Kích hoạt</strong>.</li></ol></div>
+      <p style="margin:25px 0 10px"><a href="{esc(download_url)}" style="display:inline-block;background:#1769d1;color:#fff;text-decoration:none;border-radius:9px;padding:12px 20px;font-weight:700;margin:0 6px 8px 0">Tải phần mềm</a><a href="{esc(help_url)}" style="display:inline-block;background:#edf3fb;color:#1553a1;text-decoration:none;border-radius:9px;padding:12px 20px;font-weight:700;margin:0 0 8px">Xem hướng dẫn</a></p>
+      <p style="margin:10px 0;color:#526176">Nếu cần hỗ trợ, bạn chỉ cần trả lời email này và mô tả ngắn gọn vấn đề đang gặp.</p>
+      <p style="margin:22px 0 0">Trân trọng,<br><strong>Đội ngũ hỗ trợ HPNet VBDLIS</strong></p>
     </div>
-    <p style="font-size:12px;color:#718096;text-align:center;margin:14px 0">Email tự động từ {esc(domain)} · Vui lòng không gửi thông tin mật khẩu qua email.</p>
+    <p style="font-size:12px;color:#718096;text-align:center;margin:14px 0">Email tự động từ {esc(domain)} · Vui lòng không gửi mật khẩu hoặc mã OTP qua email.</p>
   </div>
 </body></html>"""
     message = EmailMessage()
