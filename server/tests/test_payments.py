@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from server.app import email_service, payments, web_routes
+from server.app import email_service, payments, public_routes, web_routes
 from server.app.database import Base
 from server.app.main import app
 from server.app.models import (AdminRole, AdminUser, AuditLog, License, Organization, PaymentOrder,
@@ -31,6 +31,7 @@ def setup_payments(tmp_path, monkeypatch):
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(payments, "SessionLocal", factory)
+    monkeypatch.setattr(public_routes, "SessionLocal", factory)
     monkeypatch.setattr(web_routes, "SessionLocal", factory)
     monkeypatch.setenv("SEPAY_ENABLED", "true")
     monkeypatch.setenv("SEPAY_WEBHOOK_SECRET", SECRET)
