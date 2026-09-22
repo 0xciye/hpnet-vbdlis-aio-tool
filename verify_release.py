@@ -89,6 +89,10 @@ def verify(folder, archive=None):
         assert digest(ROOT/'src/tools/notice_builder'/relative)==digest(folder/'_internal/tools/notice_builder'/relative), f'Notice resource mismatch: {relative}'
     for original in (ROOT/'docs/HUONG_DAN_BAN_SUA.txt',ROOT/'Huong_dan_su_dung_chi_tiet.txt',ROOT/'README.txt'):
         assert digest(original)==digest(folder/'_internal/launcher_help'/original.name), f'Guide missing/truncated: {original.name}'
+    for original in (ROOT/'docs/launcher_help/assets').rglob('*'):
+        if original.is_file():
+            relative=original.relative_to(ROOT/'docs/launcher_help/assets')
+            assert digest(original)==digest(folder/'_internal/launcher_help/assets'/relative), f'Guide image missing/truncated: {relative}'
     assert {p.name for p in folder.iterdir()} == {"HPNET & VBDLIS Tools.exe","_internal"}, "Unexpected top-level release file"
     forbidden = {"cookies", "cookies.json", "login data", "storage-state.json", "storage_state.json", "__pycache__", ".pytest_cache", "tests", "test", "frozen-smoke.json", "KIEM_THU_TAO_THONG_BAO.md".lower(), "KIEM_TOAN_TICH_HOP.md".lower()}
     for path in folder.rglob("*"):

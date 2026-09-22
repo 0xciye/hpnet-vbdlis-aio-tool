@@ -19,6 +19,7 @@ datas = [
     ('../docs/HUONG_DAN_BAN_SUA.txt', 'launcher_help'),
     ('../Huong_dan_su_dung_chi_tiet.txt', 'launcher_help'),
     ('../README.txt', 'launcher_help'),
+    ('../docs/launcher_help/assets', 'launcher_help/assets'),
     ('nodes_tools', 'nodes_tools'),
     ('tools/vbdlis_excel_builder/resources', 'tools/vbdlis_excel_builder/resources'),
     ('tools/vbdlis_excel_builder/config', 'tools/vbdlis_excel_builder/config'),

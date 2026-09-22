@@ -54,7 +54,9 @@ def test_guides_complete_and_read_inside_app(hub,app):
         actual=" ".join(view.help_page.browser.toPlainText().split())
         for line in path.read_text(encoding="utf-8-sig").splitlines():
             line=line.strip()
-            if line and not set(line)<={"=","-"}: assert " ".join(line.split()) in actual,line
+            if line.upper().startswith("HÌNH:"):
+                assert line.rsplit("|",1)[-1].strip() in actual
+            elif line and not set(line)<={"=","-"}: assert " ".join(line.split()) in actual,line
     assert view.help_page.contents.count()==3
     assert view.help_page.documents.count()==3
     assert view.help_page.contents.item(0).text()=="Quy trình hiện hành"
@@ -212,3 +214,12 @@ def test_help_highlights_operational_labels_and_warnings(tmp_path):
     assert '<strong>QUY TRÌNH:</strong> Chọn → Kiểm tra' in html
     assert 'class="guide-label warning"' in html
     assert '<strong>LƯU Ý:</strong> Không ghi đè' in html
+
+
+def test_help_embeds_only_local_guide_images(tmp_path):
+    image=tmp_path/'step.png'; image.write_bytes(b'not-a-real-png')
+    guide=tmp_path/'guide.txt'
+    guide.write_text('HÌNH: step.png | Giao diện minh họa\nHÌNH: ../secret.png | Không hợp lệ',encoding='utf-8')
+    html,_,_=guide_html([('Test',guide)])
+    assert image.as_uri() in html and 'Giao diện minh họa' in html
+    assert 'Không tải được hình minh họa: Không hợp lệ' in html

@@ -21,6 +21,19 @@ def guide_sources():
     return [(title, bundled/name if (bundled/name).is_file() else root/relative) for title,name,relative in GUIDES]
 
 
+def _guide_image(guide_path, relative):
+    """Resolve only bundled/repository guide images; never load remote content."""
+    relative_path=Path(relative.replace("\\","/"))
+    if relative_path.is_absolute() or ".." in relative_path.parts:
+        return None
+    repository_assets=Path(__file__).resolve().parents[2]/"docs"/"launcher_help"
+    for root in (guide_path.parent,repository_assets):
+        candidate=(root/relative_path).resolve()
+        if candidate.is_file() and candidate.suffix.lower() in {".png",".jpg",".jpeg",".webp"}:
+            return candidate
+    return None
+
+
 def guide_html(sources):
     parts=[]; chapters=[]; texts=[]
     for document,(title,path) in enumerate(sources):
@@ -34,8 +47,16 @@ def guide_html(sources):
             stripped=line.strip()
             if not stripped: continue
             if set(stripped)<={"=","-"}: continue  # Decorative separators become section spacing.
+            illustration=re.match(r"^HÌNH:\s*([^|]+?)(?:\s*\|\s*(.*))?$",stripped,re.IGNORECASE)
             label=re.match(r"^(MỤC ĐÍCH|QUY TRÌNH|KẾT QUẢ|LƯU Ý):\s*(.*)$",stripped)
-            if label:
+            if illustration:
+                image=_guide_image(path,illustration.group(1).strip())
+                caption=(illustration.group(2) or "Hình minh họa").strip()
+                if image:
+                    parts.append(f'<p class="guide-image"><img src="{escape(image.as_uri())}" width="560"><br><span>{escape(caption)}</span></p>')
+                else:
+                    parts.append(f'<p class="image-missing">Không tải được hình minh họa: {escape(caption)}</p>')
+            elif label:
                 kind=" warning" if label.group(1)=="LƯU Ý" else ""
                 parts.append(f'<p class="guide-label{kind}"><strong>{escape(label.group(1))}:</strong> {escape(label.group(2))}</p>')
             elif re.match(r"^\d+\.\s",stripped) or (stripped.isupper() and len(stripped)<100):
@@ -103,13 +124,15 @@ class HelpPage(QWidget):
                     ".guide-label {margin-top:13px; color:#FFFFFF;} "
                     ".guide-label strong {font-weight:700; color:#FFFFFF;} "
                     ".guide-label.warning {color:#FFFFFF; background-color:#5A4422;} "
-                    ".guide-label.warning strong {color:#FFFFFF;} .note {color:#D5D9E0;}")
+                    ".guide-label.warning strong {color:#FFFFFF;} .note {color:#D5D9E0;} "
+                    ".guide-image {margin:16px 0; padding:10px; background:#202124;} .guide-image span {color:#D5D9E0; font-size:9pt;} .image-missing {color:#FFCF70;}")
         return ("body { color:#172B42; background:#FFFFFF; } "
                 "h1 {font-size:19pt; color:#172B42; margin-top:24px;} "
                 "h2 {font-size:12pt; font-weight:700; color:#2458C5; margin-top:22px; margin-bottom:10px;} "
                 "p {font-size:11pt; line-height:165%; margin:9px 0;} .guide-label {margin-top:13px; color:#173B6C;} "
                 ".guide-label strong {font-weight:700; color:#174EA6;} .guide-label.warning {color:#7A4512; background-color:#FFF6E5;} "
-                ".guide-label.warning strong {color:#A45100;} .note {color:#53657A;}")
+                ".guide-label.warning strong {color:#A45100;} .note {color:#53657A;} "
+                ".guide-image {margin:16px 0; padding:10px; background:#F5F7FB;} .guide-image span {color:#53657A; font-size:9pt;} .image-missing {color:#A45100;}")
 
     def apply_theme(self, dark):
         self._dark_mode = bool(dark)

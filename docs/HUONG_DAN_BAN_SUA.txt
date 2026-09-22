@@ -6,6 +6,8 @@ Không cần tải ZIP hoặc tự giải nén. Bộ cài tự đặt launcher v
 Nếu cần hỗ trợ cập nhật, mở launcher và chọn Hướng dẫn hoặc Sửa chữa cài đặt.
 Launcher hiện có 10 công cụ đang hoạt động. Chọn thẻ công cụ phù hợp với công việc cần thực hiện.
 Mỗi công cụ mở trong cửa sổ nghiệp vụ riêng. Mở lại một công cụ Python đang chạy sẽ đưa cửa sổ đó lên trước và giữ nguyên nội dung đang nhập.
+Trạng thái bản quyền được thu gọn ở góc trên theo dạng “Bản quyền · Còn …”. Khi còn tối đa 5 ngày, dải cảnh báo gia hạn xuất hiện ngay dưới đầu trang; có thể bấm “Ẩn nhắc nhở”.
+HÌNH: assets/launcher-overview.png | Tổng quan launcher mới và cảnh báo bản quyền sắp hết hạn.
 
 2. TẠO THÔNG BÁO ĐẤT ĐAI
 MỤC ĐÍCH: Đọc dữ liệu thửa đất từ Excel và tạo hàng loạt thông báo Word theo Mẫu 22.
@@ -39,7 +41,7 @@ MỤC ĐÍCH: Chuyển dữ liệu Excel nguồn sang biểu mẫu Excel đúng 
 QUY TRÌNH: Dữ liệu → Ánh xạ cột → Cấu hình VBDLIS → Quy tắc nâng cao khi cần → Kiểm tra và Xuất.
 Dòng tiêu đề là dòng chứa tên các cột trong Excel, không phải dòng bắt đầu dữ liệu. File nguồn chỉ được đọc và không bị chỉnh sửa.
 LƯU Ý: Kiểm tra lại gợi ý ánh xạ trước khi xuất. Dòng “Tổng DT” là dòng tổng hợp và không được tạo thành một người.
-Giới tính được tính từ CCCD đủ 12 chữ số: số thứ 4 là 0 → Nam, 1 → Nữ, trường hợp khác → để trống.
+CMND/CCCD 9 số không dùng để suy luận giới tính. Với CCCD đủ 12 chữ số: chữ số thứ 4 là 0/2 → Nam, 1/3 → Nữ; 0/1 thuộc thế kỷ 20 và 2/3 thuộc thế kỷ 21.
 Khi bật tự động bỏ qua, hộ thiếu dữ liệu bắt buộc hoặc người có CCCD sai được xử lý theo chính sách đã chọn. Mở báo cáo chi tiết ở tab 5 để biết dòng, ô nguồn và lý do.
 Muốn đổi Mục 29 thành “Không xác định”: vào tab 4, tìm “29” hoặc “thoi han su dung”, chọn “Giá trị cố định”, nhập “Không xác định” vào cột Mặc định, lưu cấu hình rồi quay lại tab 5 để kiểm tra và xuất.
 Các trường khác có thể cấu hình tương tự nếu chế độ của trường cho phép. Quy tắc của các dòng đang ẩn do tìm kiếm vẫn được giữ nguyên.
