@@ -23,7 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .admin_service import audit, create_license, renew_license
 from .database import SessionLocal
-from .licensing import generate_license_key
+from .licensing import default_license_prefix, generate_product_license_key
 from .models import (DevicePolicy, License, LicenseEvent, LicenseStatus, Organization,
                      PaymentOrder, PaymentOrderStatus, PaymentPlan, PaymentPurpose,
                      PaymentTransaction, PaymentTransactionStatus, Product, SupportSetting)
@@ -227,7 +227,9 @@ def create_public_payment_order(
     )) or 0
     if recent >= 5:
         raise ValueError("Bạn đã tạo quá nhiều yêu cầu. Vui lòng thử lại sau.")
-    keys = [generate_license_key(os.environ.get("PUBLIC_LICENSE_KEY_PREFIX", "HPNT"))
+    keys = [generate_product_license_key(
+                default_license_prefix(plan.product.code), plan_code=plan.code,
+                duration_days=plan.duration_days, perpetual=plan.perpetual)
             for _ in range(quantity)]
     order = PaymentOrder(
         public_token=request_token, order_code=order_code(session),

@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import re
 
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
@@ -111,7 +112,7 @@ def test_admin_creates_prefixed_locked_and_unlimited_custom_keys(tmp_path, monke
     assert locked.status_code == 201
     assert locked.json()["device_policy"] == "DEVICE_LOCKED"
     assert locked.json()["license_key"].startswith("MAODIEN-")
-    assert len(locked.json()["license_key"].removeprefix("MAODIEN-")) == 9
+    assert re.fullmatch(r"MAODIEN-1Month-[A-Z2-9]{4}-[A-Z2-9]{4}", locked.json()["license_key"])
     unlimited = client.post("/api/v1/admin/licenses", headers=headers, json={
         **base, "custom_key": "CIYE", "device_policy": "UNLIMITED",
     })

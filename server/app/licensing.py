@@ -112,6 +112,36 @@ def generate_license_key(prefix: str = "HPNET", groups: int = 1, characters: int
     return separator.join([prefix.upper(), *parts])
 
 
+def default_license_prefix(product_code: str) -> str:
+    """Return the default generated-key prefix for a product."""
+    return {
+        "HPNET": "HPN",
+        "VBDLIS": "VBDL",
+        "HPNET-VBDLIS": "HPNET",
+    }.get(product_code.strip().upper(), "HPNET")
+
+
+def license_term_label(*, duration_days: int | None = None, perpetual: bool = False,
+                       plan_code: str | None = None) -> str:
+    """Use a short, stable term marker in generated keys."""
+    if perpetual or (plan_code and plan_code.upper() == "PERPETUAL"):
+        return "LFT"
+    plan_labels = {"MONTH": "1Month", "MONTH_2": "2Month", "MONTH_3": "3Month"}
+    if plan_code and plan_code.upper() in plan_labels:
+        return plan_labels[plan_code.upper()]
+    days = int(duration_days or 0)
+    return {30: "1Month", 60: "2Month", 90: "3Month"}.get(days, f"{max(1, days)}Day")
+
+
+def generate_product_license_key(prefix: str, *, duration_days: int | None = None,
+                                 perpetual: bool = False, plan_code: str | None = None) -> str:
+    """Generate Prefix-Term-XXXX-XXXX for non-custom licenses."""
+    term = license_term_label(duration_days=duration_days, perpetual=perpetual,
+                              plan_code=plan_code)
+    generated = generate_license_key(f"{prefix}-{term}", groups=2, characters=4)
+    return generated.replace(f"-{term.upper()}-", f"-{term}-", 1)
+
+
 def license_state(license: License, now: datetime) -> str:
     if license.status in {LicenseStatus.SUSPENDED, LicenseStatus.REVOKED, LicenseStatus.BLOCKED}:
         return license.status

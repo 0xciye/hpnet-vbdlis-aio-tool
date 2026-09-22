@@ -19,6 +19,18 @@ document.querySelectorAll('[data-copy]').forEach((button) => {
 });
 
 document.querySelectorAll('form:has(input[name="key_mode"])').forEach((form) => {
+  const productSelect = form.querySelector('[data-prefix-product]');
+  const prefixInput = form.querySelector('input[name="key_prefix"]');
+  const defaults = {HPNET: 'HPN', VBDLIS: 'VBDL', 'HPNET-VBDLIS': 'HPNET'};
+  const syncPrefix = () => {
+    const code = productSelect?.selectedOptions[0]?.dataset.productCode;
+    if (prefixInput && productSelect?.value && !prefixInput.dataset.edited) {
+      prefixInput.value = defaults[code] || 'HPNET';
+    }
+  };
+  productSelect?.addEventListener('change', syncPrefix);
+  prefixInput?.addEventListener('input', () => { prefixInput.dataset.edited = 'true'; });
+  syncPrefix();
   const updateKeyMode = () => {
     const custom = form.querySelector('input[name="key_mode"]:checked')?.value === 'custom';
     const generatedBox = form.querySelector('[data-key-generated]');
@@ -38,6 +50,21 @@ document.querySelectorAll('form:has(input[name="key_mode"])').forEach((form) => 
   form.querySelectorAll('input[name="key_mode"]').forEach((radio) =>
     radio.addEventListener('change', updateKeyMode));
   updateKeyMode();
+});
+
+document.querySelectorAll('[data-prefix-product]').forEach((select) => {
+  if (select.form?.querySelector('input[name="key_mode"]')) return;
+  const input = select.form?.querySelector('[data-prefix-input], input[name="key_prefix"]');
+  if (!input) return;
+  const defaults = {HPNET: 'HPN', VBDLIS: 'VBDL', 'HPNET-VBDLIS': 'HPNET'};
+  const syncPrefix = () => {
+    if (!input.dataset.edited) {
+      input.value = defaults[select.selectedOptions[0]?.dataset.productCode] || 'HPNET';
+    }
+  };
+  select.addEventListener('change', syncPrefix);
+  input.addEventListener('input', () => { input.dataset.edited = 'true'; });
+  syncPrefix();
 });
 
 document.querySelectorAll('[data-expiration-mode]').forEach((select) => {

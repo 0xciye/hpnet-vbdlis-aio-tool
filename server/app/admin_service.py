@@ -8,7 +8,8 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .licensing import encrypt_license_key, generate_license_key, license_key_hash, mask_license_key
+from .licensing import (default_license_prefix, encrypt_license_key,
+                        generate_product_license_key, license_key_hash, mask_license_key)
 from .models import (AuditLog, Device, DevicePolicy, DeviceStatus, License, LicenseActivation, LicenseEvent,
                      LicenseStatus, LicenseType, Organization, PaymentOrder, Product)
 
@@ -62,10 +63,13 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
     if custom_key:
         key = custom_key.strip().upper()
     else:
-        prefix = (key_prefix or "HPNET").strip().upper()
+        product = session.get(Product, product_id)
+        prefix = (key_prefix or default_license_prefix(product.code if product else "")).strip().upper()
         if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", prefix) or not 2 <= len(prefix) <= 40:
             raise ValueError("Prefix phải dài 2–40 ký tự, chỉ gồm A-Z, 0-9 và dấu gạch ngang.")
-        key = generate_license_key(prefix)
+        duration_days = None if perpetual else max(1, (expires_at - starts_at).days)
+        key = generate_product_license_key(prefix, duration_days=duration_days,
+                                           perpetual=perpetual)
     if len(key) < 3 or len(key) > 160:
         raise ValueError("License key phải dài từ 3 đến 160 ký tự.")
     if organization_id:

@@ -10,8 +10,9 @@ from sqlalchemy.orm import sessionmaker
 from server.app.database import Base
 from server.app.leases import LeaseSigner, verify_lease
 from server.app.licensing import (LicenseErrorCode, LicenseServiceError,
-                                  activate_license, deactivate_device,
-                                  generate_license_key, license_key_hash,
+                                  activate_license, default_license_prefix, deactivate_device,
+                                  generate_license_key, generate_product_license_key,
+                                  license_key_hash,
                                   mask_license_key)
 from server.app.models import (DevicePolicy, License, LicenseStatus, LicenseType, Organization,
                                Product)
@@ -125,6 +126,20 @@ def test_generated_keys_use_unambiguous_secure_format():
     assert len(keys) == 1000
     assert all(key.startswith("APP-") and not set(key) & set("OIL01") for key in keys)
     assert all(len(key.removeprefix("APP-")) == 9 for key in keys)
+
+
+def test_default_key_prefixes_follow_product():
+    assert default_license_prefix("HPNET") == "HPN"
+    assert default_license_prefix("VBDLIS") == "VBDL"
+    assert default_license_prefix("HPNET-VBDLIS") == "HPNET"
+
+
+def test_product_key_includes_term_and_two_random_groups():
+    key = generate_product_license_key("HPN", duration_days=30)
+    parts = key.split("-")
+    assert parts[0:2] == ["HPN", "1Month"]
+    assert [len(part) for part in parts[2:]] == [4, 4]
+    assert generate_product_license_key("HPNET", perpetual=True).split("-")[1] == "LFT"
 
 
 def test_device_locked_key_rejects_another_machine_until_reset(database, signer):

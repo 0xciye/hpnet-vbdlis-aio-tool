@@ -247,6 +247,9 @@ def test_standalone_products_cost_1_5m_and_cannot_buy_support_addon(tmp_path, mo
                 PaymentOrder.public_token == response.headers["location"].rsplit("/", 1)[-1]))
             assert order.amount == 1_500_000
             assert order.support_addon_amount == 0
+            product = session.get(Product, plan.product_id)
+            key = payments.decrypt_license_key(order.encrypted_license_key)
+            assert key.startswith(("HPN-" if product.code == "HPNET" else "VBDL-"))
 
 
 def test_paid_order_sends_a_friendly_html_license_email(tmp_path, monkeypatch):

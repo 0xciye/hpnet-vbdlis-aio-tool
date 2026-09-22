@@ -447,7 +447,7 @@ def payment_plans_update_web(
 def payment_new_license_web(
     request: Request, csrf: str = Form(...), organization_id: str = Form(""),
     product_id: str = Form(...), amount: int = Form(...), duration_days: int = Form(365),
-    custom_key: str = Form(""), key_prefix: str = Form("HPNET"),
+    custom_key: str = Form(""), key_prefix: str = Form(""),
     device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
     perpetual: bool = Form(False),
 ):
@@ -719,7 +719,7 @@ def organization_update_web(organization_id: str, request: Request, csrf: str = 
 @router.post("/admin/licenses")
 def license_create_web(request: Request, csrf: str = Form(...), organization_id: str = Form(""),
                        product_id: str = Form(...), seats: int = Form(1), duration_days: int = Form(365),
-                       custom_key: str = Form(""), key_prefix: str = Form("HPNET"),
+                       custom_key: str = Form(""), key_prefix: str = Form(""),
                        quantity: int = Form(1),
                        device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
                        expiration_mode: str = Form(""),
