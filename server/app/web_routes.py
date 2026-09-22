@@ -29,7 +29,7 @@ from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      PaymentPlan, PaymentPurpose, PaymentTransaction,
                      PaymentTransactionStatus, Product, ReleaseStatus, SupportSetting,
                      UpdateRelease)
-from .payments import create_payment_order, sepay_enabled
+from .payments import create_payment_order, decrypt_license_keys, sepay_enabled
 from .release_storage import delete_release_files, save_upload
 from .security import (DUMMY_PASSWORD_HASH, check_login_rate_limit, clear_login_failures,
                        create_admin_session, csrf_for_token, login_identity,
@@ -325,9 +325,17 @@ def payments_page(request: Request, message: str = "", q: str = "",
             .where(License.status != LicenseStatus.PENDING, License.deleted_at.is_(None))
             .order_by(License.created_at.desc()).limit(200)
         ))
+        # Keys are decrypted only for the authenticated admin payment view and
+        # only after payment has completed. One order may contain many keys.
+        order_keys = {
+            order.id: decrypt_license_keys(order.encrypted_license_key)
+            if order.status == PaymentOrderStatus.PAID else []
+            for order in orders
+        }
         return templates.TemplateResponse(request, "payments.html", {
             "user": user, "csrf": csrf_for_token(token), "message": message,
             "orders": orders, "licenses": licenses,
+            "order_keys": order_keys,
             "transactions": transactions, "matchable_orders": matchable_orders,
             "q": query, "status_filter": selected_status,
             "payment_status_labels": {

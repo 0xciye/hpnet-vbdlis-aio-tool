@@ -480,6 +480,13 @@ def test_public_purchase_quantity_multiplies_price_and_issues_keys(tmp_path, mon
     paid = client.get(f"/pay/{token}")
     assert paid.status_code == 200
     assert paid.text.count("Sao chép mã") == 3
+    admin_csrf(client)
+    admin_page = client.get("/admin/payments")
+    assert "Nguyễn Văn B" in admin_page.text
+    assert "0325616882" in admin_page.text
+    assert "buyer@example.test" in admin_page.text
+    for key in keys:
+        assert key in admin_page.text
 
 
 @pytest.mark.parametrize(("changes", "reason", "transaction_status"), [
