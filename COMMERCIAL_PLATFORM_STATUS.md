@@ -119,10 +119,13 @@ container reached `healthy` and `/health` returned HTTP 200 after the rebuild.
 
 ## Database Schema
 
-Alembic head is `c7e2f1a9b3d5`. Core tables cover organizations, products, licenses,
+Alembic head is `b8e4d2a6c1f0`. Core tables cover organizations, products, licenses,
 activations, devices, license events, admin users/sessions/login throttles, audit logs, update
 releases, device update status, public support settings and payment recovery attempts.
 PostgreSQL is reachable only on the private Compose network.
+Payment plans/orders now have database CHECK constraints for minimum VND amounts and nonnegative
+durations; received transaction amounts and processing-attempt counters are also nonnegative at
+the database boundary rather than relying only on application validation.
 
 ## Launcher Changes
 
@@ -236,7 +239,7 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
 
 ## Tests Executed
 
-- Full desktop/QA/server suite: 567 passed, 4 skipped, 108 subtests passed
+- Full desktop/QA/server suite: 568 passed, 4 skipped, 108 subtests passed
   (`--import-mode=importlib --basetemp .pytest-full-support-payment`).
 - Dashboard/API license-management regression includes web delete/revoke,
   hidden-list behavior, audit retention and invalid key-storage handling.
@@ -264,6 +267,10 @@ Unicode/space-containing paths. Long-path support is intentionally excluded per 
   Installer workflow run `35669327208` passed the elevated Windows test for fresh Program Files
   install, upgrade, Desktop/Start Menu shortcuts, Installed Apps registration, uninstall and
   per-user AppData preservation.
+- Payment financial constraints: PASS. Production data preflight found zero invalid rows, all six
+  PostgreSQL constraints are present at Alembic `b8e4d2a6c1f0`, the API is healthy, and a disposable
+  PostgreSQL database passed full upgrade, downgrade to `c7e2f1a9b3d5`, and re-upgrade before being
+  dropped. A fresh verified production backup was created after migration.
 - Production monitor: PASS; HTTPS/TLS/containers/backup/disk all healthy.
 - Live website browser smoke: PASS on Chrome at 1366×768 and 390×844. Home, download, buy and
   support pages returned HTTP 200 without horizontal overflow; the mobile menu exposed Product,
