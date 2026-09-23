@@ -799,6 +799,8 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
     return templates.TemplateResponse(request, "license_created.html", {
         "license_items": [{"license_key": key, "key_hint": created.license_key_hint}
                           for created, key in created_items],
+        "user": user,
+        "csrf": csrf_for_token(request.cookies.get(COOKIE_NAME, "")),
     })
 
 

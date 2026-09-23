@@ -1,5 +1,6 @@
 {% extends "admin_base.html" %}
 {% block title %}Đã tạo yêu cầu thanh toán - HPNet{% endblock %}
+{% block page_heading %}Yêu cầu thanh toán{% endblock %}
 {% block content %}
 <div class="page-title"><div><h1>Đã tạo yêu cầu thanh toán</h1><p>Mã {{ order.order_code }} · {{ '{:,.0f}'.format(order.amount) }} đ</p></div></div>
 {% if license_key %}<div class="privacy">Mã bản quyền đã được lưu an toàn trên máy chủ và sẽ hoạt động sau khi thanh toán thành công.</div><section class="panel"><label for="created-key">Mã bản quyền</label><div class="copy-row"><input id="created-key" value="{{ license_key }}" readonly><button type="button" data-copy="{{ license_key }}">Sao chép mã</button></div></section>{% endif %}

@@ -1,15 +1,16 @@
 {% extends "public/base.html" %}
 {% block content %}
 <main id="main-content" tabindex="-1">
-  <section class="hero">
+  <section class="hero landing-hero">
     <div class="container hero-grid">
       <div class="hero-copy">
-        <div class="hero-badge">Dành cho cá nhân xử lý hồ sơ địa chính</div>
+        <div class="hero-badge"><span aria-hidden="true">●</span> Dành cho cá nhân xử lý hồ sơ địa chính</div>
         <p class="eyebrow">HPNet VBDLIS AIO Tool</p>
         <h1>Biến dữ liệu rời rạc thành hồ sơ hoàn chỉnh.</h1>
         <p class="lead">Một bộ công cụ thống nhất để chuẩn hóa Excel, kiểm tra lỗi, tạo văn bản Word hàng loạt và chuẩn bị dữ liệu VBDLIS — rõ ràng từ lúc nhập liệu đến khi bàn giao.</p>
-        <div class="actions"><a class="button" href="/buy">Mua mã bản quyền</a><a class="button secondary" href="/download">Tải xuống cho Windows</a><a class="button secondary" href="/support#contact">Tư vấn &amp; hỗ trợ</a></div>
-        <div class="meta-row"><span>Windows 10/11 64-bit</span><span>{% if latest %}Phiên bản {{ latest.version }}{% else %}Bản phát hành đang chuẩn bị{% endif %}</span><span>Cập nhật tự động</span></div>
+        <div class="actions hero-actions"><a class="button" href="/buy">Mua mã bản quyền <span aria-hidden="true">→</span></a><a class="button secondary" href="/download">Tải xuống cho Windows</a></div>
+        <a class="hero-support-link" href="/support#contact">Cần tư vấn trước khi mua? Xem kênh hỗ trợ <span aria-hidden="true">↗</span></a>
+        <div class="meta-row"><span>Windows 10/11 64-bit</span><span>{% if latest %}Phiên bản {{ latest.version }}{% else %}Bản phát hành đang chuẩn bị{% endif %}</span><span>Cập nhật &amp; rollback tự động</span></div>
       </div>
       <div class="product-window" aria-label="Giao diện bộ công cụ HPNet VBDLIS">
         <div class="window-bar"><i></i><i></i><i></i></div>
@@ -21,28 +22,29 @@
             <div class="mock-card"><span class="mock-icon">✓</span><b>Kiểm tra dữ liệu</b><small>Phát hiện lỗi, trùng thửa và dữ liệu thiếu.</small></div>
             <div class="mock-card"><span class="mock-icon">PDF</span><b>Công cụ văn bản</b><small>Hỗ trợ PDF và quy trình văn bản dự thảo.</small></div>
           </div>
+          <div class="window-status"><span><i aria-hidden="true"></i> Sẵn sàng làm việc</span><span>License theo thiết bị</span></div>
         </div>
       </div>
     </div>
   </section>
 
   <section class="proof"><div class="container proof-grid">
-    <div><strong>01</strong><span>Bộ cài Windows duy nhất</span></div>
-    <div><strong>24/7</strong><span>Làm việc offline theo thời hạn cho phép</span></div>
-    <div><strong>SHA-256</strong><span>Xác minh gói cập nhật</span></div>
+    <div><strong>Windows 10/11</strong><span>Bộ cài 64-bit gọn, dễ triển khai</span></div>
+    <div><strong>1 key / 1 máy</strong><span>Quản lý thiết bị rõ ràng</span></div>
+    <div><strong>QR + email</strong><span>Thanh toán và nhận key tự động</span></div>
     <div><strong>Rollback</strong><span>Tự phục hồi khi cập nhật lỗi</span></div>
   </div></section>
 
   <section class="section" id="features">
     <div class="container">
       <div class="section-head center"><p class="eyebrow">Tính năng chính</p><h2>Một nơi cho các công việc lặp lại</h2><p class="lead">Giao diện rõ ràng, phù hợp với cán bộ và nhân viên văn phòng; không cần cài Python hay thao tác dòng lệnh.</p></div>
-      <div class="cards">
-        <article class="card"><div class="feature-icon">X</div><h3>Chuẩn bị dữ liệu VBDLIS</h3><p>Đọc file Excel nguồn, tự nhận diện cột và tạo file theo biểu mẫu VBDLIS.</p></article>
-        <article class="card"><div class="feature-icon">W</div><h3>Tạo thông báo hàng loạt</h3><p>Điền dữ liệu vào mẫu Word, kiểm tra trước và xuất riêng từng hồ sơ.</p></article>
-        <article class="card"><div class="feature-icon">✓</div><h3>Kiểm tra hồ sơ</h3><p>Phát hiện dữ liệu thiếu, sai định dạng, trùng thửa và các dòng cần xem lại.</p></article>
-        <article class="card"><div class="feature-icon">A</div><h3>Chuẩn hóa dữ liệu</h3><p>Chuẩn hóa họ tên, ngày tháng và nội dung thường gặp trước khi xử lý.</p></article>
-        <article class="card"><div class="feature-icon">PDF</div><h3>Xử lý văn bản và PDF</h3><p>Hỗ trợ tải, làm sạch và chuẩn bị tài liệu trong quy trình công việc.</p></article>
-        <article class="card"><div class="feature-icon">↻</div><h3>Cập nhật tự động</h3><p>Nhận bản sửa lỗi và tính năng mới mà không phải tải, giải nén thủ công.</p></article>
+      <div class="cards feature-grid">
+        <article class="card feature-card feature-card-featured"><div class="feature-icon">X</div><div><p class="eyebrow">VBDLIS Excel Builder</p><h3>Chuẩn hóa dữ liệu từ file nguồn</h3><p>Đọc Excel, tự nhận diện tên cột, kiểm tra dòng dữ liệu và xuất đúng biểu mẫu VBDLIS.</p></div><a class="text-link" href="/help">Xem cách hoạt động →</a></article>
+        <article class="card feature-card feature-card-featured"><div class="feature-icon">W</div><div><p class="eyebrow">Word &amp; tài liệu</p><h3>Tạo văn bản hàng loạt, giữ format</h3><p>Điền mẫu Word, xem trước, phát hiện lỗi và xuất riêng từng hồ sơ mà không làm vỡ bố cục.</p></div><a class="text-link" href="/help">Xem hướng dẫn →</a></article>
+        <article class="card feature-card"><div class="feature-icon">✓</div><h3>Kiểm tra hồ sơ</h3><p>Phát hiện dữ liệu thiếu, sai định dạng, trùng thửa và các dòng cần xem lại.</p></article>
+        <article class="card feature-card"><div class="feature-icon">A</div><h3>Chuẩn hóa dữ liệu</h3><p>Chuẩn hóa họ tên, ngày tháng và nội dung thường gặp trước khi xử lý.</p></article>
+        <article class="card feature-card"><div class="feature-icon">PDF</div><h3>Xử lý văn bản &amp; PDF</h3><p>Hỗ trợ tải, làm sạch và chuẩn bị tài liệu trong quy trình công việc.</p></article>
+        <article class="card feature-card"><div class="feature-icon">↻</div><h3>Cập nhật tự động</h3><p>Nhận bản sửa lỗi và tính năng mới mà không phải tải, giải nén thủ công.</p></article>
       </div>
     </div>
   </section>
@@ -50,10 +52,10 @@
   <section class="section soft" id="plans">
     <div class="container">
       <div class="section-head center"><p class="eyebrow">Gói bản quyền cá nhân</p><h2>Chọn mức hỗ trợ phù hợp</h2><p class="lead">Mỗi license key dùng cho một máy. Thanh toán tự động, nhận mã qua email và được hỗ trợ theo gói đã chọn.</p></div>
-      {% if plans %}<div class="cards">
-        {% for plan in plans %}{% set presentation = plan_presentation.get(plan.product.code ~ ':' ~ plan.code, (plan.name, plan.name, [])) %}<article class="card"><p class="eyebrow">{{ presentation[0] }}</p><h3>{{ presentation[1] }}</h3><strong class="plan-price">{{ '{:,.0f}'.format(plan.amount) }} đ</strong><p>1 license key · {{ plan.product.name }}</p>{% if presentation[2] %}<ul class="price-features">{% for feature in presentation[2] %}<li>{{ feature }}</li>{% endfor %}</ul>{% endif %}</article>{% endfor %}
+      {% if plans %}<div class="cards pricing-grid">
+        {% for plan in plans %}{% set presentation = plan_presentation.get(plan.product.code ~ ':' ~ plan.code, (plan.name, plan.name, [])) %}<article class="card plan-card"><div class="plan-topline"><p class="eyebrow">{{ presentation[0] }}</p><span>{{ plan.product.name }}</span></div><h3>{{ presentation[1] }}</h3><strong class="plan-price">{{ '{:,.0f}'.format(plan.amount) }} đ</strong><p class="plan-caption">1 license key · dùng trên 1 máy</p>{% if presentation[2] %}<ul class="price-features">{% for feature in presentation[2] %}<li>{{ feature }}</li>{% endfor %}</ul>{% endif %}<a class="text-link plan-link" href="/buy">Xem gói này →</a></article>{% endfor %}
       </div>{% else %}<p class="empty">Các gói đang được cập nhật. Vui lòng quay lại sau.</p>{% endif %}
-      <div class="actions" style="justify-content:center;margin-top:24px"><a class="button" href="/buy">Xem gói và mua license</a><a class="button secondary" href="/support#contact">Hỏi về gói hỗ trợ</a></div>
+      <div class="actions center-actions"><a class="button" href="/buy">Xem gói &amp; mua license</a><a class="button secondary" href="/support#contact">Hỏi về gói hỗ trợ</a></div>
     </div>
   </section>
 

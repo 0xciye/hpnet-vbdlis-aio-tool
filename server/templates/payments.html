@@ -1,5 +1,6 @@
 {% extends "admin_base.html" %}
 {% block title %}Thanh toán tự động - HPNet{% endblock %}
+{% block page_heading %}Thanh toán &amp; đơn hàng{% endblock %}
 {% block content %}
 <div class="page-title"><div><h1>Thanh toán tự động</h1><p>Tạo đường dẫn chuyển khoản riêng; hệ thống tự kích hoạt hoặc gia hạn mã khi nhận đủ tiền.</p></div></div>
 {% if not sepay_configured %}<div class="privacy"><strong>Chưa bật giao dịch thật.</strong> Cần cấu hình tài khoản ngân hàng và HMAC SePay trên máy chủ trước khi gửi link cho khách hàng.</div>{% endif %}

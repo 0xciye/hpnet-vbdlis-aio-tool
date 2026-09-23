@@ -22,6 +22,25 @@ if (priceProduct) {
   syncPrices();
 }
 
+const sidebar = document.querySelector('#admin-sidebar');
+const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+const sidebarClose = document.querySelector('[data-sidebar-close]');
+if (sidebar && sidebarToggle) {
+  const setSidebar = (open) => {
+    sidebar.classList.toggle('open', open);
+    sidebarToggle.setAttribute('aria-expanded', String(open));
+  };
+  sidebarToggle.addEventListener('click', () => setSidebar(!sidebar.classList.contains('open')));
+  sidebarClose?.addEventListener('click', () => setSidebar(false));
+  sidebar.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => setSidebar(false)));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && sidebar.classList.contains('open')) {
+      setSidebar(false);
+      sidebarToggle.focus();
+    }
+  });
+}
+
 document.querySelectorAll('[data-confirm]').forEach((form) => {
   form.addEventListener('submit', (event) => {
     if (!window.confirm(form.dataset.confirm)) event.preventDefault();

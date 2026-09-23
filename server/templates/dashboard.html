@@ -1,47 +1,9 @@
-<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#12203a">
-  <title>Bảng quản trị HPNet</title>
-  <style>
-    :root{--blue:#1769e0;--ink:#172033;--muted:#66738a;--line:#dfe5ee;--bg:#f4f7fb;--bad:#a31d1d}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
-    header{background:#12203a;color:white;padding:16px 4vw;display:flex;align-items:center;justify-content:space-between}
-    header h1{font-size:20px;margin:0}.header-nav{display:flex;align-items:center;gap:14px;margin-left:auto;margin-right:18px}.header-nav a{color:#dbe6f8;text-decoration:none;font-weight:650}.wrap{width:min(1440px,92vw);margin:24px auto}
-    .cards{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:12px}
-    .card,.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:18px}
-    .metric{font-size:28px;font-weight:800;margin-top:6px}.muted{color:var(--muted)}.bad{color:var(--bad)}
-    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
-    h2{font-size:17px;margin:0 0 14px}input,select,button,a.button{padding:9px 10px;border:1px solid #cbd4e1;border-radius:7px;font:inherit}
-    button,a.button{background:var(--blue);border:0;color:white;font-weight:650;cursor:pointer;text-decoration:none;display:inline-block}.danger{background:var(--bad)}
-    .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.row>*{flex:1;min-width:120px}
-    .message{background:#e9f7ed;color:#176b31;padding:12px;border-radius:8px;margin-bottom:14px;white-space:pre-wrap}
-    table{width:100%;border-collapse:collapse;margin-top:16px;background:white}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
-    th{color:var(--muted);font-size:12px;text-transform:uppercase}.actions form{display:inline-flex;margin:2px}.actions input{width:70px}
-    .search{display:flex;gap:8px;margin:18px 0}.search input{flex:1}.section-title{display:flex;align-items:center;justify-content:space-between;margin-top:24px}
-    .section-title h2{margin:0}.pill{display:inline-block;border-radius:20px;background:#eef3fa;padding:3px 8px;font-size:12px}
-    .org-form{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:6px}.org-form button{grid-column:span 1}.key-choice{display:flex;gap:18px;border:1px solid var(--line);border-radius:8px;margin:0 0 10px;padding:10px}.key-choice label{display:flex;align-items:center;gap:6px}.key-choice input{width:auto}.license-key{user-select:all;font-weight:750;white-space:nowrap}.renewal{display:inline-block;position:relative}.renewal summary{cursor:pointer;color:var(--blue);font-weight:700;padding:8px}.renewal form{display:grid;gap:6px;min-width:220px;padding:10px;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:white;box-shadow:0 8px 24px #17203322}.renewal input,.renewal select{width:100%}
-    .license-pages{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin:12px 0 24px}.license-pages .button{padding:7px 10px;font-size:13px}.license-count{margin:10px 0 24px}
-    .device-cell{max-width:280px;margin-bottom:8px}.hwid{display:block;max-width:280px;overflow-wrap:anywhere;user-select:all;font-size:12px}
-    @media(max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}.table-wrap{overflow:auto}}
-    .skip-link{position:fixed;left:12px;top:12px;z-index:1000;transform:translateY(-160%);padding:10px 14px;border-radius:8px;background:white;color:var(--ink);font-weight:800}.skip-link:focus{transform:translateY(0)}
-    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-    :where(a,button,input,select,summary):focus-visible{outline:3px solid #7aa7ff;outline-offset:2px}:where(a,button,input,select,summary){touch-action:manipulation}.metric,td,th{font-variant-numeric:tabular-nums}
-    @media(max-width:600px){.cards{grid-template-columns:repeat(2,1fr)}.header-nav{order:3;width:100%;overflow-x:auto}header{flex-wrap:wrap;gap:10px}}
-  </style>
-</head>
-<body>
-<a class="skip-link" href="#admin-main">Bỏ qua đến nội dung chính</a>
-<header>
-  <h1>Bảng quản trị HPNet</h1>
-  <nav class="header-nav" aria-label="Điều hướng quản trị"><a href="/admin" aria-current="page">Tổng quan</a><a href="/admin/payments">Thanh toán</a><a href="/admin/releases">Phiên bản</a><a href="/admin/settings/support">Cài đặt hỗ trợ</a><a href="/" target="_blank" rel="noopener">Website</a></nav>
-  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Đăng xuất {{ user.username }}</button></form>
-</header>
-<main class="wrap" id="admin-main" tabindex="-1">
-  {% if message %}<div class="message" role="status" aria-live="polite">{{ message }}</div>{% endif %}
+{% extends "admin_base.html" %}
+{% block title %}Tổng quan quản trị - HPNet{% endblock %}
+{% block content %}
+<div class="dashboard-content">
   {% if key_storage_error %}<div class="message bad" role="alert">{{ key_storage_error }}</div>{% endif %}
+  <div class="page-title"><div><h1>Tổng quan</h1><p>Theo dõi license, thiết bị kích hoạt và tình trạng cập nhật trong một nơi.</p></div><a class="admin-button secondary" href="#license-list">Xem danh sách license</a></div>
   <section class="cards">
     <div class="card"><span class="muted">Mã bản quyền</span><div class="metric">{{ license_count }}</div></div>
     <div class="card"><span class="muted">Đang hoạt động</span><div class="metric">{{ active_count }}</div></div>
@@ -53,7 +15,7 @@
 
   {% if can_manage %}
   <section class="grid">
-    <div class="panel">
+    <div class="panel" id="license-create">
       <h2>Tạo mã bản quyền</h2>
       <form method="post" action="/admin/licenses">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -70,7 +32,7 @@
       </form>
     </div>
     {% if can_manage_products %}
-    <div class="panel">
+    <div class="panel" id="product-management">
       <h2>Tạo sản phẩm</h2>
       <form method="post" action="/admin/products">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -82,7 +44,7 @@
   </section>
   {% endif %}
 
-  <form class="search">
+  <form class="search" id="license-list">
     <label class="sr-only" for="license-search">Tìm kiếm</label><input id="license-search" name="q" value="{{ q }}" autocomplete="off" placeholder="Tìm mã bản quyền, thiết bị hoặc phiên bản…">
     <label class="sr-only" for="status-filter">Trạng thái</label><select id="status-filter" name="status_filter"><option value="">Mọi trạng thái</option>{% for s in ['ACTIVE','PENDING','EXPIRED','SUSPENDED','REVOKED','BLOCKED'] %}<option value="{{ s }}"{% if status_filter == s %} selected{% endif %}>{{ license_status_labels.get(s, s) }}</option>{% endfor %}</select>
     <label class="sr-only" for="expiry-filter">Thời hạn</label><select id="expiry-filter" name="expiry"><option value="">Mọi thời hạn</option><option value="7"{% if expiry == '7' %} selected{% endif %}>Hết hạn trong 7 ngày</option><option value="30"{% if expiry == '30' %} selected{% endif %}>Hết hạn trong 30 ngày</option><option value="expired"{% if expiry == 'expired' %} selected{% endif %}>Đã hết hạn</option><option value="perpetual"{% if expiry == 'perpetual' %} selected{% endif %}>Vĩnh viễn</option></select>
@@ -115,7 +77,5 @@
     <thead><tr><th>Thời gian</th><th>Hành động</th><th>Đối tượng</th><th>Quản trị viên</th><th>IP</th></tr></thead>
     <tbody>{% for event in audit_logs %}<tr><td>{{ event.timestamp }}</td><td>{{ audit_action_labels.get(event.action, 'Cập nhật dữ liệu') }}</td><td>{{ event.target_type }} · {{ event.target_id }}</td><td>{{ event.actor_id or 'Hệ thống' }}</td><td>{{ event.ip or '-' }}</td></tr>{% else %}<tr><td colspan="5">Chưa có nhật ký quản trị.</td></tr>{% endfor %}</tbody>
   </table></div>
-</main>
-<script src="/static/admin.js" defer></script>
-</body>
-</html>
+</div>
+{% endblock %}

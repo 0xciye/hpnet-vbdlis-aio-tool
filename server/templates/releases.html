@@ -1,5 +1,6 @@
 {% extends "admin_base.html" %}
 {% block title %}Phiên bản phần mềm - HPNet{% endblock %}
+{% block page_heading %}Phiên bản &amp; cập nhật{% endblock %}
 {% block content %}
 <div class="page-title"><div><h1>Phiên bản phần mềm</h1><p>Tải tệp lên, kiểm tra thông tin và phát hành mà không cần sửa JSON.</p></div><div class="nav-links"><a class="admin-button secondary" href="/changelog" target="_blank">Xem lịch sử công khai</a></div></div>
 {% if can_publish %}<section class="panel"><h2>Buộc cập nhật</h2><p class="hint">Khi bật, máy khách phải cập nhật lên bản ổn định mới nhất trước khi tiếp tục sử dụng.</p>{% for product in products %}<form class="force-update-row" method="post" action="/admin/products/{{ product.id }}/force-update"><input type="hidden" name="csrf" value="{{ csrf }}"><strong>{{ product.name }}</strong><span class="badge {% if product.force_update %}published{% else %}disabled{% endif %}">{{ 'ĐANG BUỘC CẬP NHẬT' if product.force_update else 'Đang tắt' }}</span><input type="hidden" name="enabled" value="{% if product.force_update %}false{% else %}true{% endif %}"><button class="{{ 'danger' if product.force_update else '' }}">{{ 'Tắt buộc cập nhật' if product.force_update else 'Bật buộc cập nhật' }}</button></form>{% endfor %}</section>{% endif %}

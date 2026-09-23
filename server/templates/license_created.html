@@ -1,22 +1,15 @@
-<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Đã tạo mã bản quyền</title>
-  <style>
-    body{margin:0;background:#f4f7fb;color:#172033;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
-    main{background:white;width:min(640px,calc(100% - 40px));padding:32px;border-radius:16px;box-shadow:0 12px 40px #1b31551f}
-    .key{display:block;width:100%;box-sizing:border-box;padding:14px;border:1px solid #ccd5e3;border-radius:9px;background:#f7f9fc;font:700 18px ui-monospace,monospace}
-    .warning{color:#8a5400;background:#fff7df;padding:12px;border-radius:8px}button{padding:10px 14px;border:0;border-radius:8px;background:#1769e0;color:white;font:inherit;font-weight:700;cursor:pointer}a{display:inline-block;margin-top:20px;padding:10px 14px;border-radius:8px;background:#1769e0;color:white;text-decoration:none;font-weight:700}
-  </style>
-</head>
-<body><main>
-  <h1>Đã tạo {{ license_items|length }} mã bản quyền</h1>
-  <p class="warning">Mã được lưu an toàn; quản trị viên có quyền phù hợp có thể xem lại đầy đủ trong danh sách mã bản quyền.</p>
-  {% for item in license_items %}<label for="license-key-{{ loop.index }}">Mã bản quyền {{ loop.index }}</label>
-  <div style="display:flex;gap:8px;align-items:center"><input class="key" id="license-key-{{ loop.index }}" value="{{ item.license_key }}" readonly><button type="button" data-copy="{{ item.license_key }}">Sao chép</button></div>
-  <p>Mã nhận diện: <strong>{{ item.key_hint }}</strong></p>{% endfor %}
-  <a href="/admin">Quay lại quản trị</a>
-</main><script src="/static/admin.js" defer></script></body>
-</html>
+{% extends "admin_base.html" %}
+{% block title %}Đã tạo mã bản quyền - HPNet{% endblock %}
+{% block page_heading %}Mã bản quyền mới{% endblock %}
+{% block content %}
+<div class="page-title"><div><h1>Đã tạo {{ license_items|length }} mã bản quyền</h1><p>Key đã được lưu an toàn và có thể quản lý trong danh sách license.</p></div><a class="admin-button secondary" href="/admin">Về tổng quan</a></div>
+<section class="panel created-page">
+  <div class="privacy"><strong>Lưu ý:</strong> quản trị viên có quyền phù hợp có thể xem lại đầy đủ key trong bảng License keys. Hãy sao chép và gửi đúng key cho khách hàng.</div>
+  {% for item in license_items %}
+  <div class="section-title"><h2>Mã bản quyền {{ loop.index }}</h2><span class="badge published">Đã lưu</span></div>
+  <label for="license-key-{{ loop.index }}">License key</label>
+  <div class="created-key"><input id="license-key-{{ loop.index }}" value="{{ item.license_key }}" readonly translate="no"><button type="button" data-copy="{{ item.license_key }}">Sao chép</button></div>
+  <p class="hint">Mã nhận diện: <strong translate="no">{{ item.key_hint }}</strong></p>
+  {% endfor %}
+</section>
+{% endblock %}
