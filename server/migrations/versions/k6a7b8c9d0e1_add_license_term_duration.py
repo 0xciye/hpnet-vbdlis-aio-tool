@@ -24,6 +24,7 @@ def upgrade() -> None:
         sa.column("license_type", sa.String()),
         sa.column("starts_at", sa.DateTime(timezone=True)),
         sa.column("expires_at", sa.DateTime(timezone=True)),
+        sa.column("duration_days", sa.Integer()),
     )
     rows = bind.execute(sa.select(
         licenses.c.id, licenses.c.license_type,
