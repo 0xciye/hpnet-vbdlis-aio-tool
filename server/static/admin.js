@@ -41,6 +41,20 @@ if (sidebar && sidebarToggle) {
   });
 }
 
+document.querySelectorAll('[data-open-drawer]').forEach((button) => {
+  const drawer = document.getElementById(button.dataset.openDrawer);
+  if (!drawer) return;
+  button.addEventListener('click', () => drawer.showModal());
+});
+document.querySelectorAll('[data-close-drawer]').forEach((button) => {
+  button.addEventListener('click', () => button.closest('dialog')?.close());
+});
+document.querySelectorAll('dialog.drawer').forEach((drawer) => {
+  drawer.addEventListener('click', (event) => {
+    if (event.target === drawer) drawer.close();
+  });
+});
+
 document.querySelectorAll('[data-confirm]').forEach((form) => {
   form.addEventListener('submit', (event) => {
     if (!window.confirm(form.dataset.confirm)) event.preventDefault();

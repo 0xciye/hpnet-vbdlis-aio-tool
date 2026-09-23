@@ -20,7 +20,7 @@
 - Public pages use `server/static/site.css` and `site.js`.
 - Admin pages use `admin_base.html`, `server/static/admin.css` and `admin.js`.
 - Admin shell is a navy sidebar + sticky top bar, with a responsive drawer below 900px.
-- Semantic tokens are defined in `admin.css`; keep new colors, spacing and focus states tokenized.
+- Semantic tokens are defined in `admin.css` and `site.css`; keep new colors, spacing and focus states tokenized.
 - Existing form actions, names, IDs, `data-*` hooks and CSRF fields are business-critical. Preserve them when changing markup.
 
 ## Regression checklist
@@ -32,8 +32,35 @@
 - Admin payment, product, release/kill-switch and support settings routes remain unchanged.
 - Run the server test suite plus a real browser smoke check at desktop and 360–430px widths after UI changes.
 
+## Page inventory
+
+- Public: home, buy/checkout, payment status/QR, download, help, changelog and support.
+- Admin: login, overview/license table, payment console, release management and support settings.
+- The overview's create-license/product controls open in a native accessible drawer; the POST contracts remain unchanged.
+
+## Payment and licensing architecture
+
+- `/buy` renders only active sellable plans from PostgreSQL and sends `plan_id`, quantity and customer fields to the existing SePay order flow.
+- Payment pages poll the existing status endpoint; paid orders issue the existing encrypted license keys and optional email delivery.
+- Admin mutations retain the existing CSRF/session/role checks and form action names.
+
+## Updater architecture
+
+- The desktop launcher consumes the signed manifest and staged package flow; the web release page only stores/publishes existing release artifacts.
+- Do not alter manifest fields, package URLs, SHA-256 or rollback behavior during UI work.
+
 ## Current UI work
 
 - The admin dashboard now uses the shared responsive sidebar/top-bar shell while preserving all existing POST actions and API contracts.
 - Shared admin tokens, accessible focus styles, reduced-motion behavior, responsive tables and mobile navigation are in `server/static/admin.css` and `admin.js`.
-- Remaining visual work should extend existing primitives rather than introducing a second CSS system.
+- V3 visual system uses navy/blue semantic tokens, editorial public feature sections, a technical trust strip, and a compact admin productivity shell.
+- Public checkout uses a two-column selectable-plan + sticky-order form; admin overview keeps create forms inside an accessible native drawer.
+- Cache-busting query version is updated whenever the shared CSS/JS assets change.
+
+## V3 regression checklist
+
+- Public pages have no admin navigation or fake metrics; pricing remains dynamic and empty plans render a real empty state.
+- Home has hero, trust strip, editorial feature storytelling, pipeline, pricing, custom-service, reliability flow and final CTA.
+- Buy preserves plan selection, quantity/add-on calculation, required customer email, SePay QR creation and timer.
+- Admin overview has no giant create form in the normal page flow; `+ Tạo license` opens the drawer and all original POST fields remain present.
+- Desktop and 375px mobile screenshots must show no default HTML controls, horizontal page overflow or lost focus states.

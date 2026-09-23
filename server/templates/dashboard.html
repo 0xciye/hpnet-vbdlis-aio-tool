@@ -3,7 +3,7 @@
 {% block content %}
 <div class="dashboard-content">
   {% if key_storage_error %}<div class="message bad" role="alert">{{ key_storage_error }}</div>{% endif %}
-  <div class="page-title"><div><h1>Tổng quan</h1><p>Theo dõi license, thiết bị kích hoạt và tình trạng cập nhật trong một nơi.</p></div><a class="admin-button secondary" href="#license-list">Xem danh sách license</a></div>
+  <div class="page-title"><div><p class="eyebrow">TỔNG QUAN</p><h1>Tổng quan</h1><p>Theo dõi license, thiết bị kích hoạt và tình trạng cập nhật trong một nơi.</p></div><div class="page-actions"><button type="button" data-open-drawer="create-drawer">+ Tạo license</button><a class="admin-button secondary" href="#license-list">Xem danh sách license</a></div></div>
   <section class="cards">
     <div class="card"><span class="muted">Mã bản quyền</span><div class="metric">{{ license_count }}</div></div>
     <div class="card"><span class="muted">Đang hoạt động</span><div class="metric">{{ active_count }}</div></div>
@@ -14,7 +14,9 @@
   </section>
 
   {% if can_manage %}
-  <section class="grid">
+  <dialog class="drawer" id="create-drawer" aria-labelledby="create-drawer-title">
+    <div class="drawer-head"><div><span class="eyebrow">QUICK ACTION</span><h2 id="create-drawer-title">Tạo dữ liệu quản trị</h2><p>Chọn loại thao tác và hoàn tất biểu mẫu trong ngăn bên cạnh.</p></div><button type="button" class="icon-button" data-close-drawer aria-label="Đóng ngăn tạo">×</button></div>
+  <section class="grid drawer-grid">
     <div class="panel" id="license-create">
       <h2>Tạo mã bản quyền</h2>
       <form method="post" action="/admin/licenses">
@@ -42,6 +44,7 @@
     </div>
     {% endif %}
   </section>
+  </dialog>
   {% endif %}
 
   <form class="search" id="license-list">

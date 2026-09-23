@@ -1,107 +1,84 @@
 {% extends "public/base.html" %}
+{% block title %}HPNet VBDLIS AIO Tool — Chuẩn hóa hồ sơ trên Windows{% endblock %}
+{% block description %}HPNet VBDLIS AIO Tool giúp chuẩn hóa Excel, kiểm tra hồ sơ, tạo Word/PDF và chuẩn bị dữ liệu VBDLIS trên Windows.{% endblock %}
 {% block content %}
 <main id="main-content" tabindex="-1">
-  <section class="hero landing-hero">
+  <section class="hero">
     <div class="container hero-grid">
       <div class="hero-copy">
-        <div class="hero-badge"><span aria-hidden="true">●</span> Dành cho cá nhân xử lý hồ sơ địa chính</div>
-        <p class="eyebrow">HPNet VBDLIS AIO Tool</p>
+        <div class="hero-badge"><span aria-hidden="true"></span> Bộ công cụ desktop cho quy trình hồ sơ đất đai</div>
+        <p class="eyebrow">HPNet · VBDLIS · Windows</p>
         <h1>Biến dữ liệu rời rạc thành hồ sơ hoàn chỉnh.</h1>
-        <p class="lead">Một bộ công cụ thống nhất để chuẩn hóa Excel, kiểm tra lỗi, tạo văn bản Word hàng loạt và chuẩn bị dữ liệu VBDLIS — rõ ràng từ lúc nhập liệu đến khi bàn giao.</p>
-        <div class="actions hero-actions"><a class="button" href="/buy">Mua mã bản quyền <span aria-hidden="true">→</span></a><a class="button secondary" href="/download">Tải xuống cho Windows</a></div>
-        <a class="hero-support-link" href="/support#contact">Cần tư vấn trước khi mua? Xem kênh hỗ trợ <span aria-hidden="true">↗</span></a>
-        <div class="meta-row"><span>Windows 10/11 64-bit</span><span>{% if latest %}Phiên bản {{ latest.version }}{% else %}Bản phát hành đang chuẩn bị{% endif %}</span><span>Cập nhật &amp; rollback tự động</span></div>
+        <p class="lead">Chuẩn hóa Excel, đối chiếu dữ liệu, tạo Word/PDF hàng loạt và chuẩn bị dữ liệu VBDLIS trong một quy trình rõ ràng, có xem trước và có thể truy vết.</p>
+        <div class="hero-actions"><a class="button" href="/buy">Mua mã bản quyền <span aria-hidden="true">→</span></a><a class="button secondary" href="/download">Tải xuống cho Windows</a></div>
+        <a class="hero-support-link" href="/support#contact">Cần tư vấn trước khi mua? Xem kênh hỗ trợ ↗</a>
+        <div class="meta-row"><span>Windows 10/11 64-bit</span><span>License theo thiết bị</span><span>Cập nhật có rollback</span></div>
       </div>
-      <div class="product-window" aria-label="Giao diện bộ công cụ HPNet VBDLIS">
-        <div class="window-bar"><i></i><i></i><i></i></div>
-        <div class="window-body">
-          <div class="suite-title"><span class="brand-mark">H</span> HPNET &amp; VBDLIS Tools</div>
-          <div class="mock-grid">
-            <div class="mock-card"><span class="mock-icon">X</span><b>VBDLIS Excel Builder</b><small>Chuẩn hóa và tạo dữ liệu Excel theo biểu mẫu.</small></div>
-            <div class="mock-card"><span class="mock-icon">W</span><b>Tạo thông báo Word</b><small>Tạo hàng loạt thông báo từ dữ liệu nguồn.</small></div>
-            <div class="mock-card"><span class="mock-icon">✓</span><b>Kiểm tra dữ liệu</b><small>Phát hiện lỗi, trùng thửa và dữ liệu thiếu.</small></div>
-            <div class="mock-card"><span class="mock-icon">PDF</span><b>Công cụ văn bản</b><small>Hỗ trợ PDF và quy trình văn bản dự thảo.</small></div>
+      <div class="product-stage" aria-label="Giao diện minh họa của bộ công cụ HPNet VBDLIS">
+        <div class="floating-note note-a"><strong>Kiểm tra</strong><span>Đối chiếu trước khi xuất</span></div>
+        <div class="floating-note note-b"><strong>Sẵn sàng</strong><span>Quy trình có log và xem trước</span></div>
+        <div class="product-window">
+          <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="window-body">
+            <div class="suite-title"><span class="brand-mark" aria-hidden="true">H</span> HPNET &amp; VBDLIS Tools</div>
+            <div class="mock-grid">
+              <div class="mock-card"><span class="mock-icon">X</span><b>VBDLIS Excel Builder</b><small>Nhận diện cột, kiểm tra dòng và xuất đúng biểu mẫu.</small></div>
+              <div class="mock-card"><span class="mock-icon">W</span><b>Tạo thông báo Word</b><small>Điền mẫu hàng loạt mà vẫn giữ bố cục tài liệu.</small></div>
+              <div class="mock-card"><span class="mock-icon">✓</span><b>Kiểm tra dữ liệu</b><small>Hiển thị cảnh báo trước khi tạo kết quả.</small></div>
+              <div class="mock-card"><span class="mock-icon">PDF</span><b>Công cụ văn bản</b><small>Chuẩn bị, làm sạch và bàn giao tài liệu.</small></div>
+            </div>
+            <div class="window-status"><span><i aria-hidden="true"></i> Sẵn sàng làm việc</span><span>License theo thiết bị</span></div>
           </div>
-          <div class="window-status"><span><i aria-hidden="true"></i> Sẵn sàng làm việc</span><span>License theo thiết bị</span></div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="proof"><div class="container proof-grid">
-    <div><strong>Windows 10/11</strong><span>Bộ cài 64-bit gọn, dễ triển khai</span></div>
-    <div><strong>1 key / 1 máy</strong><span>Quản lý thiết bị rõ ràng</span></div>
-    <div><strong>QR + email</strong><span>Thanh toán và nhận key tự động</span></div>
-    <div><strong>Rollback</strong><span>Tự phục hồi khi cập nhật lỗi</span></div>
-  </div></section>
+  <section class="trust-strip" aria-label="Thông số sản phẩm">
+    <div class="container trust-grid">
+      <div class="trust-item"><span class="trust-icon">W</span><div><b>Windows 10/11</b><span>64-bit</span></div></div>
+      <div class="trust-item"><span class="trust-icon">1</span><div><b>1 key / 1 máy</b><span>Quản lý thiết bị rõ ràng</span></div></div>
+      <div class="trust-item"><span class="trust-icon">QR</span><div><b>Thanh toán QR</b><span>SePay tự động</span></div></div>
+      <div class="trust-item"><span class="trust-icon">SHA</span><div><b>SHA-256</b><span>Kiểm tra gói cập nhật</span></div></div>
+      <div class="trust-item"><span class="trust-icon">↻</span><div><b>Auto update</b><span>Staging an toàn</span></div></div>
+      <div class="trust-item"><span class="trust-icon">↩</span><div><b>Rollback</b><span>Khôi phục khi lỗi</span></div></div>
+    </div>
+  </section>
 
-  <section class="section" id="features">
+  <section class="section">
+    <div class="container feature-story">
+      <div class="feature-copy"><p class="eyebrow">01 · Dữ liệu VBDLIS</p><h2>Chuẩn hóa trước khi bàn giao.</h2><p>Đọc file nguồn, tự nhận diện các cột thường gặp, nhóm dữ liệu và chỉ đưa những dòng đủ điều kiện vào danh sách xử lý.</p><ul class="feature-points"><li>Alias cho tờ, thửa, diện tích và vị trí/xứ đồng.</li><li>Ghi nhận dòng tổng/cộng dồn mà không làm bẩn kết quả.</li><li>Xem trước cảnh báo trước khi tạo file.</li></ul><a class="text-link" href="/help">Xem quy trình VBDLIS →</a></div>
+      <figure class="feature-visual"><img src="/product-assets/tab_1.png" alt="Màn hình làm việc VBDLIS Excel Builder" width="1450" height="900" fetchpriority="high"><figcaption class="fine">Giao diện minh họa của VBDLIS Excel Builder.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="section soft">
+    <div class="container feature-story reverse">
+      <figure class="feature-visual"><div class="window-body"><div class="suite-title"><span class="brand-mark" aria-hidden="true">W</span> Tạo thông báo Word</div><div class="mini-grid"><div class="mini-block"><h3>Dữ liệu nguồn</h3><p>Ánh xạ tên, số tờ, số thửa và diện tích.</p></div><div class="mini-block"><h3>Kiểm tra</h3><p>Cảnh báo thiếu trường trước khi chạy.</p></div><div class="mini-block"><h3>Kết quả</h3><p>Xuất từng hồ sơ, giữ nguyên format.</p></div></div></div></figure>
+      <div class="feature-copy"><p class="eyebrow">02 · Văn bản hàng loạt</p><h2>Tạo Word mà không làm vỡ mẫu.</h2><p>Chọn mẫu, xác nhận mapping, xem trước và xuất hàng loạt. Quy trình được thiết kế để bạn luôn biết dữ liệu nào đang đi vào văn bản.</p><ul class="feature-points"><li>Giữ bố cục hai trang và định dạng placeholder.</li><li>Chạy tiếp file tiếp theo sau khi hoàn tất file trước.</li><li>Thông báo lỗi có thể xử lý ngay tại bước kiểm tra.</li></ul><a class="text-link" href="/help">Đọc hướng dẫn tạo Word →</a></div>
+    </div>
+  </section>
+
+  <section class="section">
     <div class="container">
-      <div class="section-head center"><p class="eyebrow">Tính năng chính</p><h2>Một nơi cho các công việc lặp lại</h2><p class="lead">Giao diện rõ ràng, phù hợp với cán bộ và nhân viên văn phòng; không cần cài Python hay thao tác dòng lệnh.</p></div>
-      <div class="cards feature-grid">
-        <article class="card feature-card feature-card-featured"><div class="feature-icon">X</div><div><p class="eyebrow">VBDLIS Excel Builder</p><h3>Chuẩn hóa dữ liệu từ file nguồn</h3><p>Đọc Excel, tự nhận diện tên cột, kiểm tra dòng dữ liệu và xuất đúng biểu mẫu VBDLIS.</p></div><a class="text-link" href="/help">Xem cách hoạt động →</a></article>
-        <article class="card feature-card feature-card-featured"><div class="feature-icon">W</div><div><p class="eyebrow">Word &amp; tài liệu</p><h3>Tạo văn bản hàng loạt, giữ format</h3><p>Điền mẫu Word, xem trước, phát hiện lỗi và xuất riêng từng hồ sơ mà không làm vỡ bố cục.</p></div><a class="text-link" href="/help">Xem hướng dẫn →</a></article>
-        <article class="card feature-card"><div class="feature-icon">✓</div><h3>Kiểm tra hồ sơ</h3><p>Phát hiện dữ liệu thiếu, sai định dạng, trùng thửa và các dòng cần xem lại.</p></article>
-        <article class="card feature-card"><div class="feature-icon">A</div><h3>Chuẩn hóa dữ liệu</h3><p>Chuẩn hóa họ tên, ngày tháng và nội dung thường gặp trước khi xử lý.</p></article>
-        <article class="card feature-card"><div class="feature-icon">PDF</div><h3>Xử lý văn bản &amp; PDF</h3><p>Hỗ trợ tải, làm sạch và chuẩn bị tài liệu trong quy trình công việc.</p></article>
-        <article class="card feature-card"><div class="feature-icon">↻</div><h3>Cập nhật tự động</h3><p>Nhận bản sửa lỗi và tính năng mới mà không phải tải, giải nén thủ công.</p></article>
-      </div>
+      <div class="section-head"><p class="eyebrow">Quy trình thống nhất</p><h2>Một pipeline, bốn điểm kiểm soát.</h2><p class="lead">Mỗi bước có trạng thái và xem trước để giảm lỗi do thao tác thủ công.</p></div>
+      <div class="pipeline"><article class="pipeline-step"><span class="pipeline-no">01</span><h3>Source</h3><p>Chọn Excel, Word, PDF hoặc thư mục hồ sơ.</p></article><article class="pipeline-step"><span class="pipeline-no">02</span><h3>Validate</h3><p>Nhận diện cột, dòng và cảnh báo thiếu dữ liệu.</p></article><article class="pipeline-step"><span class="pipeline-no">03</span><h3>Generate</h3><p>Tạo kết quả theo mẫu đã xác nhận.</p></article><article class="pipeline-step"><span class="pipeline-no">04</span><h3>Export</h3><p>Bàn giao file, log và danh sách cần xử lý tiếp.</p></article></div>
     </div>
   </section>
 
   <section class="section soft" id="plans">
-    <div class="container">
-      <div class="section-head center"><p class="eyebrow">Gói bản quyền cá nhân</p><h2>Chọn mức hỗ trợ phù hợp</h2><p class="lead">Mỗi license key dùng cho một máy. Thanh toán tự động, nhận mã qua email và được hỗ trợ theo gói đã chọn.</p></div>
-      {% if plans %}<div class="cards pricing-grid">
-        {% for plan in plans %}{% set presentation = plan_presentation.get(plan.product.code ~ ':' ~ plan.code, (plan.name, plan.name, [])) %}<article class="card plan-card"><div class="plan-topline"><p class="eyebrow">{{ presentation[0] }}</p><span>{{ plan.product.name }}</span></div><h3>{{ presentation[1] }}</h3><strong class="plan-price">{{ '{:,.0f}'.format(plan.amount) }} đ</strong><p class="plan-caption">1 license key · dùng trên 1 máy</p>{% if presentation[2] %}<ul class="price-features">{% for feature in presentation[2] %}<li>{{ feature }}</li>{% endfor %}</ul>{% endif %}<a class="text-link plan-link" href="/buy">Xem gói này →</a></article>{% endfor %}
-      </div>{% else %}<p class="empty">Các gói đang được cập nhật. Vui lòng quay lại sau.</p>{% endif %}
-      <div class="actions center-actions"><a class="button" href="/buy">Xem gói &amp; mua license</a><a class="button secondary" href="/support#contact">Hỏi về gói hỗ trợ</a></div>
+    <div class="container"><div class="section-head center"><p class="eyebrow">Gói bản quyền cá nhân</p><h2>Chọn đúng sản phẩm, đúng mức hỗ trợ.</h2><p class="lead">Mỗi license key dùng cho một máy. Giá và gói hiển thị theo cấu hình đang mở bán.</p></div>
+      {% if plans %}<div class="pricing-grid">{% for plan in plans %}{% set presentation = plan_presentation.get(plan.product.code ~ ':' ~ plan.code, (plan.name, plan.name, [])) %}<article class="card plan-card"><div class="plan-topline"><p class="eyebrow">{{ presentation[0] }}</p><span>{{ plan.product.name }}</span></div><h3>{{ presentation[1] }}</h3><strong class="plan-price">{{ '{:,.0f}'.format(plan.amount) }} đ</strong><p class="plan-caption">1 license key · dùng trên 1 máy</p>{% if presentation[2] %}<ul class="price-features">{% for feature in presentation[2] %}<li>{{ feature }}</li>{% endfor %}</ul>{% endif %}<a class="text-link plan-link" href="/buy">Xem gói này →</a></article>{% endfor %}</div>{% else %}<div class="empty"><h2>Chưa có gói mở bán</h2><p>Vui lòng quay lại sau hoặc liên hệ hỗ trợ.</p></div>{% endif %}
+      <div class="hero-actions center-actions"><a class="button" href="/buy">Xem gói &amp; mua license</a><a class="button secondary" href="/support#contact">Hỏi về gói hỗ trợ</a></div>
     </div>
   </section>
 
-  <section class="section workflow-section">
-    <div class="container workflow-grid">
-      <div class="section-head"><p class="eyebrow">Quy trình thống nhất</p><h2>Từ file nguồn đến kết quả có thể kiểm tra</h2><p class="lead">Mỗi bước đều có xem trước, cảnh báo và log để người dùng biết dữ liệu nào được xử lý, dòng nào bị bỏ qua và vì sao.</p><a class="text-link" href="/help">Xem hướng dẫn sử dụng →</a></div>
-      <div class="workflow-list">
-        <article><span>01</span><div><h3>Nhận diện dữ liệu nguồn</h3><p>Tự nhận diện tên cột thường gặp, nhóm hộ và các dòng tổng/cộng dồn.</p></div></article>
-        <article><span>02</span><div><h3>Kiểm tra trước khi chạy</h3><p>Phát hiện thiếu tờ, thửa, diện tích, giấy tờ tùy thân và dữ liệu trùng.</p></div></article>
-        <article><span>03</span><div><h3>Tạo kết quả hàng loạt</h3><p>Xuất Excel, Word và tài liệu theo đúng mẫu, giữ định dạng thống nhất.</p></div></article>
-        <article><span>04</span><div><h3>Tiếp tục với file kế tiếp</h3><p>Trạng thái được làm sạch an toàn để xử lý nhiều đợt hồ sơ liên tiếp.</p></div></article>
-      </div>
-    </div>
-  </section>
+  <section class="section custom-section" id="custom-software"><div class="container custom-layout"><div><p class="eyebrow light">Dịch vụ theo yêu cầu</p><h2>Quy trình riêng cần một công cụ riêng?</h2><p class="lead">Trao đổi phạm vi, biểu mẫu và kết quả mong muốn. Tôi sẽ đề xuất cách triển khai phù hợp với dữ liệu thực tế.</p><div class="custom-actions">{% if support and support.show_phone and support.phone %}<a class="button" href="tel:{{ support.phone }}">Trao đổi yêu cầu</a>{% endif %}<a class="button ghost" href="/support#contact">Xem thông tin liên hệ</a></div></div><ol class="custom-process"><li><span>Gửi yêu cầu và file mẫu</span></li><li><span>Phân tích quy trình, chốt phạm vi</span></li><li><span>Phát triển và kiểm thử với dữ liệu thật</span></li><li><span>Bàn giao, hướng dẫn và hỗ trợ</span></li></ol></div></section>
 
-  <section class="section" id="custom-software">
-    <div class="container">
-      <div class="section-head center"><p class="eyebrow">Dịch vụ theo yêu cầu</p><h2>Nhận làm phần mềm theo yêu cầu</h2><p class="lead">Bạn có quy trình cần tự động hóa, biểu mẫu riêng hoặc công cụ nội bộ? Hãy gửi nhu cầu, tôi sẽ trao đổi phạm vi và phương án phù hợp.</p></div>
-      <div class="cta custom-service"><div><h3>Trao đổi trực tiếp</h3><p>Gửi mô tả ngắn gọn về công việc, file mẫu và kết quả bạn mong muốn.</p></div><div class="cta-actions">{% if support and support.show_phone and support.phone %}<a class="button" href="tel:{{ support.phone }}">Gọi {{ support.phone }}</a>{% endif %}{% if support and support.show_email and support.email %}<a class="button ghost" href="mailto:{{ support.email }}">{{ support.email }}</a>{% endif %}<a class="button ghost" href="/support#contact">Xem thông tin liên hệ</a></div></div>
-    </div>
-  </section>
+  <section class="section security-section"><div class="container"><div class="section-head"><p class="eyebrow light">An toàn khi vận hành</p><h2>Kiểm soát từ license đến rollback.</h2><p class="lead">Các bước bảo vệ được đặt trong đúng chỗ của quy trình, không làm người dùng phải hiểu kỹ thuật bên dưới.</p></div><div class="security-flow" aria-label="Luồng bảo vệ cập nhật"><span class="security-node">License</span><span class="security-arrow">→</span><span class="security-node">Device binding</span><span class="security-arrow">→</span><span class="security-node">Offline lease</span><span class="security-arrow">→</span><span class="security-node">SHA-256</span><span class="security-arrow">→</span><span class="security-node">Staging</span><span class="security-arrow">→</span><span class="security-node">Health check</span><span class="security-arrow">→</span><span class="security-node">Rollback</span></div></div></section>
 
-  <section class="section security-section"><div class="container security-grid">
-    <div><p class="eyebrow light">An toàn khi vận hành</p><h2>Thiết kế cho môi trường làm việc thực tế</h2><p>Phần mềm tách dữ liệu người dùng khỏi file chương trình, kiểm tra mã bản quyền an toàn và chỉ thay bản mới sau khi đã kiểm tra đầy đủ.</p></div>
-    <div class="security-cards">
-      <article><b>Mã theo thiết bị</b><span>Mỗi mã mặc định chỉ hoạt động trên một máy để bảo vệ quyền sử dụng.</span></article>
-      <article><b>Hoạt động offline có kiểm soát</b><span>Lease đã ký cho phép làm việc tạm thời khi mạng gián đoạn.</span></article>
-      <article><b>Cập nhật theo giai đoạn</b><span>Tải, kiểm hash, giải nén staging rồi mới thay thế ứng dụng.</span></article>
-      <article><b>Khôi phục tự động</b><span>Health check và rollback bảo vệ phiên bản đang hoạt động.</span></article>
-    </div>
-  </div></section>
+  <section class="section"><div class="container"><div class="section-head"><p class="eyebrow">Bắt đầu trong vài bước</p><h2>Tải xuống, kích hoạt, bắt đầu làm việc.</h2></div><div class="steps"><article class="step"><h3>Tải phần mềm</h3><p>Nhận bộ cài Windows chính thức.</p></article><article class="step"><h3>Cài đặt</h3><p>Mở file .exe và làm theo hướng dẫn.</p></article><article class="step"><h3>Nhập license</h3><p>Kích hoạt key trên máy của bạn.</p></article><article class="step"><h3>Chọn công cụ</h3><p>Bắt đầu từ đúng workflow cần xử lý.</p></article><article class="step"><h3>Cập nhật</h3><p>Nhận bản mới và rollback an toàn.</p></article></div></div></section>
 
-  <section class="section soft"><div class="container"><div class="section-head center"><p class="eyebrow">Giao diện thực tế</p><h2>Rõ ràng từ lúc chọn dữ liệu đến khi xuất file</h2></div><figure class="screenshot"><img src="/product-assets/tab_1.png" alt="Màn hình chọn dữ liệu của VBDLIS Excel Builder" width="1450" height="900" loading="lazy"><figcaption>Màn hình làm việc của VBDLIS Excel Builder trong bộ công cụ.</figcaption></figure></div></section>
-
-  <section class="section soft">
-    <div class="container"><div class="section-head"><p class="eyebrow">Cách sử dụng</p><h2>Bắt đầu trong vài bước</h2></div>
-      <div class="steps">
-        <article class="step"><h3>Tải phần mềm</h3><p>Nhấn một nút để tải đúng bộ cài.</p></article>
-        <article class="step"><h3>Cài đặt</h3><p>Mở file vừa tải và chọn Cài đặt.</p></article>
-        <article class="step"><h3>Nhập mã bản quyền</h3><p>Dùng mã cá nhân đã mua để bắt đầu.</p></article>
-        <article class="step"><h3>Bắt đầu sử dụng</h3><p>Chọn công cụ cần dùng từ màn hình chính.</p></article>
-        <article class="step"><h3>Tự động cập nhật</h3><p>Ứng dụng thông báo khi có bản mới.</p></article>
-      </div>
-    </div>
-  </section>
-
-  <section class="section"><div class="container"><div class="cta"><div><p class="eyebrow light">Bắt đầu ngay</p><h2>Sẵn sàng chuẩn hóa quy trình hồ sơ?</h2><p>Chọn gói phù hợp, thanh toán QR tự động rồi kích hoạt phần mềm.</p></div><div class="cta-actions"><a class="button" href="/buy">Mua mã bản quyền</a><a class="button ghost" href="/download">Tải xuống</a><a class="button ghost" href="/support#contact">Liên hệ hỗ trợ</a></div></div></div></section>
+  <section class="section soft"><div class="container"><div class="cta"><div><p class="eyebrow light">Bắt đầu ngay</p><h2>Chuẩn hóa quy trình hồ sơ của bạn.</h2><p>Chọn gói phù hợp, thanh toán QR và nhận key tự động qua email.</p></div><div class="cta-actions"><a class="button" href="/buy">Mua mã bản quyền</a><a class="button ghost" href="/download">Tải xuống</a><a class="button ghost" href="/support#contact">Liên hệ hỗ trợ</a></div></div></div></section>
 </main>
 {% endblock %}
