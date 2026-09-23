@@ -137,6 +137,9 @@ class License(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # The purchased/admin-selected term is kept separately so the clock can
+    # start on the first successful launcher activation.
+    duration_days: Mapped[int] = mapped_column(Integer, default=0)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     seat_limit: Mapped[int] = mapped_column(Integer, default=1)
     device_policy: Mapped[str] = mapped_column(String(20), default=DevicePolicy.SEAT_LIMITED,

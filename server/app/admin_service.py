@@ -9,7 +9,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .licensing import (default_license_prefix, encrypt_license_key,
-                        generate_product_license_key, license_key_hash, mask_license_key)
+                        generate_product_license_key, license_duration_days,
+                        license_key_hash, mask_license_key)
 from .models import (AuditLog, Device, DevicePolicy, DeviceStatus, License, LicenseActivation, LicenseEvent,
                      LicenseStatus, LicenseType, Organization, PaymentOrder, Product)
 
@@ -49,7 +50,8 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
                    expires_at: datetime | None, perpetual: bool = False,
                    custom_key: str | None = None, offline_grace_seconds: int = 259200,
                    key_prefix: str | None = None, device_policy: str | None = None,
-                   notes: str = "", ip: str = "") -> tuple[License, str]:
+                   notes: str = "", ip: str = "", duration_days: int | None = None
+                   ) -> tuple[License, str]:
     if not 1 <= seats <= 10_000:
         raise ValueError("Số seat phải từ 1 đến 10.000.")
     if not 300 <= offline_grace_seconds <= 30 * 86400:
@@ -67,8 +69,8 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
         prefix = (key_prefix or default_license_prefix(product.code if product else "")).strip().upper()
         if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", prefix) or not 2 <= len(prefix) <= 40:
             raise ValueError("Prefix phải dài 2–40 ký tự, chỉ gồm A-Z, 0-9 và dấu gạch ngang.")
-        duration_days = None if perpetual else max(1, (expires_at - starts_at).days)
-        key = generate_product_license_key(prefix, duration_days=duration_days,
+        term_days = None if perpetual else (duration_days or max(1, (expires_at - starts_at).days))
+        key = generate_product_license_key(prefix, duration_days=term_days,
                                            perpetual=perpetual)
     if len(key) < 3 or len(key) > 160:
         raise ValueError("License key phải dài từ 3 đến 160 ký tự.")
@@ -88,12 +90,14 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
         raise ValueError("Sản phẩm không tồn tại.")
     if not perpetual and (expires_at is None or expires_at <= starts_at):
         raise ValueError("Ngày hết hạn phải sau ngày bắt đầu.")
+    term_days = 0 if perpetual else (duration_days or max(1, (expires_at - starts_at).days))
     license = License(
         license_key_hash=license_key_hash(key), license_key_hint=mask_license_key(key),
         encrypted_license_key=encrypt_license_key(key),
         organization_id=organization_id, product_id=product_id,
         license_type=LicenseType.PERPETUAL if perpetual else LicenseType.TERM,
         status=LicenseStatus.ACTIVE, starts_at=starts_at,
+        duration_days=term_days,
         expires_at=None if perpetual else expires_at, seat_limit=seats,
         device_policy=policy,
         offline_grace_seconds=offline_grace_seconds, notes=notes, created_by=actor_id,
@@ -106,6 +110,7 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
     session.add(LicenseEvent(license_id=license.id, actor=actor_id or "system:sepay", action="CREATED",
                              new_value={"seats": seats, "device_policy": policy,
                                         "expires_at": str(license.expires_at),
+                                        "duration_days": term_days,
                                         "license_type": license.license_type}, ip=ip))
     audit(session, actor_id=actor_id, action="LICENSE_CREATED", target_type="license",
           target_id=license.id, new={"key_hint": license.license_key_hint,
@@ -125,14 +130,18 @@ def renew_license(session: Session, license: License, *, actor_id: str | None,
                   perpetual: bool = False, expired_from_now: bool = True,
                   now: datetime | None = None, ip: str = "") -> None:
     now = now or datetime.now(timezone.utc)
-    old = {"type": license.license_type, "expires_at": str(license.expires_at)}
+    old = {"type": license.license_type, "expires_at": str(license.expires_at),
+           "duration_days": license_duration_days(license)}
     if perpetual:
         license.license_type = LicenseType.PERPETUAL
+        license.duration_days = 0
         license.expires_at = None
     elif exact_expiration:
         if exact_expiration <= now:
             raise ValueError("Ngày hết hạn mới phải ở tương lai.")
         license.license_type = LicenseType.TERM
+        if not license.activated_at:
+            license.duration_days = max(1, (exact_expiration - now).days)
         license.expires_at = exact_expiration
     else:
         if days < 0 or months < 0 or not (days or months):
@@ -142,7 +151,12 @@ def renew_license(session: Session, license: License, *, actor_id: str | None,
             current = current.replace(tzinfo=timezone.utc)
         base = current if current and current > now else (now if expired_from_now else current or now)
         license.license_type = LicenseType.TERM
-        license.expires_at = add_months(base, months) + timedelta(days=days)
+        new_expiration = add_months(base, months) + timedelta(days=days)
+        if not license.activated_at:
+            license.duration_days = license_duration_days(license) + max(0, days)
+            if months:
+                license.duration_days += max(1, (add_months(now, months) - now).days)
+        license.expires_at = new_expiration
     if license.status == LicenseStatus.EXPIRED:
         license.status = LicenseStatus.ACTIVE
     new = {"type": license.license_type, "expires_at": str(license.expires_at)}

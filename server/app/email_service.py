@@ -72,7 +72,10 @@ def _message_for_order(order: PaymentOrder, keys: list[str]) -> EmailMessage:
     plan_name = (order.plan.name if order.plan else product_name).strip()
     support_addon = (f"Hỗ trợ nâng cao · {order.support_addon_amount:,.0f} đ"
                      if order.support_addon_amount else "")
-    expiry = _local_datetime(order.license.expires_at if order.license else None)
+    if order.license and order.license.license_type != "PERPETUAL" and not order.license.activated_at:
+        expiry = "Bắt đầu tính từ lần đầu nhập key vào launcher"
+    else:
+        expiry = _local_datetime(order.license.expires_at if order.license else None)
     greeting = f"{customer}," if customer else "Quý khách,"
     download_url = _public_url("download")
     help_url = _public_url("help")

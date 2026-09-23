@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
+import math
 import secrets
 import base64
 import os
@@ -145,12 +146,30 @@ def generate_product_license_key(prefix: str, *, duration_days: int | None = Non
 def license_state(license: License, now: datetime) -> str:
     if license.status in {LicenseStatus.SUSPENDED, LicenseStatus.REVOKED, LicenseStatus.BLOCKED}:
         return license.status
+    # A term license has no running clock until the first launcher
+    # activation.  Keep ACTIVE/PENDING status intact even if an older row
+    # still contains its planned expiration date.
+    if (license.license_type != LicenseType.PERPETUAL and not license.activated_at
+            and int(getattr(license, "duration_days", 0) or 0) > 0):
+        return license.status
     expires = license.expires_at
     if expires and expires.tzinfo is None:
         expires = expires.replace(tzinfo=timezone.utc)
     if license.license_type != LicenseType.PERPETUAL and expires and expires <= now:
         return LicenseStatus.EXPIRED
     return license.status
+
+
+def license_duration_days(license: License) -> int:
+    """Return the stored term, with a safe fallback for pre-migration rows."""
+    stored = int(getattr(license, "duration_days", 0) or 0)
+    if stored > 0:
+        return stored
+    if license.expires_at and license.starts_at:
+        starts = license.starts_at.replace(tzinfo=license.starts_at.tzinfo or timezone.utc)
+        expires = license.expires_at.replace(tzinfo=license.expires_at.tzinfo or timezone.utc)
+        return max(1, math.ceil((expires - starts).total_seconds() / 86400))
+    return 0
 
 
 def activate_license(session: Session, signer: LeaseSigner, *, key: str, product_code: str,
@@ -229,7 +248,15 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
         activation.last_seen = now
 
     if not license.activated_at:
+        duration_days = license_duration_days(license)
+        if license.license_type != LicenseType.PERPETUAL and duration_days < 1:
+            raise LicenseServiceError(LicenseErrorCode.NOT_ACTIVE,
+                                      "License chưa có thời hạn hợp lệ.")
         license.activated_at = now
+        license.starts_at = now
+        if license.license_type != LicenseType.PERPETUAL:
+            license.duration_days = duration_days
+            license.expires_at = now + timedelta(days=duration_days)
     license.last_validation_at = now
     used = session.scalar(select(func.count()).select_from(LicenseActivation).where(
         LicenseActivation.license_id == license.id,

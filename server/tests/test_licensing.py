@@ -184,3 +184,28 @@ def test_standalone_product_lease_restricts_tool_features(database, signer):
             launcher_version="1.0.0",
         )
     assert caught.value.code == LicenseErrorCode.PRODUCT_MISMATCH
+
+
+def test_term_clock_starts_only_on_first_launcher_activation(database, signer):
+    license, key = seed_license(database, seats=1, expires_at=datetime.now(timezone.utc) - timedelta(days=2),
+                                 device_policy=DevicePolicy.DEVICE_LOCKED)
+    license.duration_days = 30
+    license.activated_at = None
+    database.commit()
+
+    first_now = datetime.now(timezone.utc)
+    first = activate_license(
+        database, signer, key=key, product_code="HPNET-VBDLIS", device_identifier="deferred-a",
+        device_name="PC", os_version="Windows", architecture="AMD64", app_version="1.0.0",
+        launcher_version="1.0.0", now=first_now,
+    )
+    database.commit()
+    assert first["claims"]["license_expiration"] == (first_now + timedelta(days=30)).isoformat()
+    expiration = license.expires_at
+
+    second = activate_license(
+        database, signer, key=key, product_code="HPNET-VBDLIS", device_identifier="deferred-a",
+        device_name="PC", os_version="Windows", architecture="AMD64", app_version="1.0.0",
+        launcher_version="1.0.0", now=first_now + timedelta(days=1),
+    )
+    assert second["claims"]["license_expiration"] == expiration.isoformat()

@@ -25,6 +25,7 @@ from .licensing import decrypt_license_key, license_key_hash
 from .database import SessionLocal
 from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
+                     LicenseType,
                      Organization, OrganizationStatus, PaymentOrder, PaymentOrderStatus,
                      PaymentPlan, PaymentPurpose, PaymentTransaction,
                      PaymentTransactionStatus, Product, ReleaseStatus, SupportSetting,
@@ -161,12 +162,14 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         if status_filter:
             license_filters.append(License.status == status_filter)
         if expiry == "expired":
-            license_filters.extend((License.expires_at.is_not(None), License.expires_at < now))
+            license_filters.extend((License.activated_at.is_not(None), License.expires_at.is_not(None),
+                                    License.expires_at < now))
         elif expiry in {"7", "30"}:
-            license_filters.extend((License.expires_at.is_not(None), License.expires_at >= now,
+            license_filters.extend((License.activated_at.is_not(None), License.expires_at.is_not(None),
+                                    License.expires_at >= now,
                                     License.expires_at <= now + timedelta(days=int(expiry))))
         elif expiry == "perpetual":
-            license_filters.append(License.expires_at.is_(None))
+            license_filters.append(License.license_type == LicenseType.PERPETUAL)
         license_total = session.scalar(
             select(func.count()).select_from(License).join(Organization).where(*license_filters)
         ) or 0
@@ -200,7 +203,10 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
                 select(DeviceUpdateStatus).where(DeviceUpdateStatus.device_id.in_(device_ids))
             )
         } if device_ids else {}
-        def remaining(expires_at):
+        def remaining(item):
+            if item.license_type != LicenseType.PERPETUAL and not item.activated_at:
+                return "Chưa kích hoạt · bắt đầu khi nhập launcher"
+            expires_at = item.expires_at
             if expires_at is None:
                 return "Vĩnh viễn"
             value = expires_at.replace(tzinfo=expires_at.tzinfo or timezone.utc)
@@ -215,7 +221,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             if hours:
                 return f"Còn {hours} giờ {minutes} phút"
             return f"Còn {max(1, minutes)} phút"
-        license_remaining = {item.id: remaining(item.expires_at) for item in rows}
+        license_remaining = {item.id: remaining(item) for item in rows}
         update_failures = session.scalar(select(func.count()).select_from(DeviceUpdateStatus).where(
             DeviceUpdateStatus.result.not_in(("", "CHECK", "SUCCESS")))) or 0
         latest_release = session.scalar(select(UpdateRelease).where(
@@ -248,7 +254,8 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
             "active_count": session.scalar(select(func.count()).select_from(License).where(
                 License.status == LicenseStatus.ACTIVE, License.deleted_at.is_(None))) or 0,
             "expiring_count": session.scalar(select(func.count()).select_from(License).where(
-                License.expires_at.is_not(None), License.expires_at <= now + timedelta(days=30),
+                License.activated_at.is_not(None), License.expires_at.is_not(None),
+                License.expires_at <= now + timedelta(days=30),
                 License.expires_at >= now, License.deleted_at.is_(None))) or 0,
             "device_count": session.scalar(select(func.count()).select_from(LicenseActivation).where(
                 LicenseActivation.status == DeviceStatus.ACTIVE,
@@ -785,7 +792,8 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                     seats=1, starts_at=now, expires_at=expires_at,
                     perpetual=mode == "perpetual", custom_key=custom_key or None,
                     key_prefix=None if custom_key else key_prefix,
-                    device_policy=device_policy, ip=request.client.host if request.client else "")
+                    device_policy=device_policy, ip=request.client.host if request.client else "",
+                    duration_days=None if mode == "perpetual" else duration_days)
                 created_items.append((created, key))
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")

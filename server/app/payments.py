@@ -157,6 +157,7 @@ def create_payment_order(
             perpetual=perpetual, custom_key=custom_key,
             key_prefix=None if custom_key else key_prefix,
             device_policy=device_policy, ip=ip,
+            duration_days=None if perpetual else duration_days,
         )
         license.status = LicenseStatus.PENDING
     else:
@@ -463,6 +464,7 @@ def process_sepay_transaction(session: Session, payload: dict,
                             expires_at=None if order.perpetual else now + timedelta(days=order.duration_days),
                             perpetual=order.perpetual, custom_key=key,
                             device_policy=order.device_policy,
+                            duration_days=None if order.perpetual else order.duration_days,
                         )
                         created_ids.append(license.id)
                     order.organization_id = session.get(License, created_ids[0]).organization_id

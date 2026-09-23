@@ -114,10 +114,15 @@ def license_status(payload: LicenseStatusRequest, session: DatabaseSession):
     if not license:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "LICENSE_INVALID"})
     active = sum(activation.status == "ACTIVE" for activation in license.activations)
+    deferred = (license.license_type != "PERPETUAL" and not license.activated_at
+                and license.duration_days > 0)
     return {
         "status": license.status,
         "license_type": license.license_type,
-        "expires_at": license.expires_at,
+        "duration_days": license.duration_days,
+        "activated_at": license.activated_at,
+        "expires_at": None if deferred else license.expires_at,
+        "activation_required": deferred,
         "seat_used": active,
         "seat_limit": license.seat_limit,
         "device_policy": license.device_policy,
