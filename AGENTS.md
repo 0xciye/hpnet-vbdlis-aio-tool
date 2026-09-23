@@ -7,6 +7,13 @@
 - Production server: Docker Compose behind Caddy; the public site and admin use the same FastAPI app.
 - Web assets live in `server/static`; templates live in `server/templates`.
 
+## Desktop build rule
+
+- Always validate, package, and release desktop changes through the unified launcher: `HPNET & VBDLIS Tools`.
+- Use the repository-level `build_release.ps1` / `build_unified.bat` workflow when a build is requested.
+- Do not build, publish, or hand off a standalone per-tool EXE (including `VBDLIS Excel Builder.exe`) unless the user explicitly requests a standalone diagnostic build.
+- A successful desktop handoff must verify the unified launcher contains the updated tool and passes the packaged launcher smoke/resource checks.
+
 ## Important routes and flows
 
 - Public: `/`, `/buy`, `/download`, `/help`, `/changelog`, `/support`.
