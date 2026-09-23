@@ -12,6 +12,10 @@
     <div class="card"><span class="muted">Lỗi cập nhật</span><div class="metric{% if update_failure_count %} bad{% endif %}">{{ update_failure_count }}</div></div>
     <div class="card"><span class="muted">Phiên bản hiện tại</span><div class="metric">{{ latest_release.version if latest_release else '-' }}</div></div>
   </section>
+  <div class="overview-rail">
+    <section class="release-card"><div><span class="eyebrow">PHIÊN BẢN ĐANG PHỤC VỤ</span><h2>{{ latest_release.version if latest_release else 'Chưa phát hành' }}</h2><p>{% if latest_release %}{{ latest_release.product.name }} · {{ 'Bắt buộc cập nhật' if latest_release.mandatory else 'Cập nhật tùy chọn' }}{% else %}Chưa có bản phát hành ổn định.{% endif %}</p></div><a class="admin-button secondary" href="/admin/releases">Quản lý phiên bản</a></section>
+    <section class="quick-panel"><span class="eyebrow">THAO TÁC NHANH</span><div class="quick-links"><button type="button" data-open-drawer="create-drawer">+ License</button><a class="admin-button secondary" href="/admin/payments">Thanh toán</a><a class="admin-button secondary" href="/admin/releases">Phát hành</a></div></section>
+  </div>
 
   {% if can_manage %}
   <dialog class="drawer" id="create-drawer" aria-labelledby="create-drawer-title">
