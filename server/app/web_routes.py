@@ -753,6 +753,9 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
     now = datetime.now(timezone.utc)
     mode = expiration_mode or ("perpetual" if perpetual else "days")
     exact_expiration = vietnam_form_datetime(exact_expiration)
+    if mode == "trial_1day":
+        duration_days = 1
+        mode = "days"
     if mode == "days":
         expires_at = now + timedelta(days=duration_days) if duration_days >= 1 else None
     elif mode == "exact":

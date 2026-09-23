@@ -97,10 +97,12 @@ document.querySelectorAll('[data-expiration-mode]').forEach((select) => {
   const exactBox = form.querySelector('[data-expiration-exact]');
   const update = () => {
     const exact = select.value === 'exact';
+    const trial = select.value === 'trial_1day';
     const days = select.value === 'days';
     daysBox.hidden = !days;
     exactBox.hidden = !exact;
     daysBox.querySelector('input').disabled = !days;
+    if (trial) daysBox.querySelector('input').value = '1';
     const exactInput = exactBox.querySelector('input');
     exactInput.disabled = !exact;
     exactInput.required = exact;

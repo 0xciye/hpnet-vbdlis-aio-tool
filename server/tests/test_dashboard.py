@@ -55,6 +55,7 @@ def test_dashboard_secures_mutations_and_never_exports_plaintext_key(tmp_path, m
     assert "Mã tự động theo tiền tố" in page.text
     assert "1 key / 1 máy" in page.text
     assert 'placeholder="Ví dụ: MAODIEN…"' in page.text
+    assert 'value="trial_1day"' in page.text
     assert page.headers["Cache-Control"] == "no-store"
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
 
@@ -288,6 +289,29 @@ def test_web_admin_can_disable_hwid_lock_for_existing_key(tmp_path, monkeypatch)
     assert 'value="UNLIMITED" selected' in page.text
 
 
+def test_web_admin_can_create_one_day_trial_key(tmp_path, monkeypatch):
+    client, factory = setup_dashboard(tmp_path, monkeypatch)
+    page, csrf = web_login(client)
+    assert client.post("/admin/products", data={
+        "csrf": csrf, "code": "TRIAL", "name": "Trial product",
+    }, follow_redirects=False).status_code == 303
+    with factory() as session:
+        product = session.scalar(select(Product))
+    before = datetime.now(timezone.utc)
+    created = client.post("/admin/licenses", data={
+        "csrf": csrf, "product_id": product.id, "expiration_mode": "trial_1day",
+        "key_prefix": "TRIAL", "quantity": "1", "device_policy": "DEVICE_LOCKED",
+    })
+    assert created.status_code == 200
+    assert "TRIAL-1Day-" in created.text
+    with factory() as session:
+        item = session.scalar(select(License).order_by(License.created_at.desc()))
+        assert item is not None
+        expires_at = item.expires_at.replace(tzinfo=item.expires_at.tzinfo or timezone.utc)
+        assert item.license_type == LicenseType.TERM
+        assert timedelta(hours=23, minutes=59) < expires_at - before < timedelta(days=1, minutes=1)
+
+
 def test_web_admin_manages_exact_and_perpetual_expiration(tmp_path, monkeypatch):
     client, factory = setup_dashboard(tmp_path, monkeypatch)
     page, csrf = web_login(client)
@@ -328,7 +352,7 @@ def test_web_admin_manages_exact_and_perpetual_expiration(tmp_path, monkeypatch)
     with factory() as session:
         item = session.get(License, license_id)
         assert item.license_type == "PERPETUAL"
-        assert item.expires_at is None
+    assert item.expires_at is None
 
     back_to_term = client.post(f"/admin/licenses/{license_id}/renew", data={
         "csrf": csrf, "renewal_mode": "days", "days": "45",
