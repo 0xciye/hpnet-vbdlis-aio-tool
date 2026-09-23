@@ -127,11 +127,23 @@ class WorkbookWriter:
         if _sha256(self.template_path) != template_hash_before:
             raise RuntimeError("Template gốc đã thay đổi ngoài ý muốn.")
         notify(96, "Đang kiểm tra file sau khi lưu")
-        verification = self.verify(output_path, len(rows), main_ws.title, item_row)
+        verification = self.verify(
+            output_path,
+            len(rows),
+            main_ws.title,
+            item_row,
+            [str(row.get("AX", "") or "") for row in rows],
+        )
         return output_path, verification
 
     @staticmethod
-    def verify(path: Path, expected_rows: int, sheet_name: str, item_row: int) -> dict[str, Any]:
+    def verify(
+        path: Path,
+        expected_rows: int,
+        sheet_name: str,
+        item_row: int,
+        expected_item49: list[str] | None = None,
+    ) -> dict[str, Any]:
         workbook = load_workbook(path, read_only=False, data_only=False)
         try:
             ws = workbook[sheet_name]
@@ -152,12 +164,11 @@ class WorkbookWriter:
                 str(ws[f"I{row}"].value or "").strip() != ""
                 for row in range(item_row + 1, item_row + 1 + expected_rows)
             )
-            item49_ok = all(
-                isinstance(ws[f"AX{row}"].value, str)
-                and "-TBXN.pdf, " in ws[f"AX{row}"].value
-                and ws[f"AX{row}"].value.endswith("-DDK.pdf")
+            saved_item49 = [
+                str(ws[f"AX{row}"].value or "")
                 for row in range(item_row + 1, item_row + 1 + expected_rows)
-            )
+            ]
+            item49_ok = expected_item49 is None or saved_item49 == expected_item49
             area_copy_ok = all(
                 ws[f"Y{row}"].value == ws[f"AA{row}"].value
                 for row in range(item_row + 1, item_row + 1 + expected_rows)

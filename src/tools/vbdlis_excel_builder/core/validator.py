@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from tools.vbdlis_excel_builder.models import FieldSchema, MappingProfile, Severity, ValidationIssue
 from tools.vbdlis_excel_builder.utils.text import is_blank
+
+from .file_pattern_resolver import FilePatternResolver
 
 
 REQUIRED_SOURCE_MAPPINGS = {
@@ -42,9 +43,21 @@ class Validator:
             placeholders = {
                 "PREFIX": "P", "MA_XA": "1", "SO_TO": "2", "SO_THUA": "3",
                 "HO_TEN": "A", "CCCD": "0", "DIA_CHI": "D", "XU_DONG": "X", "STT": 1,
+                "GCN": "CS123456", "MADVHC": "1", "SOTO": "2", "SOTHUA": "3",
             }
             safe_template_replace(profile.item_2_template, placeholders)
-            safe_template_replace(profile.item_49_template, placeholders)
+            for index, document in enumerate(profile.documents, 1):
+                if not document.enabled:
+                    continue
+                if is_blank(document.name):
+                    raise ValueError(f"Tài liệu {index} chưa có tên/nhãn.")
+                if is_blank(document.primary_pattern) and is_blank(document.fallback_pattern):
+                    raise ValueError(f"Tài liệu '{document.name}' chưa có pattern.")
+                if not is_blank(document.primary_pattern):
+                    FilePatternResolver.resolve_pattern(document.primary_pattern, placeholders)
+                if not is_blank(document.fallback_pattern):
+                    no_gcn = dict(placeholders, GCN="")
+                    FilePatternResolver.resolve_pattern(document.fallback_pattern, no_gcn)
         except ValueError as exc:
             issues.append(ValidationIssue(Severity.ERROR, "INVALID_TEMPLATE_RULE", str(exc)))
         return issues
@@ -56,14 +69,16 @@ class Validator:
         profile: MappingProfile,
     ) -> list[ValidationIssue]:
         issues: list[ValidationIssue] = []
-        required = [schema for schema in schemas if schema.required]
+        # Mục 49 is allowed to be blank when all configured documents are
+        # disabled/optional/missing. Required document failures are emitted by
+        # TransformEngine with the exact expected filename.
+        required = [schema for schema in schemas if schema.required and schema.column != "AX"]
         actual_stt = [row.get("A") for row in rows]
         expected_stt = list(range(1, len(rows) + 1))
         if actual_stt != expected_stt:
             issues.append(ValidationIssue(Severity.ERROR, "INVALID_OUTPUT_STT", "STT output không liên tục từ 1 đến N."))
 
         allowed_roles = {profile.owner_value, profile.member_value}
-        item_49_pattern = re.compile(r"^.+-TBXN\.pdf, .+-DDK\.pdf$")
         for index, row in enumerate(rows, 1):
             meta = row.get("_meta", {})
             for schema in required:
@@ -110,12 +125,13 @@ class Validator:
                         output_row=index,
                     )
                 )
-            if not item_49_pattern.fullmatch(str(row.get("AX", ""))):
+            item_49 = str(row.get("AX", "") or "")
+            if any(character in item_49 for character in ("\x00", "\r", "\n")):
                 issues.append(
                     ValidationIssue(
                         Severity.ERROR,
                         "INVALID_ITEM_49",
-                        "Mục 49 không đúng cấu trúc TBXN + DDK.",
+                        "Mục 49 chứa ký tự điều khiển không hợp lệ.",
                         meta.get("source_row", 0),
                         meta.get("household", ""),
                         meta.get("person", ""),

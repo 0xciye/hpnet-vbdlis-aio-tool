@@ -21,6 +21,9 @@ class TransformEngine:
         with_gcn = 0
         without_gcn = 0
         fallback_count = 0
+        document_count = 0
+        optional_skipped = 0
+        required_missing = 0
         stt = 0
 
         for household in households:
@@ -61,11 +64,49 @@ class TransformEngine:
                                 household.household_id,
                             )
                         )
-                for person in household.people:
+                for person_index, person in enumerate(household.people):
                     stt += 1
-                    output.append(
-                        engine.build_row(RowContext(stt, household, person, parcel, profile, str(location)))
-                    )
+                    row = engine.build_row(RowContext(stt, household, person, parcel, profile, str(location)))
+                    output.append(row)
+                    # Document availability belongs to a parcel. Report it once,
+                    # even though one parcel may produce a row for every member.
+                    if person_index == 0:
+                        for document in row.get("_meta", {}).get("documents", []):
+                            document_count += 1
+                            if document.get("included"):
+                                continue
+                            if document.get("required"):
+                                required_missing += 1
+                                issues.append(
+                                    ValidationIssue(
+                                        Severity.ERROR,
+                                        "MISSING_REQUIRED_DOCUMENT",
+                                        f"Không tạo được tên file bắt buộc: {document.get('filename') or document.get('name')}",
+                                        parcel.source_row,
+                                        household.household_id,
+                                        person.name,
+                                        document.get("reason", ""),
+                                        source_fields=("gcn_issue_number", "sheet_number", "parcel_number"),
+                                        output_column="AX",
+                                        output_row=stt,
+                                    )
+                                )
+                            else:
+                                optional_skipped += 1
+                                issues.append(
+                                    ValidationIssue(
+                                        Severity.INFO,
+                                        "OPTIONAL_DOCUMENT_SKIPPED",
+                                        f"Đã bỏ qua tên file tùy chọn: {document.get('filename') or document.get('name')}",
+                                        parcel.source_row,
+                                        household.household_id,
+                                        person.name,
+                                        document.get("reason", ""),
+                                        source_fields=("gcn_issue_number", "sheet_number", "parcel_number"),
+                                        output_column="AX",
+                                        output_row=stt,
+                                    )
+                                )
             actual = len(output) - household_start
             if actual != expected:
                 issues.append(
@@ -86,5 +127,8 @@ class TransformEngine:
             "valid_cccd": valid_cccd,
             "missing_cccd": len(output) - valid_cccd,
             "location_fallbacks": fallback_count,
+            "documents_processed": document_count,
+            "optional_documents_skipped": optional_skipped,
+            "missing_required_documents": required_missing,
         }
         return output, issues, stats

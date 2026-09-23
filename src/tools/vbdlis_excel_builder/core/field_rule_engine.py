@@ -6,6 +6,8 @@ from typing import Any, Callable
 from tools.vbdlis_excel_builder.models import FieldRule, FieldSchema, FieldSource, Household, MappingProfile, Parcel, Person
 from tools.vbdlis_excel_builder.utils.text import infer_gender_from_cccd, is_blank, safe_template_replace
 
+from .file_pattern_resolver import DocumentResolution, FilePatternResolver
+
 
 @dataclass(slots=True)
 class RowContext:
@@ -21,6 +23,8 @@ class FieldRuleEngine:
     def __init__(self, schemas: list[FieldSchema], profile: MappingProfile):
         self.schemas = schemas
         self.profile = profile
+        self.document_resolver = FilePatternResolver()
+        self._current_document_results: list[DocumentResolution] = []
         self.transformers: dict[str, Callable[[RowContext], Any]] = {
             "output_stt": lambda c: c.output_stt,
             "commune_code": lambda c: c.profile.commune_code,
@@ -49,7 +53,8 @@ class FieldRuleEngine:
         }
 
     def _template_values(self, context: RowContext) -> dict[str, Any]:
-        return {
+        gcn = context.parcel.certificate.values.get("gcn_issue_number", "")
+        values = {
             "PREFIX": context.profile.prefix,
             "MA_XA": context.profile.commune_code,
             "SO_TO": context.parcel.sheet_number,
@@ -59,13 +64,23 @@ class FieldRuleEngine:
             "DIA_CHI": context.profile.address,
             "XU_DONG": context.location,
             "STT": context.output_stt,
+            "GCN": "" if is_blank(gcn) else str(gcn).strip(),
         }
+        values.update({
+            "MADVHC": values["MA_XA"],
+            "SOTO": values["SO_TO"],
+            "SOTHUA": values["SO_THUA"],
+        })
+        return values
 
     def _dossier_name(self, context: RowContext) -> str:
         return safe_template_replace(context.profile.item_2_template, self._template_values(context))
 
     def _document_files(self, context: RowContext) -> str:
-        return safe_template_replace(context.profile.item_49_template, self._template_values(context))
+        self._current_document_results = self.document_resolver.resolve(
+            context.profile, self._template_values(context)
+        )
+        return self.document_resolver.joined(self._current_document_results)
 
     def _dossier_or_gcn_issue_number(self, context: RowContext) -> str:
         issue_number = context.parcel.certificate.values.get("gcn_issue_number", "")
@@ -142,6 +157,7 @@ class FieldRuleEngine:
         return ""
 
     def build_row(self, context: RowContext) -> dict[str, Any]:
+        self._current_document_results = []
         row = {schema.column: self.evaluate(schema, context) for schema in self.schemas}
         row["_meta"] = {
             "household": context.household.household_id,
@@ -151,6 +167,8 @@ class FieldRuleEngine:
             "person_source_row": context.person.source_row,
             "parcel_source_row": context.parcel.source_row,
             "has_gcn": context.parcel.certificate.has_data,
+            "gcn": self._template_values(context)["GCN"],
+            "documents": [result.to_dict() for result in self._current_document_results],
             "fallback_location": not bool(context.parcel.location) and bool(context.location),
         }
         return row

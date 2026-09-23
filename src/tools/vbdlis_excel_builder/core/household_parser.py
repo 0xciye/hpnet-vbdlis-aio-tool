@@ -233,9 +233,12 @@ class HouseholdParser:
                 for key in mapping
                 if key.startswith("gcn_") and not is_blank(_mapped(row, mapping, key))
             }
+            # A person/member row may contain descriptive cells but no parcel.
+            # When GCN and all three parcel essentials are absent, ignore the
+            # parcel portion instead of reporting a partially empty parcel.
             has_parcel_content = any(
                 not is_blank(value)
-                for value in (sheet_number, parcel_number, area, location, *gcn_values.values())
+                for value in (sheet_number, parcel_number, area, *gcn_values.values())
             )
             if has_parcel_content:
                 missing = [

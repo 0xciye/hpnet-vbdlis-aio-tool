@@ -10,6 +10,22 @@
     "document_type": "Loại 5",
     "item_2_template": "{PREFIX}_{MA_XA}_{SO_TO}_{SO_THUA}",
     "item_49_template": "{PREFIX}_{MA_XA}_{SO_TO}_{SO_THUA}-TBXN.pdf, {PREFIX}_{MA_XA}_{SO_TO}_{SO_THUA}-DDK.pdf",
+    "documents": [
+      {
+        "name": "GCN",
+        "enabled": true,
+        "required": false,
+        "primary_pattern": "{{GCN}}-GCN.pdf",
+        "fallback_pattern": "{{PREFIX}}_{{MADVHC}}_{{SOTO}}_{{SOTHUA}}-TBXN.pdf"
+      },
+      {
+        "name": "GT",
+        "enabled": true,
+        "required": false,
+        "primary_pattern": "{{GCN}}-GT.pdf",
+        "fallback_pattern": "{{PREFIX}}_{{MADVHC}}_{{SOTO}}_{{SOTHUA}}-DDK.pdf"
+      }
+    ],
     "location_fallback": "address",
     "location_fallback_value": "",
     "gcn_mode": "auto",

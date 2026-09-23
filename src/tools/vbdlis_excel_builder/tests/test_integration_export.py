@@ -87,6 +87,15 @@ class IntegrationExportTests(unittest.TestCase):
                              ["Nam", "Nữ", "Nam", "Nữ"])
             self.assertEqual([produced.active[f"H{row}"].value for row in range(5, 9)],
                              ["NGUYỄN VĂN A", "TRẦN THỊ B", "NGUYỄN VĂN A", "TRẦN THỊ B"])
+            legacy = "CHUACOGIAY_10930_10_300"
+            self.assertEqual([produced.active[f"C{row}"].value for row in range(5, 9)],
+                             [legacy, legacy, "CS001", "CS001"])
+            self.assertEqual([produced.active[f"AX{row}"].value for row in range(5, 9)], [
+                f"{legacy}-TBXN.pdf, {legacy}-DDK.pdf",
+                f"{legacy}-TBXN.pdf, {legacy}-DDK.pdf",
+                "CS001-GCN.pdf, CS001-GT.pdf",
+                "CS001-GCN.pdf, CS001-GT.pdf",
+            ])
             # Long VBDLIS values (especially Mục 49 file names) must remain
             # readable when the generated workbook is opened.
             self.assertGreaterEqual(produced.active.column_dimensions["AX"].width, 60)

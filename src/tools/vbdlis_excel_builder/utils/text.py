@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
-from string import Formatter
 from typing import Any
 
 
@@ -17,6 +16,11 @@ SAFE_PLACEHOLDERS = {
     "DIA_CHI",
     "XU_DONG",
     "STT",
+    "GCN",
+    # Vietnamese UI aliases. Existing profile placeholders remain valid.
+    "MADVHC",
+    "SOTO",
+    "SOTHUA",
 }
 
 
@@ -86,19 +90,20 @@ def normalize_area(value: Any) -> Any:
 
 
 def safe_template_replace(template: str, values: dict[str, Any]) -> str:
-    formatter = Formatter()
-    pieces: list[str] = []
-    for literal, field_name, format_spec, conversion in formatter.parse(template):
-        pieces.append(literal)
-        if field_name is None:
-            continue
+    """Replace both legacy ``{NAME}`` and UI-friendly ``{{NAME}}`` tokens."""
+    token = re.compile(r"\{\{([A-Z_]+)\}\}|\{([A-Z_]+)\}")
+
+    def replace(match: re.Match[str]) -> str:
+        field_name = match.group(1) or match.group(2)
         if field_name not in SAFE_PLACEHOLDERS:
-            raise ValueError(f"Biến không được hỗ trợ: {{{field_name}}}")
-        value = "" if values.get(field_name) is None else str(values.get(field_name, ""))
-        if conversion or format_spec:
-            raise ValueError("Không hỗ trợ biểu thức hoặc định dạng nâng cao trong template.")
-        pieces.append(value)
-    return "".join(pieces)
+            raise ValueError(f"Biến không được hỗ trợ: {{{{{field_name}}}}}")
+        value = values.get(field_name, "")
+        return "" if value is None else str(value)
+
+    resolved = token.sub(replace, str(template))
+    if "{" in resolved or "}" in resolved:
+        raise ValueError("Template chứa dấu ngoặc hoặc biểu thức không hợp lệ.")
+    return resolved
 
 
 def infer_gender_from_cccd(cccd: str) -> str:

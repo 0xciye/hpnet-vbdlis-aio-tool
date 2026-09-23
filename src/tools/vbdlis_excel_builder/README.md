@@ -31,7 +31,7 @@ Người dùng không chuyên nên mở tài liệu `HƯỚNG DẪN SỬ DỤNG.
 
 1. Tab **Dữ liệu**: chọn workbook, sheet và dòng header; kiểm tra preview nguồn.
 2. Tab **Ánh xạ**: chọn cột cho STT hộ, người, thửa và GCN. Nút tự động chỉ điền gợi ý có confidence cao.
-3. Tab **Cấu hình VBDLIS**: nhập mã xã, địa chỉ, tiền tố tên file (`CHUACOGIAY` hoặc `CHUACAPGIAY`), role, fallback và GCN mode; lưu profile theo xã/đơn vị.
+3. Tab **Cấu hình VBDLIS**: nhập mã xã, địa chỉ, role, fallback và GCN mode; cấu hình danh sách tài liệu/pattern Mục 49 rồi lưu profile theo xã/đơn vị.
 4. Tab **Mapping nâng cao**: sửa mode của từng field (`Source`, `Fixed`, `Computed`, `Keep Template`, `Blank`, `Conditional`).
 5. Tab **Kiểm tra & Xuất**: chạy validation, xem output sau transformation, chọn tên/thư mục và tạo file.
 
@@ -47,7 +47,8 @@ ERROR chặn export. WARNING vẫn cho phép export. Trạng thái chưa có GCN
 - Nếu file có tiêu đề nhiều hàng, chọn hàng tiêu đề cuối để dữ liệu bắt đầu ở
   hàng tiếp theo; ánh xạ theo chữ cột khi ô tiêu đề bị trống do gộp ô.
 - Mục 2: `{PREFIX}_{MA_XA}_{SO_TO}_{SO_THUA}`.
-- Mục 49: `{PREFIX}_{MA_XA}_{SO_TO}_{SO_THUA}-TBXN.pdf, {PREFIX}_{MA_XA}_{SO_TO}_{SO_THUA}-DDK.pdf`.
+- Mục 49 resolve theo từng thửa. Mặc định khi có GCN: `{{GCN}}-GCN.pdf, {{GCN}}-GT.pdf`; khi chưa có GCN: `CHUACOGIAY_...-TBXN.pdf, CHUACOGIAY_...-DDK.pdf`.
+- Có thể bật/tắt, đánh dấu bắt buộc/tùy chọn và thêm loại tài liệu tùy ý. Cả cú pháp mới `{{GCN}}` lẫn placeholder legacy `{MA_XA}` đều được hỗ trợ.
 - Mặc định tự động bỏ cả hộ thiếu họ tên/CCCD hoặc dữ liệu thửa bắt buộc; CCCD/CMND
   có giá trị nhưng không đúng 9 hoặc 12 chữ số thì bỏ riêng người. Không đổi dữ liệu nguồn.
 - Chấp nhận CMND 9 chữ số và CCCD 12 chữ số; giữ số 0 đầu nếu ô nguồn là văn bản

@@ -21,7 +21,7 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
     "land_origin": ("nguồn gốc sử dụng",),
     "use_form": ("hình thức sử dụng",),
     "use_term": ("thời hạn sử dụng",),
-    "gcn_issue_number": ("số phát hành gcn", "số phát hành giấy chứng nhận", "số gcn"),
+    "gcn_issue_number": ("gcn", "số phát hành gcn", "số phát hành giấy chứng nhận", "số gcn"),
     "gcn_issue_date": ("ngày cấp gcn", "ngày cấp giấy chứng nhận"),
     "gcn_registry_number": ("số vào sổ gcn", "số vào sổ"),
     "gcn_type": ("loại giấy chứng nhận", "loại gcn"),
