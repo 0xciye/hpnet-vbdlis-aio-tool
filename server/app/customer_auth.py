@@ -141,7 +141,7 @@ def ensure_referral_code(session: Session, user: CustomerUser) -> ReferralCode:
     if existing:
         return existing
     for _ in range(20):
-        value = "CIYE" + "".join(secrets.choice(REFERRAL_ALPHABET) for _ in range(6))
+        value = "".join(secrets.choice(REFERRAL_ALPHABET) for _ in range(6))
         if not session.scalar(select(ReferralCode.id).where(ReferralCode.code == value)):
             code = ReferralCode(owner_user_id=user.id, code=value)
             session.add(code)
