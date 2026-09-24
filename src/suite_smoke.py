@@ -46,16 +46,17 @@ def run(hub):
     view.help_page.find_text()
     assert "Đã tìm thấy" in view.help_page.search_status.text()
     view.reset_search()
-    assert len(view.visible_tool_keys) == 9
+    assert len(view.visible_tool_keys) == 10
     assert "data_normalizer" not in hub.tool_buttons
 
     hub.launch_excel_builder()
+    hub.launch_registration_builder()
     hub.launch_vbdlis_validation()
     hub.launch_auto_rename()
     hub.launch_pdf_cleaner()
     hub.launch_notice_builder()
     hub.launch_duplicate_parcel()
-    assert set(hub.tool_windows) == {"excel", "validation", "rename", "cleaner", "notice", "duplicate_parcel"}
+    assert set(hub.tool_windows) == {"excel", "registration", "validation", "rename", "cleaner", "notice", "duplicate_parcel"}
     assert all(not window.windowIcon().isNull() for window in hub.tool_windows.values())
     assert hub.tool_windows["validation"].windowIcon().cacheKey() != hub.tool_windows["excel"].windowIcon().cacheKey()
     from PySide6.QtWidgets import QListView, QStyle
@@ -158,8 +159,8 @@ def run(hub):
         signature_result = SignatureValidator().validate(signed_pdf)
         assert signature_result.cryptographic_integrity, signature_result.message
 
-    return {"status": "PASS", "embedded_help_complete": True, "independent_help_pages": 3, "launcher_tools": 9,
-            "python_windows": 7, "python_window_icons": True, "notice_builder": notice, "notice_styled_popups": True, "excel_export": True,
+    return {"status": "PASS", "embedded_help_complete": True, "independent_help_pages": 3, "launcher_tools": 10,
+            "python_windows": 8, "python_window_icons": True, "notice_builder": notice, "notice_styled_popups": True, "excel_export": True,
             "summary_row_excluded": True, "fixed_item_29": True, "cccd_gender": True,
             "diagnostic_reports": True, "source_unchanged": True,
             "auto_rename_copy": True, "cleaner_fake_signature_blocked": True,

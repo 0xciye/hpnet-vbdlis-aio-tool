@@ -3,8 +3,8 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, Signal, Slot
-from PySide6.QtGui import QDesktopServices, QUrl
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QUrl, Qt, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
     QComboBox, QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -42,6 +42,9 @@ class RegistrationWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Excel → Đơn đăng ký")
+        icon_path = Path(__file__).resolve().parents[1] / "vbdlis_excel_builder" / "resources" / "app_icon.ico"
+        if icon_path.is_file():
+            self.setWindowIcon(QIcon(str(icon_path)))
         self.resize(1260, 820)
         self.setMinimumSize(1060, 700)
         apply_shared_theme(self)

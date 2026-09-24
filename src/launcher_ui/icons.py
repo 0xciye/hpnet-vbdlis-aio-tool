@@ -7,6 +7,7 @@ from PySide6.QtSvg import QSvgRenderer
 PATHS = {
     "grid": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     "notice": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/>',
+    "registration": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8M14 3v6h6M8 13h4M8 17h2M16 15l4-4 2 2-4 4-3 1z"/>',
     "excel": '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12M15 9v12M3 15h18"/>',
     "validation": '<path d="M4 4h11v16H4zM8 8h4M8 12h4M8 16h3M16 13l2 2 4-5"/>',
     "duplicate_parcel": '<rect x="3" y="4" width="14" height="16" rx="2"/><path d="M3 10h14M9 4v16M18 8l3 3-6 6-3 1 1-3z"/>',

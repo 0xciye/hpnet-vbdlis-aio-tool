@@ -55,7 +55,7 @@ def hub(app, monkeypatch, tmp_path):
 
 
 def test_ten_cards_and_resource_paths_independent_of_cwd(hub):
-    assert set(hub.tool_buttons) == {"excel", "validation", "rename", "cleaner", "downloader", "upload", "approve", "notice", "duplicate_parcel"}
+    assert set(hub.tool_buttons) == {"excel", "registration", "validation", "rename", "cleaner", "downloader", "upload", "approve", "notice", "duplicate_parcel"}
     assert Path(resource_path("tools/vbdlis_excel_builder/config/template_schema.json")).is_file()
     assert not hub.windowIcon().isNull()
     assert hub.repair_button.text() == "Sửa chữa"
@@ -69,6 +69,13 @@ def test_validation_tool_opens_as_independent_window(hub):
     assert window.windowTitle() == "VBDLIS Upload Data Validation"
     assert not window.windowIcon().isNull()
     assert window.windowIcon().cacheKey() != hub.tool_windows["excel"].windowIcon().cacheKey()
+
+
+def test_registration_builder_opens_from_launcher(hub):
+    hub.launch_registration_builder()
+    window = hub.tool_windows["registration"]
+    assert window.windowTitle() == "Excel → Đơn đăng ký"
+    assert not window.windowIcon().isNull()
 
 
 def test_new_excel_utilities_open_as_independent_windows(hub):
