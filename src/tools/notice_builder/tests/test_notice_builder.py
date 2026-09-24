@@ -22,7 +22,8 @@ from tools.notice_builder.template_config import default_template_config, templa
 
 @pytest.fixture
 def config():
-    return BatchConfig("12345","Thôn thử, xã thử","Thôn thử","Xã thử","Xã thử, thành phố thử","Xã thử",31,8,2026,start_number=100,template_fields=default_template_fields())
+    fields = {**default_template_fields(), "NGUOI_KY": "NGƯỜI KÝ THỬ"}
+    return BatchConfig("12345","Thôn thử, xã thử","Thôn thử","Xã thử","Xã thử, thành phố thử","Xã thử",31,8,2026,start_number=100,template_fields=fields)
 
 
 @pytest.fixture
@@ -586,7 +587,9 @@ def test_ui_standalone_and_config_restore(app,tmp_path,monkeypatch,config):
     assert not errors and restored.job is None and restored.steps.currentRow()==2
     assert restored.mapping["area"].currentData()=="M"
     assert "SU_DUNG_CHUNG" not in restored.template_inputs
-    assert restored.template_inputs["NGUOI_KY"].isHidden()
+    assert not restored.template_inputs["NGUOI_KY"].isHidden()
+    assert restored.template_inputs["NGUOI_KY"].text()=="NGƯỜI KÝ THỬ"
+    assert restored.template_field_labels["NGUOI_KY"].text()=="Người ký *"
     assert not restored.empty_location.isHidden()
     assert restored.optional_empty.isHidden()
     assert restored.optional_empty.currentData()=="dots"
@@ -607,6 +610,7 @@ def test_ui_confirmation_cancel_then_accept(app,tmp_path,monkeypatch,config,serv
         if field:
             if hasattr(field,"setValue"): field.setValue(value)
             else: field.setText(str(value))
+    window.template_inputs["NGUOI_KY"].setText(config.template_fields["NGUOI_KY"])
     window.start_number.setValue(config.start_number); window.output.setText(str(output))
     window.inspection_ready(data)
     preview=service.preview(data,config,output,0,tmp_path/"preview")
@@ -818,7 +822,7 @@ def test_optional_slots_and_editable_common_fields(tmp_path,service,config,mode,
     assert all(values[k]==expected for k in OPTIONAL_COMMON)
     assert values["DIEN_TICH"]==values["SU_DUNG_CHUNG"]=="100"
     text=all_text(service.template.render(values))
-    assert "Nguyễn Khắc Nghĩa" in text and "NGƯỜI KÝ THỬ" not in text and "{{" not in text
+    assert "NGƯỜI KÝ THỬ" in text and "Nguyễn Khắc Nghĩa" not in text and "{{" not in text
 
 
 def test_shared_area_is_always_derived_from_parcel_area(tmp_path,service,config):
@@ -896,7 +900,8 @@ def test_template_configuration_keeps_mau_22_default_and_values_in_one_source():
     assert default.id=="MAO_DIEN" and default.is_default
     assert default.path==default_template_path()
     assert default.static_values["TEN_XA"]=="MAO ĐIỀN"
-    assert default.static_values["NGUOI_KY"]=="Nguyễn Khắc Nghĩa"
+    assert "NGUOI_KY" not in default.static_values
+    assert "NGUOI_KY" in default.user_fields and "NGUOI_KY" in default.required_fields
     assert configs["CAM_GIANG"].static_values["TEN_XA"]=="CẨM GIANG"
     assert configs["CAM_GIANG"].static_values["DIA_DIEM"]=="Cẩm Giang"
     assert configs["CAM_GIANG"].static_values["DON_VI_LUU"]=="KT. (1)"

@@ -95,7 +95,7 @@ def run_golden_pipeline(root: Path) -> tuple[dict, list[dict]]:
     config=BatchConfig(
         "10930","Thôn kiểm thử, xã kiểm thử","Thôn kiểm thử","Xã kiểm thử","Xã kiểm thử","Xã kiểm thử",
         12,9,2026,number_mode="list",number_list="700",continue_number=701,
-        template_fields=default_template_fields(),
+        template_fields={**default_template_fields(), "NGUOI_KY": "NGƯỜI KÝ KIỂM THỬ"},
     )
     word_output=stages["word_generation"]["actual"]
     preview=notice.preview(inspection,config,word_output,0,stages["word_generation"]["expected"])

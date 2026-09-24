@@ -8,7 +8,6 @@
       "static_values": {
         "TEN_XA": "MAO ĐIỀN",
         "DIA_DIEM": "Mao Điền",
-        "NGUOI_KY": "Nguyễn Khắc Nghĩa",
         "CHI_NHANH_VP_DKDD": "Cẩm Giàng",
         "CO_QUAN_THUE": "Thuế Cơ sở 11 TP Hải Phòng",
         "DON_VI_LUU": "XDNN&MT",
@@ -26,7 +25,7 @@
         "CO_QUAN_THUE", "DON_VI_LUU"
       ],
       "user_fields": [
-        "NGUON_GOC_SU_DUNG_DAT", "TAI_SAN_DANG_KY", "GIAY_TO_DA_NOP"
+        "NGUON_GOC_SU_DUNG_DAT", "TAI_SAN_DANG_KY", "GIAY_TO_DA_NOP", "NGUOI_KY"
       ],
       "optional_fields": [],
       "placeholder_mapping": {
