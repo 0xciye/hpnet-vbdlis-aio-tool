@@ -16,6 +16,7 @@ datas = [
     ('tools/notice_builder/template', 'tools/notice_builder/template'),
     ('tools/notice_builder/config', 'tools/notice_builder/config'),
     ('tools/notice_builder/assets', 'tools/notice_builder/assets'),
+    ('tools/registration_builder/template', 'tools/registration_builder/template'),
     ('../docs/HUONG_DAN_BAN_SUA.txt', 'launcher_help'),
     ('../Huong_dan_su_dung_chi_tiet.txt', 'launcher_help'),
     ('../README.txt', 'launcher_help'),

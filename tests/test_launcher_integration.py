@@ -76,6 +76,9 @@ def test_registration_builder_opens_from_launcher(hub):
     window = hub.tool_windows["registration"]
     assert window.windowTitle() == "Excel → Đơn đăng ký"
     assert not window.windowIcon().isNull()
+    assert window.template.text().endswith("Mau_so_21.docx")
+    assert window.placeholder_table.rowCount() == 8
+    assert window.status.text().startswith("Đã nạp sẵn mẫu Word")
 
 
 def test_new_excel_utilities_open_as_independent_windows(hub):

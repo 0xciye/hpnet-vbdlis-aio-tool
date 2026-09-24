@@ -20,7 +20,7 @@ from .database import session_dependency
 from .admin_schemas import InstallerReleaseInfo, UpdateReleaseCreate
 from .leases import LeaseSigner, verify_lease
 from .models import Device, DeviceUpdateStatus, Product, ReleaseStatus, UpdateRelease
-from .release_storage import delete_release_files, save_upload
+from .release_storage import cleanup_superseded_release_files, delete_release_files, save_upload
 from .schemas import UpdateStatusRequest
 
 
@@ -241,6 +241,9 @@ def upload_update_release(response: Response, session: DatabaseSession,
         item.installer_sha256 = installer_hash
         item.package_filename = package_name
         session.commit()
+        # Keep the database release history, but retain only the newest
+        # physical EXE/ZIP pair for this product/channel on the VPS.
+        cleanup_superseded_release_files(session, item.product_id, item.channel, item.id)
     except (ValueError, OSError) as error:
         session.rollback()
         if release_id:

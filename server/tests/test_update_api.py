@@ -198,4 +198,55 @@ def test_ci_upload_publishes_binaries_to_vps_route(tmp_path, monkeypatch):
         release_id = release.id
     assert (tmp_path / "releases" / release_id / "installer.exe").is_file()
     assert (tmp_path / "releases" / release_id / "update.zip").is_file()
+
+
+def test_ci_upload_removes_only_superseded_binary_files(tmp_path, monkeypatch):
+    client, factory, _, _, private = setup_update_api(tmp_path, monkeypatch)
+    monkeypatch.setenv("RELEASE_STORAGE_DIR", str(tmp_path / "releases"))
+
+    def signed_manifest(version: str, package: bytes) -> dict:
+        payload = {
+            "product": "HPNET-VBDLIS", "channel": "stable", "version": version,
+            "minimum_launcher_version": "1.5.0", "minimum_supported_version": "1.3.0",
+            "mandatory": False, "release_date": "2026-09-22T10:00:00+00:00",
+            "package_url": f"https://ciyetools.me/releases/by-version/HPNET-VBDLIS/stable/{version}/update",
+            "package_size": len(package), "sha256": __import__("hashlib").sha256(package).hexdigest(),
+            "release_notes": "Cleanup test.", "required_disk_space": len(package),
+            "architecture": "win-x64", "minimum_os": "Windows 10", "required_runtime": "",
+        }
+        canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        payload["signature"] = base64.b64encode(private.sign(canonical)).decode()
+        return payload
+
+    headers = {"Authorization": "Bearer release-publish-token-for-tests-123456789"}
+    first_package = b"PK" + b"old package"
+    first = client.post(
+        "/api/v1/updates/releases/upload", headers=headers,
+        data={"manifest": json.dumps(signed_manifest("1.12.0", first_package))},
+        files={"installer": ("old.exe", b"MZold installer", "application/octet-stream"),
+               "update_package": ("old.zip", first_package, "application/zip")},
+    )
+    assert first.status_code == 201, first.text
+    with factory() as session:
+        old = session.scalar(select(UpdateRelease).where(UpdateRelease.version == "1.12.0"))
+        old_id = old.id
+    assert (tmp_path / "releases" / old_id / "installer.exe").is_file()
+    assert (tmp_path / "releases" / old_id / "update.zip").is_file()
+
+    second_package = b"PK" + b"new package"
+    second = client.post(
+        "/api/v1/updates/releases/upload", headers=headers,
+        data={"manifest": json.dumps(signed_manifest("1.13.0", second_package))},
+        files={"installer": ("new.exe", b"MZnew installer", "application/octet-stream"),
+               "update_package": ("new.zip", second_package, "application/zip")},
+    )
+    assert second.status_code == 201, second.text
+    with factory() as session:
+        old = session.scalar(select(UpdateRelease).where(UpdateRelease.version == "1.12.0"))
+        current = session.scalar(select(UpdateRelease).where(UpdateRelease.version == "1.13.0"))
+        assert old is not None and current is not None
+        current_id = current.id
+    assert not (tmp_path / "releases" / old_id).exists()
+    assert (tmp_path / "releases" / current_id / "installer.exe").is_file()
+    assert (tmp_path / "releases" / current_id / "update.zip").is_file()
     app.dependency_overrides.clear()

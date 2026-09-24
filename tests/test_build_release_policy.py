@@ -28,6 +28,8 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     workflow = (root / ".github/workflows/auto-release.yml").read_text(encoding="utf-8")
     build_script = (root / "build_release.ps1").read_text(encoding="utf-8-sig")
     assert "'auto_update'" in spec and "SUITE_BUILD_INFO" in spec
+    assert "tools/registration_builder/template" in spec
+    assert (root / "src/tools/registration_builder/template/Mau_so_21.docx").is_file()
     assert "workflow_dispatch:" in workflow
     assert "  push:" in workflow and "branches: [main]" in workflow
     assert "tags:" not in workflow  # Publishing a release tag must not start a second build.

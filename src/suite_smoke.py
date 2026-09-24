@@ -58,6 +58,9 @@ def run(hub):
     hub.launch_duplicate_parcel()
     assert set(hub.tool_windows) == {"excel", "registration", "validation", "rename", "cleaner", "notice", "duplicate_parcel"}
     assert all(not window.windowIcon().isNull() for window in hub.tool_windows.values())
+    registration_window = hub.tool_windows["registration"]
+    assert registration_window.template.text().endswith("Mau_so_21.docx")
+    assert registration_window.placeholder_table.rowCount() == 8
     assert hub.tool_windows["validation"].windowIcon().cacheKey() != hub.tool_windows["excel"].windowIcon().cacheKey()
     from PySide6.QtWidgets import QListView, QStyle
     notice_window = hub.tool_windows["notice"]

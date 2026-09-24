@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from launcher_ui.components import polish_window
 from launcher_ui.theme import apply_shared_theme
 from .core import GenerationOptions, RecordStatus, RegistrationService, SYSTEM_FIELDS
+from .paths import default_template_path
 
 
 class _Signals(QObject):
@@ -56,6 +57,7 @@ class RegistrationWindow(QWidget):
         self.mapping_combos: dict[str, QComboBox] = {}
         self.placeholder_rows: list[tuple[str, QComboBox, QLineEdit]] = []
         self._build_ui()
+        self._load_default_template()
 
     def _build_ui(self):
         outer = QVBoxLayout(self)
@@ -192,8 +194,25 @@ class RegistrationWindow(QWidget):
         path, _ = QFileDialog.getOpenFileName(self, "Chọn Word template", "", "Word (*.docx)")
         if not path: return
         try:
-            inspection = self.service.inspect_template(path); self.template.setText(path); self._populate_placeholders(inspection); self.status.setText(f"Đã tìm thấy {len(inspection.placeholders)} placeholder trong template.")
+            self._load_template(path)
+            self.status.setText(f"Đã tìm thấy {len(self.placeholder_rows)} placeholder trong template.")
         except Exception as exc: self._error(exc)
+
+    def _load_default_template(self):
+        """Populate the template step with the shipped mẫu số 21 on startup."""
+
+        path = default_template_path()
+        try:
+            inspection = self._load_template(path)
+            self.status.setText(f"Đã nạp sẵn mẫu Word {path.name} ({len(inspection.placeholders)} placeholder). Hãy chọn file Excel.")
+        except Exception as exc:
+            self.status.setText(f"Không thể nạp mẫu Word mặc định: {exc}")
+
+    def _load_template(self, path: str | Path):
+        inspection = self.service.inspect_template(path)
+        self.template.setText(str(Path(path).resolve()))
+        self._populate_placeholders(inspection)
+        return inspection
 
     def _populate_placeholders(self, inspection):
         self.placeholder_rows = []; self.placeholder_table.setRowCount(len(inspection.placeholders)); fields = [("Không dùng", None)] + [(label, field_id) for field_id, label, _ in SYSTEM_FIELDS]
