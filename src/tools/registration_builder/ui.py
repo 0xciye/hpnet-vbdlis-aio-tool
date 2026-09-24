@@ -62,10 +62,10 @@ class RegistrationWindow(QWidget):
     def _build_ui(self):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 18, 18, 18)
-        title = QLabel("Tạo Đơn đăng ký từ Excel và mẫu Word")
+        title = QLabel("Tạo Đơn đăng ký từ Excel")
         title.setObjectName("pageTitle")
         outer.addWidget(title)
-        subtitle = QLabel("Chọn nguồn, xác nhận header và ánh xạ, xem trước rồi tạo một DOCX cho từng thửa đất.")
+        subtitle = QLabel("Làm theo 4 bước: chọn Excel, kiểm tra cột, chọn mẫu Word và tạo file cho từng thửa đất.")
         subtitle.setObjectName("muted")
         outer.addWidget(subtitle)
         self.tabs = QTabWidget()
@@ -81,59 +81,62 @@ class RegistrationWindow(QWidget):
 
     def _build_data_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
+        info = QLabel("Chọn file Excel có danh sách thửa đất. Phần mềm sẽ tự tìm dòng tiêu đề và đọc trang dữ liệu đầu tiên."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
         form = QFormLayout(); form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
         self.source = QLineEdit(); self.source.setReadOnly(True)
-        choose = QPushButton("Chọn Excel…"); choose.clicked.connect(self._choose_source)
+        choose = QPushButton("Chọn file Excel…"); choose.clicked.connect(self._choose_source)
         row = QHBoxLayout(); row.addWidget(self.source, 1); row.addWidget(choose)
-        form.addRow("Excel nguồn", row)
+        form.addRow("File Excel dữ liệu", row)
         self.sheet = QComboBox(); self.sheet.currentTextChanged.connect(self._sheet_changed)
-        form.addRow("Sheet", self.sheet)
+        form.addRow("Trang dữ liệu", self.sheet)
         self.header_start = QSpinBox(); self.header_start.setRange(1, 100000); self.header_start.setValue(1)
         self.header_count = QSpinBox(); self.header_count.setRange(1, 20); self.header_count.setValue(1)
         self.data_start = QSpinBox(); self.data_start.setRange(1, 100000); self.data_start.setValue(2)
-        header_row = QHBoxLayout(); header_row.addWidget(self.header_start); header_row.addWidget(QLabel("Số dòng tiêu đề")); header_row.addWidget(self.header_count); header_row.addWidget(QLabel("Dữ liệu từ dòng")); header_row.addWidget(self.data_start); header_row.addStretch(1)
-        form.addRow("Vùng tiêu đề bắt đầu", header_row)
+        header_row = QHBoxLayout(); header_row.addWidget(self.header_start); header_row.addWidget(QLabel("Số dòng tiêu đề")); header_row.addWidget(self.header_count); header_row.addWidget(QLabel("Dữ liệu bắt đầu từ dòng")); header_row.addWidget(self.data_start); header_row.addStretch(1)
+        form.addRow("Dòng tiêu đề", header_row)
         layout.addLayout(form)
-        buttons = QHBoxLayout(); self.detect_button = QPushButton("Tự nhận diện header"); self.detect_button.clicked.connect(self._detect_header); buttons.addWidget(self.detect_button); buttons.addStretch(1); layout.addLayout(buttons)
-        self.header_preview = QTableWidget(); self.header_preview.setColumnCount(4); self.header_preview.setHorizontalHeaderLabels(["Cột", "Header hiển thị", "Header chuẩn hóa", "Raw cells"]); self.header_preview.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.header_preview.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); self.header_preview.setEditTriggers(QTableWidget.NoEditTriggers); layout.addWidget(self.header_preview, 1)
-        self.tabs.addTab(page, "1. Excel và header")
+        buttons = QHBoxLayout(); self.detect_button = QPushButton("Tự tìm dòng tiêu đề"); self.detect_button.setToolTip("Dùng khi bảng có tiêu đề nhiều dòng hoặc có dòng giới thiệu ở phía trên."); self.detect_button.clicked.connect(self._detect_header); buttons.addWidget(self.detect_button); buttons.addStretch(1); layout.addLayout(buttons)
+        self.header_preview = QTableWidget(); self.header_preview.setColumnCount(4); self.header_preview.setHorizontalHeaderLabels(["Cột", "Tên cột trong Excel", "Tên dùng để nhận diện", "Nội dung mẫu"]); self.header_preview.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.header_preview.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); self.header_preview.setEditTriggers(QTableWidget.NoEditTriggers); layout.addWidget(self.header_preview, 1)
+        self.tabs.addTab(page, "1. Chọn file Excel")
 
     def _build_mapping_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
-        info = QLabel("Gợi ý chỉ là tham khảo. Hãy kiểm tra và xác nhận mapping trước khi phân tích."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
-        self.mapping_table = QTableWidget(); self.mapping_table.setColumnCount(4); self.mapping_table.setHorizontalHeaderLabels(["Trường hệ thống", "Cột đã chọn", "Confidence", "Gợi ý / lý do"]); self.mapping_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.mapping_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.mapping_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch); layout.addWidget(self.mapping_table, 1)
-        row = QHBoxLayout(); self.auto_map = QPushButton("Tự gợi ý mapping"); self.auto_map.clicked.connect(self._apply_suggestions); row.addWidget(self.auto_map); self.confirm_map = QPushButton("Xác nhận mapping"); self.confirm_map.setProperty("role", "primary"); self.confirm_map.clicked.connect(self._confirm_mapping); row.addWidget(self.confirm_map); row.addStretch(1); layout.addLayout(row)
-        self.tabs.addTab(page, "2. Ánh xạ cột")
+        info = QLabel("Phần mềm đã tự chọn cột phù hợp. Bạn chỉ cần kiểm tra các dòng có dấu * rồi bấm xác nhận."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
+        self.mapping_table = QTableWidget(); self.mapping_table.setColumnCount(4); self.mapping_table.setHorizontalHeaderLabels(["Nội dung cần lấy", "Cột Excel", "Độ khớp", "Giải thích"]); self.mapping_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.mapping_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.mapping_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch); layout.addWidget(self.mapping_table, 1)
+        row = QHBoxLayout(); self.auto_map = QPushButton("Dùng lại gợi ý tự động"); self.auto_map.setToolTip("Khôi phục các cột mà phần mềm nhận diện được."); self.auto_map.clicked.connect(self._apply_suggestions); row.addWidget(self.auto_map); self.confirm_map = QPushButton("Xác nhận các cột"); self.confirm_map.setProperty("role", "primary"); self.confirm_map.clicked.connect(self._confirm_mapping); row.addWidget(self.confirm_map); row.addStretch(1); layout.addLayout(row)
+        self.tabs.addTab(page, "2. Kiểm tra cột")
 
     def _build_template_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
-        form = QFormLayout(); self.template = QLineEdit(); self.template.setReadOnly(True); choose = QPushButton("Chọn Word…"); choose.clicked.connect(self._choose_template); row = QHBoxLayout(); row.addWidget(self.template, 1); row.addWidget(choose); form.addRow("Word template", row); layout.addLayout(form)
-        self.placeholder_table = QTableWidget(); self.placeholder_table.setColumnCount(3); self.placeholder_table.setHorizontalHeaderLabels(["Placeholder", "Ánh xạ từ field", "Giá trị tùy chỉnh"]); self.placeholder_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.placeholder_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.placeholder_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); self.placeholder_table.verticalHeader().setDefaultSectionSize(46); self.placeholder_table.verticalHeader().setMinimumSectionSize(46); self.placeholder_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed); layout.addWidget(self.placeholder_table, 1)
-        self.tabs.addTab(page, "3. Placeholder Word")
+        info = QLabel("Mẫu số 21 đã được nạp sẵn. Các mục có thể lấy từ Excel đã được chọn tự động; chỉ điền tay những mục còn trống."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
+        form = QFormLayout(); self.template = QLineEdit(); self.template.setReadOnly(True); choose = QPushButton("Đổi mẫu Word…"); choose.clicked.connect(self._choose_template); row = QHBoxLayout(); row.addWidget(self.template, 1); row.addWidget(choose); form.addRow("Mẫu Word sử dụng", row); layout.addLayout(form)
+        self.placeholder_table = QTableWidget(); self.placeholder_table.setColumnCount(3); self.placeholder_table.setHorizontalHeaderLabels(["Mục trong mẫu Word", "Lấy dữ liệu từ", "Nếu không lấy từ Excel, điền tại đây"]); self.placeholder_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.placeholder_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.placeholder_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); self.placeholder_table.verticalHeader().setDefaultSectionSize(46); self.placeholder_table.verticalHeader().setMinimumSectionSize(46); self.placeholder_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed); layout.addWidget(self.placeholder_table, 1)
+        self.tabs.addTab(page, "3. Chọn mẫu Word")
 
     def _build_output_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
-        form = QFormLayout(); self.output = QLineEdit(); choose = QPushButton("Chọn thư mục…"); choose.clicked.connect(self._choose_output); row = QHBoxLayout(); row.addWidget(self.output, 1); row.addWidget(choose); form.addRow("Thư mục xuất", row)
-        self.filename = QLineEdit("{STT}_{HO_TEN}_To_{SO_TO}_Thua_{SO_THUA}"); form.addRow("Tên file", self.filename)
-        self.separate = QCheckBox("Xuất từng đơn riêng"); self.separate.setChecked(True); self.merged = QCheckBox("Tạo file Word gộp toàn bộ đơn"); self.merged_filename = QLineEdit("don_dang_ky_gop.docx"); options = QHBoxLayout(); options.addWidget(self.separate); options.addWidget(self.merged); options.addWidget(QLabel("Tên file gộp")); options.addWidget(self.merged_filename); form.addRow("Chế độ xuất", options); layout.addLayout(form)
-        actions = QHBoxLayout(); self.validate = QPushButton("Preview và Validate"); self.validate.clicked.connect(self._parse); actions.addWidget(self.validate); self.generate = QPushButton("Generate"); self.generate.setProperty("role", "primary"); self.generate.clicked.connect(self._generate); actions.addWidget(self.generate); self.cancel = QPushButton("Hủy"); self.cancel.setEnabled(False); self.cancel.clicked.connect(self._cancel); actions.addWidget(self.cancel); actions.addStretch(1); layout.addLayout(actions)
+        info = QLabel("Kiểm tra bảng xem trước. Khi các dòng đều đạt, chọn nơi lưu và bấm Tạo file Word."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
+        form = QFormLayout(); self.output = QLineEdit(); choose = QPushButton("Chọn nơi lưu…"); choose.clicked.connect(self._choose_output); row = QHBoxLayout(); row.addWidget(self.output, 1); row.addWidget(choose); form.addRow("Nơi lưu file Word", row)
+        self.filename = QLineEdit("{STT}_{HO_TEN}_To_{SO_TO}_Thua_{SO_THUA}"); self.filename.setToolTip("Tên file sẽ tự thay bằng số thứ tự, họ tên, số tờ và số thửa."); form.addRow("Cách đặt tên file", self.filename)
+        self.separate = QCheckBox("Tạo từng file cho từng thửa (khuyên dùng)"); self.separate.setChecked(True); self.merged = QCheckBox("Tạo thêm một file gộp toàn bộ"); self.merged_filename = QLineEdit("don_dang_ky_gop.docx"); options = QHBoxLayout(); options.addWidget(self.separate); options.addWidget(self.merged); options.addWidget(QLabel("Tên file gộp")); options.addWidget(self.merged_filename); form.addRow("Cách tạo file", options); layout.addLayout(form)
+        actions = QHBoxLayout(); self.validate = QPushButton("Kiểm tra dữ liệu"); self.validate.clicked.connect(self._parse); actions.addWidget(self.validate); self.generate = QPushButton("Tạo file Word"); self.generate.setProperty("role", "primary"); self.generate.clicked.connect(self._generate); actions.addWidget(self.generate); self.cancel = QPushButton("Dừng"); self.cancel.setEnabled(False); self.cancel.clicked.connect(self._cancel); actions.addWidget(self.cancel); actions.addStretch(1); layout.addLayout(actions)
         self.progress = QLabel(""); self.progress.setObjectName("muted"); layout.addWidget(self.progress)
         self.stats = QLabel("Chưa phân tích dữ liệu."); self.stats.setWordWrap(True); layout.addWidget(self.stats)
-        self.preview = QTableWidget(); self.preview.setColumnCount(11); self.preview.setHorizontalHeaderLabels(["Row", "STT", "Họ tên", "Ngày sinh", "CCCD", "Số tờ", "Số thửa", "Diện tích", "Xứ đồng", "Status", "Message"]); self.preview.horizontalHeader().setSectionResizeMode(10, QHeaderView.Stretch); layout.addWidget(self.preview, 1)
-        self.tabs.addTab(page, "4. Preview và Generate")
+        self.preview = QTableWidget(); self.preview.setColumnCount(11); self.preview.setHorizontalHeaderLabels(["Dòng Excel", "STT", "Họ tên", "Ngày sinh", "Số CCCD", "Số tờ", "Số thửa", "Diện tích", "Xứ đồng", "Kết quả", "Ghi chú"]); self.preview.horizontalHeader().setSectionResizeMode(10, QHeaderView.Stretch); layout.addWidget(self.preview, 1)
+        self.tabs.addTab(page, "4. Xem trước và tạo file")
 
     def _choose_source(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Chọn Excel nguồn", "", "Excel (*.xlsx *.xlsm)")
+        path, _ = QFileDialog.getOpenFileName(self, "Chọn file Excel dữ liệu", "", "Excel (*.xlsx *.xlsm)")
         if not path: return
         try:
             sheets, selected = self.service.load_workbook(path)
-            self.source.setText(path); self.sheet.blockSignals(True); self.sheet.clear(); self.sheet.addItems(sheets); self.sheet.setCurrentText(selected); self.sheet.blockSignals(False); self._render_header(); self.status.setText(f"Đã đọc {len(sheets)} sheet. Header được nhận diện tự động.")
+            self.source.setText(path); self.sheet.blockSignals(True); self.sheet.clear(); self.sheet.addItems(sheets); self.sheet.setCurrentText(selected); self.sheet.blockSignals(False); self._render_header(); self.status.setText(f"Đã đọc {len(sheets)} trang dữ liệu. Hãy sang bước 2 để kiểm tra cột."); self.tabs.setCurrentIndex(1)
         except Exception as exc: self._error(exc)
 
     def _sheet_changed(self, sheet_name: str):
         if not sheet_name or self.service.session.source_path is None: return
         try:
-            self.service.change_sheet(sheet_name); self._render_header(); self._clear_preview(); self.status.setText("Đã reset mapping, preview và dữ liệu theo sheet mới.")
+            self.service.change_sheet(sheet_name); self._render_header(); self._clear_preview(); self.status.setText("Đã đổi trang dữ liệu và làm lại phần nhận diện cột.")
         except Exception as exc: self._error(exc)
 
     def _detect_header(self):
@@ -179,7 +182,7 @@ class RegistrationWindow(QWidget):
             self.mapping_table.setCellWidget(row, 1, combo); self.mapping_table.setItem(row, 2, QTableWidgetItem(confidence)); self.mapping_table.setItem(row, 3, QTableWidgetItem(reasons)); self.mapping_combos[field_id] = combo
 
     def _apply_suggestions(self):
-        self._populate_mapping(); self.status.setText("Đã nạp lại các gợi ý confidence cao; hãy xác nhận từng field.")
+        self._populate_mapping(); self.status.setText("Đã nạp lại gợi ý tự động. Hãy kiểm tra các dòng có dấu * rồi xác nhận.")
 
     def _confirm_mapping(self):
         columns = {field_id: combo.currentData() for field_id, combo in self.mapping_combos.items()}
@@ -187,15 +190,15 @@ class RegistrationWindow(QWidget):
             mapping = self.service.confirm_mapping(columns)
             missing = mapping.required_missing()
             if missing: raise ValueError("Chưa ánh xạ đủ trường bắt buộc: " + ", ".join(missing))
-            self.status.setText("Mapping đã xác nhận. Có thể chọn template và preview."); self.tabs.setCurrentIndex(2)
+            self.status.setText("Đã xác nhận các cột. Hãy sang bước 3 để kiểm tra mẫu Word."); self.tabs.setCurrentIndex(2)
         except Exception as exc: self._error(exc)
 
     def _choose_template(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Chọn Word template", "", "Word (*.docx)")
+        path, _ = QFileDialog.getOpenFileName(self, "Chọn mẫu Word", "", "Word (*.docx)")
         if not path: return
         try:
             self._load_template(path)
-            self.status.setText(f"Đã tìm thấy {len(self.placeholder_rows)} placeholder trong template.")
+            self.status.setText(f"Đã đọc mẫu Word và tìm thấy {len(self.placeholder_rows)} mục cần điền.")
         except Exception as exc: self._error(exc)
 
     def _load_default_template(self):
@@ -220,7 +223,7 @@ class RegistrationWindow(QWidget):
 
         cell = QWidget()
         layout = QHBoxLayout(cell)
-        layout.setContentsMargins(0, 5, 0, 5)
+        layout.setContentsMargins(6, 5, 6, 5)
         layout.addWidget(editor)
         return cell
 
@@ -244,7 +247,7 @@ class RegistrationWindow(QWidget):
 
     def _parse(self):
         try:
-            if not self.service.session.mapping.confirmed: raise ValueError("Hãy xác nhận mapping trước.")
+            if not self.service.session.mapping.confirmed: raise ValueError("Hãy quay lại bước 2 và xác nhận các cột trước.")
             records, stats = self.service.parse(self.data_start.value()); self._show_records(records, stats); self.tabs.setCurrentIndex(3)
         except Exception as exc: self._error(exc)
 
@@ -253,17 +256,17 @@ class RegistrationWindow(QWidget):
         for row, record in enumerate(records):
             values = [record.source_row, record.household_id, record.full_name, record.birth_date, record.identity_number, record.map_sheet_number, record.parcel_number, record.area, record.field_name, record.status.value, record.message]
             for col, value in enumerate(values): self.preview.setItem(row, col, QTableWidgetItem(str(value)))
-        self.stats.setText(f"Đã phân tích: {stats['analyzed']} · Hợp lệ: {stats['valid']} · Cảnh báo: {stats['warnings']} · Lỗi: {stats['errors']} · Bỏ qua: {stats['skipped']}")
+        self.stats.setText(f"Đã kiểm tra {stats['analyzed']} dòng · Đạt: {stats['valid']} · Cần xem lại: {stats['warnings']} · Lỗi: {stats['errors']} · Bỏ qua: {stats['skipped']}")
 
     def _generate(self):
         try:
-            if not self.template.text().strip(): raise ValueError("Hãy chọn Word template.")
-            if not self.output.text().strip(): raise ValueError("Hãy chọn thư mục xuất.")
+            if not self.template.text().strip(): raise ValueError("Chưa có mẫu Word. Hãy chọn mẫu ở bước 3.")
+            if not self.output.text().strip(): raise ValueError("Hãy chọn nơi lưu file Word.")
             if not self.service.session.records: self._parse()
             mapping, custom = self._placeholder_values()
             if self.service.session.template and set(mapping.values()) | set(custom) != set(self.service.session.template.placeholders):
                 missing = sorted(set(self.service.session.template.placeholders) - (set(mapping.values()) | set(custom)))
-                if missing: raise ValueError("Chưa ánh xạ placeholder: " + ", ".join("{{" + item + "}}" for item in missing))
+                if missing: raise ValueError("Mẫu Word còn mục chưa được điền: " + ", ".join("{{" + item + "}}" for item in missing))
             options = GenerationOptions(self.output.text().strip(), self.filename.text().strip(), self.separate.isChecked(), self.merged.isChecked(), self.merged_filename.text().strip() or "don_dang_ky_gop.docx")
             self.cancel_event.clear(); self._set_busy(True)
             self._start(lambda progress: self.service.export(options, self.template.text().strip(), mapping, custom, lambda done, total, rec: progress(int(done * 100 / max(1, total)), f"Đang tạo {done}/{total}"), self.cancel_event.is_set), self._export_done)
