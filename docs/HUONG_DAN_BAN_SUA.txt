@@ -4,7 +4,7 @@ HPNET & VBDLIS AIO TOOL — QUY TRÌNH VẬN HÀNH
 Tải bộ cài Setup.exe từ https://ciyetools.me/download và chạy bằng quyền quản trị khi Windows hỏi.
 Không cần tải ZIP hoặc tự giải nén. Bộ cài tự đặt launcher và thư mục _internal đúng vị trí.
 Nếu cần hỗ trợ cập nhật, mở launcher và chọn Hướng dẫn hoặc Sửa chữa cài đặt.
-Launcher hiện có 10 công cụ đang hoạt động. Chọn thẻ công cụ phù hợp với công việc cần thực hiện.
+Launcher hiện có 9 công cụ đang hoạt động. Chọn thẻ công cụ phù hợp với công việc cần thực hiện.
 Mỗi công cụ mở trong cửa sổ nghiệp vụ riêng. Mở lại một công cụ Python đang chạy sẽ đưa cửa sổ đó lên trước và giữ nguyên nội dung đang nhập.
 Trạng thái bản quyền được thu gọn ở góc trên theo dạng “Bản quyền · Còn …”. Khi còn tối đa 5 ngày, dải cảnh báo gia hạn xuất hiện ngay dưới đầu trang; có thể bấm “Ẩn nhắc nhở”.
 HÌNH: assets/launcher-overview.png | Tổng quan launcher mới và cảnh báo bản quyền sắp hết hạn.

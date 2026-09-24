@@ -98,7 +98,7 @@ def _message_for_order(order: PaymentOrder, keys: list[str]) -> EmailMessage:
 
     text = f"""Xin chào {greeting}
 
-Cảm ơn bạn đã lựa chọn {product_name}. Thanh toán của bạn đã được xác nhận và mã bản quyền đã sẵn sàng.
+Cảm ơn bạn đã lựa chọn {product_name}. Thanh toán của bạn đã được xác nhận và mã bản quyền đã sẵn sàng. License này cũng đã được lưu trong tài khoản CIYETOOLS của bạn.
 
 THÔNG TIN BẢN QUYỀN
 Người mua: {customer or 'Quý khách'}
@@ -136,7 +136,7 @@ Trân trọng,
     <div style="background:#fff;border:1px solid #dce5ef;border-top:0;border-radius:0 0 20px 20px;padding:30px 32px">
       <div style="display:inline-block;background:#e8f7ef;border:1px solid #b9e4cb;border-radius:999px;padding:6px 12px;color:#167447;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase">✓ Đã xác nhận giao dịch</div>
       <p style="margin:20px 0 8px;font-size:17px">Xin chào <strong>{esc(customer)}</strong>,</p>
-      <p style="margin:0 0 22px;color:#526176">Cảm ơn bạn đã lựa chọn <strong style="color:#172033">{esc(product_name)}</strong>. Vui lòng giữ email này để tra cứu mã khi cần.</p>
+      <p style="margin:0 0 22px;color:#526176">Cảm ơn bạn đã lựa chọn <strong style="color:#172033">{esc(product_name)}</strong>. License này cũng đã được lưu trong tài khoản CIYETOOLS của bạn.</p>
       <div style="background:#f6f9fc;border:1px solid #e1e9f2;border-radius:14px;padding:18px 20px;margin:0 0 24px">
         <div style="font-size:11px;color:#718096;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Thông tin đơn hàng</div>
         <table role="presentation" style="width:100%;border-collapse:collapse;margin-top:9px;font-size:14px"><tr><td style="padding:4px 0;color:#718096">Người mua</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(customer or 'Quý khách')}</td></tr><tr><td style="padding:4px 0;color:#718096">Gói sử dụng</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(plan_name)}</td></tr>{support_row}<tr><td style="padding:4px 0;color:#718096">Mã đơn hàng</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(order.order_code)}</td></tr><tr><td style="padding:4px 0;color:#718096">Thời hạn</td><td style="padding:4px 0;text-align:right;font-weight:700">{esc(expiry)}</td></tr></table>

@@ -103,14 +103,15 @@ def verify(folder, archive=None):
                 and path.as_posix().endswith('/runtime/node_modules/playwright/lib/mcp/test')):
             continue
         assert path.name.lower() not in forbidden, f"User/cache file in release: {path}"
+        assert "data_normalizer" not in path.as_posix().lower(), f"Removed tool leaked into release: {path}"
     icon_assets = list((folder / "_internal").rglob("app_icon.ico"))
     from PIL import Image
     for icon in icon_assets:
         with Image.open(icon) as image:
             sizes = {width for width, height in image.info.get("sizes", set()) if width == height}
         assert ICON_SIZES.issubset(sizes), f"Icon size set incomplete: {icon} ({sorted(sizes)})"
-    assert len(icon_assets) == 9, f"Expected 9 application icons, found {len(icon_assets)}"
-    result = {"status": "PASS", "hpnet_files_identical": len(originals), "node_workers": 3, "pdf_downloader_powershell_tests": 2, "hpnet_ui_tests": 3, "exe_icons": 4, "icon_assets": 9, "embedded_guides":3,"clean_runtime_only":True}
+    assert len(icon_assets) == 8, f"Expected 8 application icons, found {len(icon_assets)}"
+    result = {"status": "PASS", "hpnet_files_identical": len(originals), "node_workers": 3, "pdf_downloader_powershell_tests": 2, "hpnet_ui_tests": 3, "exe_icons": 4, "icon_assets": 8, "embedded_guides":3,"clean_runtime_only":True}
     if archive:
         expected = {folder.name + "/" + p.relative_to(folder).as_posix(): p for p in folder.rglob("*") if p.is_file()}
         with ZipFile(archive) as zf:

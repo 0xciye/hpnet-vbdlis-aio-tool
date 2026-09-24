@@ -55,7 +55,7 @@ def hub(app, monkeypatch, tmp_path):
 
 
 def test_ten_cards_and_resource_paths_independent_of_cwd(hub):
-    assert set(hub.tool_buttons) == {"excel", "validation", "rename", "cleaner", "downloader", "upload", "approve", "notice", "duplicate_parcel", "data_normalizer"}
+    assert set(hub.tool_buttons) == {"excel", "validation", "rename", "cleaner", "downloader", "upload", "approve", "notice", "duplicate_parcel"}
     assert Path(resource_path("tools/vbdlis_excel_builder/config/template_schema.json")).is_file()
     assert not hub.windowIcon().isNull()
     assert hub.repair_button.text() == "Sửa chữa"
@@ -72,14 +72,13 @@ def test_validation_tool_opens_as_independent_window(hub):
 
 
 def test_new_excel_utilities_open_as_independent_windows(hub):
-    hub.launch_duplicate_parcel(); hub.launch_data_normalizer()
+    hub.launch_duplicate_parcel()
     assert hub.tool_windows["duplicate_parcel"].windowTitle() == "Kiểm tra & Làm sạch thửa trùng"
-    assert hub.tool_windows["data_normalizer"].windowTitle() == "Chuẩn hóa Họ tên & Ngày sinh"
-    assert hub.tool_windows["duplicate_parcel"] is not hub.tool_windows["data_normalizer"]
+    assert "data_normalizer" not in hub.tool_windows
 
 
 def test_excel_utilities_show_real_worker_completion_and_error_states(hub, app):
-    for launch, key in ((hub.launch_duplicate_parcel, "duplicate_parcel"), (hub.launch_data_normalizer, "data_normalizer")):
+    for launch, key in ((hub.launch_duplicate_parcel, "duplicate_parcel"),):
         launch(); window = hub.tool_windows[key]
         gate = threading.Event()
         window._run(

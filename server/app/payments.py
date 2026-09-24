@@ -22,11 +22,14 @@ from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
 from .admin_service import audit, create_license, renew_license
+from .customer_auth import (customer_template_context, require_customer,
+                            resolve_customer_session, verify_customer_csrf)
 from .database import SessionLocal
 from .licensing import default_license_prefix, generate_product_license_key
 from .models import (DevicePolicy, License, LicenseEvent, LicenseStatus, Organization,
                      PaymentOrder, PaymentOrderStatus, PaymentPlan, PaymentPurpose,
-                     PaymentTransaction, PaymentTransactionStatus, Product, SupportSetting)
+                     PaymentTransaction, PaymentTransactionStatus, Product, ReferralCode,
+                     SupportSetting)
 from .observability import event
 
 
@@ -190,7 +193,8 @@ def create_payment_order(
 def create_public_payment_order(
     session: Session, *, plan_id: str, organization_name: str = "", customer_name: str,
     customer_phone: str, customer_email: str, quantity: int = 1,
-    request_ip: str, request_token: str, support_addon: bool = False,
+    request_ip: str, request_token: str, user_id: str, support_addon: bool = False,
+    referral_code: str = "",
 ) -> PaymentOrder:
     # Public checkout is for individuals; keep an internal label only because
     # the existing license schema still requires an organization relation.
@@ -218,7 +222,7 @@ def create_public_payment_order(
     existing = session.scalar(select(PaymentOrder).where(
         PaymentOrder.public_token == request_token))
     if existing:
-        if existing.request_ip_hash != ip_digest:
+        if existing.request_ip_hash != ip_digest or existing.user_id != user_id:
             raise ValueError("Yêu cầu thanh toán không hợp lệ. Vui lòng tải lại trang.")
         return existing
     plan = session.scalar(select(PaymentPlan).where(
@@ -234,6 +238,15 @@ def create_public_payment_order(
     if total_amount > 10_000_000_000:
         raise ValueError("Tổng tiền vượt quá giới hạn cho phép.")
     now = datetime.now(timezone.utc)
+    normalized_referral = referral_code.strip().upper()
+    referral = None
+    if normalized_referral:
+        referral = session.scalar(select(ReferralCode).where(
+            ReferralCode.code == normalized_referral, ReferralCode.active.is_(True)))
+        if not referral:
+            raise ValueError("Mã giới thiệu không tồn tại hoặc không còn hiệu lực.")
+        if referral.owner_user_id == user_id:
+            raise ValueError("Bạn không thể sử dụng mã giới thiệu của chính mình.")
     recent = session.scalar(select(func.count()).select_from(PaymentOrder).where(
         PaymentOrder.request_ip_hash == ip_digest,
         PaymentOrder.created_at >= now - timedelta(hours=1),
@@ -255,6 +268,9 @@ def create_public_payment_order(
             keys[0] if len(keys) == 1 else json.dumps(keys, ensure_ascii=False)),
         device_policy=DevicePolicy.DEVICE_LOCKED, request_ip_hash=ip_digest,
         status=PaymentOrderStatus.PENDING, expires_at=now + timedelta(minutes=10),
+        user_id=user_id, referral_code_id=referral.id if referral else None,
+        referrer_user_id=referral.owner_user_id if referral else None,
+        referral_code_snapshot=referral.code if referral else "",
     )
     try:
         with session.begin_nested():
@@ -267,7 +283,7 @@ def create_public_payment_order(
     except IntegrityError:
         existing = session.scalar(select(PaymentOrder).where(
             PaymentOrder.public_token == request_token))
-        if not existing or existing.request_ip_hash != ip_digest:
+        if not existing or existing.request_ip_hash != ip_digest or existing.user_id != user_id:
             raise
         return existing
     return order
@@ -443,6 +459,8 @@ def process_sepay_transaction(session: Session, payload: dict,
                     if license.status != LicenseStatus.PENDING:
                         raise RuntimeError("License mới không còn ở trạng thái chờ.")
                     license.status = LicenseStatus.ACTIVE
+                    license.owner_user_id = order.user_id
+                    license.payment_order_id = order.id
                     license.starts_at = now
                     license.expires_at = None if order.perpetual else now + timedelta(days=order.duration_days)
                     order.license_ids = json.dumps([license.id])
@@ -465,6 +483,7 @@ def process_sepay_transaction(session: Session, payload: dict,
                             perpetual=order.perpetual, custom_key=key,
                             device_policy=order.device_policy,
                             duration_days=None if order.perpetual else order.duration_days,
+                            owner_user_id=order.user_id, payment_order_id=order.id,
                         )
                         created_ids.append(license.id)
                     order.organization_id = session.get(License, created_ids[0]).organization_id
@@ -647,6 +666,14 @@ def payment_page(public_token: str, request: Request):
                 selectinload(PaymentOrder.organization), selectinload(PaymentOrder.product)))
         if not order:
             raise HTTPException(status.HTTP_404_NOT_FOUND)
+        if order.user_id:
+            resolved = resolve_customer_session(session, request)
+            if not resolved:
+                return RedirectResponse(
+                    "/auth/google/start?" + urlencode({"return_to": f"/pay/{public_token}"}),
+                    status_code=303)
+            if resolved[0].id != order.user_id:
+                raise HTTPException(status.HTTP_404_NOT_FOUND)
         expires_at = order.expires_at.replace(tzinfo=order.expires_at.tzinfo or timezone.utc)
         if order.status == PaymentOrderStatus.PENDING and expires_at < datetime.now(timezone.utc):
             order.status = PaymentOrderStatus.EXPIRED
@@ -660,6 +687,7 @@ def payment_page(public_token: str, request: Request):
             "account_holder": os.environ.get("SEPAY_ACCOUNT_HOLDER", ""),
             "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
             "support": support, "latest": None,
+            **customer_template_context(session, request),
             "license_keys": (decrypt_license_keys(order.encrypted_license_key)
                              if order.status == PaymentOrderStatus.PAID and
                              order.encrypted_license_key else []),
@@ -667,17 +695,22 @@ def payment_page(public_token: str, request: Request):
 
 
 @router.get("/api/v1/payments/{public_token}/status")
-def payment_status(public_token: str):
+def payment_status(public_token: str, request: Request):
     with SessionLocal() as session:
         order = session.scalar(select(PaymentOrder).where(
             PaymentOrder.public_token == public_token))
         if not order:
             raise HTTPException(status.HTTP_404_NOT_FOUND)
+        if order.user_id:
+            resolved = resolve_customer_session(session, request)
+            if not resolved or resolved[0].id != order.user_id:
+                raise HTTPException(status.HTTP_404_NOT_FOUND)
         return {"status": order.status, "paid_at": order.paid_at}
 
 
 @router.get("/buy", response_class=HTMLResponse, include_in_schema=False)
-def buy_page(request: Request, error: str = ""):
+def buy_page(request: Request, error: str = "", auth_error: str = "", plan_id: str = "",
+             quantity: int = 1, support_addon: bool = False):
     with SessionLocal.begin() as session:
         ensure_standalone_product_catalog(session)
         # Older databases only contain MONTH and PERPETUAL.  Create the new
@@ -708,7 +741,11 @@ def buy_page(request: Request, error: str = ""):
             SupportSetting.setting_key == "public"))
         return templates.TemplateResponse(request, "public/buy.html", {
             "plans": plans, "error": error, "support": support, "latest": None,
+            **customer_template_context(session, request),
             "sepay_enabled": sepay_enabled(), "request_token": secrets.token_urlsafe(24),
+            "selected_plan_id": plan_id, "selected_quantity": max(1, min(quantity, 100)),
+            "selected_support_addon": support_addon,
+            "auth_error": auth_error,
             "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
             "plan_presentation": {
                 "HPNET-VBDLIS:MONTH": {
@@ -742,20 +779,32 @@ def buy_submit(
     customer_name: str = Form(...), customer_phone: str = Form(...),
     customer_email: str = Form(""), quantity: int = Form(1), request_token: str = Form(...),
     support_addon: bool = Form(False), website: str = Form(""),
+    referral_code: str = Form(""), csrf: str = Form(""),
 ):
     if website:
         raise HTTPException(status.HTTP_400_BAD_REQUEST)
     if not sepay_enabled():
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="Thanh toán tự động chưa được bật.")
+    with SessionLocal() as auth_session:
+        resolved = resolve_customer_session(auth_session, request)
+        if not resolved:
+            return RedirectResponse("/auth/google/start?return_to=/buy", status_code=303)
+        customer_user, _, customer_token = resolved
+        if not verify_customer_csrf(customer_token, csrf):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="CSRF_INVALID")
+        customer_user_id = customer_user.id
+        trusted_name = customer_user.display_name or customer_user.email.split("@", 1)[0]
+        trusted_email = customer_user.email
     try:
         with SessionLocal.begin() as session:
             order = create_public_payment_order(
                 session, plan_id=plan_id, organization_name=organization_name,
-                customer_name=customer_name, customer_phone=customer_phone,
-                customer_email=customer_email, quantity=quantity,
+                customer_name=trusted_name, customer_phone=customer_phone,
+                customer_email=trusted_email, quantity=quantity,
                 request_ip=request.client.host if request.client else "unknown",
-                request_token=request_token, support_addon=support_addon,
+                request_token=request_token, user_id=customer_user_id,
+                support_addon=support_addon, referral_code=referral_code,
             )
             token = order.public_token
     except IntegrityError:
@@ -763,7 +812,8 @@ def buy_submit(
             existing = session.scalar(select(PaymentOrder).where(
                 PaymentOrder.public_token == request_token))
             request_ip = request.client.host if request.client else "unknown"
-            if existing and existing.request_ip_hash == _ip_hash(request_ip):
+            if (existing and existing.request_ip_hash == _ip_hash(request_ip)
+                    and existing.user_id == customer_user_id):
                 return RedirectResponse(f"/pay/{existing.public_token}", status_code=303)
         return RedirectResponse(
             "/buy?error=" + quote("Không thể tạo yêu cầu. Vui lòng thử lại."),

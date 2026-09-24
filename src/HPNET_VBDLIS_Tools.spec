@@ -27,7 +27,6 @@ datas = [
     ('tools/signed_pdf_cleaner/app_icon.ico', 'tools/signed_pdf_cleaner'),
     ('tools/hpnet_file_generator/assets', 'tools/hpnet_file_generator/assets'),
     ('tools/duplicate_parcel/assets', 'tools/duplicate_parcel/assets'),
-    ('tools/data_normalizer/assets', 'tools/data_normalizer/assets'),
     ('tools/vbdlis_validation/assets', 'tools/vbdlis_validation/assets'),
     ('license_config.json', '.'),
     ('update_config.json', '.'),
@@ -41,8 +40,9 @@ hiddenimports = [
     'license_ui',
     'tools.notice_builder.ui',
     'tools.notice_builder.smoke',
+    'tools.registration_builder',
+    'tools.registration_builder.ui',
     'tools.duplicate_parcel.ui',
-    'tools.data_normalizer.ui',
     'tools.vbdlis_excel_builder.main',
     'tools.hpnet_file_generator.main',
     'tools.signed_pdf_cleaner.main',
@@ -67,7 +67,9 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # The source package remains in the repository for future reactivation,
+    # but the unified launcher must never ship it in release builds.
+    excludes=['tools.data_normalizer', 'tools.data_normalizer.ui'],
     noarchive=False,
 )
 

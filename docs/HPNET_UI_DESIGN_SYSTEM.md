@@ -13,7 +13,7 @@ This document records the shared desktop UI rules used by the HPNET and VBDLIS t
 | VBDLIS Excel Builder | PySide6 | `tools/vbdlis_excel_builder/ui/main_window.py` | Validate and export workbook | `tools/vbdlis_excel_builder/resources/app_icon.ico` | Qt window icon + suite AppUserModelID | Five-step tabs, background worker, diagnostics and export state |
 | Auto Rename | PySide6 | `tools/hpnet_file_generator/ui/main_window.py` | Batch file generation | `tools/hpnet_file_generator/assets/app_icon.ico` | Qt window icon + suite AppUserModelID | Shared theme, determinate progress, result table |
 | Kiểm tra thửa trùng | PySide6 | `tools/duplicate_parcel/ui.py` | Workbook scan and cleanup | `tools/duplicate_parcel/assets/app_icon.ico` | Qt window icon + suite AppUserModelID | Shared theme, worker, indeterminate progress and preview gate |
-| Chuẩn hóa dữ liệu | PySide6 | `tools/data_normalizer/ui.py` | Workbook scan and apply | `tools/data_normalizer/assets/app_icon.ico` | Qt window icon + suite AppUserModelID | Shared theme, worker, indeterminate progress and preview gate |
+| Chuẩn hóa dữ liệu | PySide6 | `tools/data_normalizer/ui.py` | Workbook scan and apply | `tools/data_normalizer/assets/app_icon.ico` | Source retained; excluded from unified launcher releases |
 | PDF Cleaner | PySide6 | `tools/signed_pdf_cleaner/ui/main_window.py` | PDF scan and batch processing | `tools/signed_pdf_cleaner/app_icon.ico` | Qt window icon + suite AppUserModelID | Determinate progress, scan preview, warnings and completion summary |
 
 ## Tokens
@@ -47,4 +47,4 @@ Each long task exposes an idle, running, completed, error or cancelled message t
 
 `tools/create_hpnet_icons.py` generates the deterministic multi-size icon family (16 through 256 px). The three C# launchers are compiled with their own icon using `tools/build_hpnet_launchers.ps1`; the launcher executable therefore supplies the window, taskbar, Alt+Tab and shortcut identity. Each PowerShell tool now uses the same split workspace and footer status treatment. Qt windows set the matching icon explicitly and the suite sets a stable AppUserModelID in `launcher.py`.
 
-When a release is built, the launcher build, embedded resources, packaged smoke test, all nine multi-size icon assets, four executable icon resource groups and the three PowerShell window icons are checked by `verify_release.py`. Upload and approval UI self-tests render their real WinForms windows off screen and verify layout without changing HPNet data.
+When a release is built, the launcher build, embedded resources, packaged smoke test, all eight multi-size icon assets, four executable icon resource groups and the three PowerShell window icons are checked by `verify_release.py`. Upload and approval UI self-tests render their real WinForms windows off screen and verify layout without changing HPNet data.

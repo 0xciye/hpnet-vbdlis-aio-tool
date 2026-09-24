@@ -50,7 +50,8 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
                    expires_at: datetime | None, perpetual: bool = False,
                    custom_key: str | None = None, offline_grace_seconds: int = 259200,
                    key_prefix: str | None = None, device_policy: str | None = None,
-                   notes: str = "", ip: str = "", duration_days: int | None = None
+                   notes: str = "", ip: str = "", duration_days: int | None = None,
+                   owner_user_id: str | None = None, payment_order_id: str | None = None,
                    ) -> tuple[License, str]:
     if not 1 <= seats <= 10_000:
         raise ValueError("Số seat phải từ 1 đến 10.000.")
@@ -101,6 +102,7 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
         expires_at=None if perpetual else expires_at, seat_limit=seats,
         device_policy=policy,
         offline_grace_seconds=offline_grace_seconds, notes=notes, created_by=actor_id,
+        owner_user_id=owner_user_id, payment_order_id=payment_order_id,
     )
     session.add(license)
     try:

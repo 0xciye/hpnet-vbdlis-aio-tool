@@ -49,6 +49,52 @@ document.querySelectorAll('.buy-form').forEach((form) => {
   quantity?.addEventListener('input', updateTotal);
   supportAddon?.addEventListener('change', updateTotal);
   updateTotal();
+
+  form.querySelector('[data-google-checkout]')?.addEventListener('click', () => {
+    const selected = form.querySelector('input[name="plan_id"]:checked');
+    const params = new URLSearchParams({
+      plan_id: selected?.value || '',
+      quantity: quantity?.value || '1',
+      support_addon: supportAddon?.checked ? 'true' : 'false',
+    });
+    location.href = `/auth/google/start?return_to=${encodeURIComponent(`/buy?${params.toString()}`)}`;
+  });
+
+  const referral = form.querySelector('[data-referral-code]');
+  const referralResult = form.querySelector('[data-referral-result]');
+  let referralValid = true;
+  referral?.addEventListener('input', () => {
+    referralValid = !referral.value.trim();
+    if (referralResult) referralResult.textContent = '';
+    referral.setCustomValidity(referralValid ? '' : 'Mã giới thiệu cần được kiểm tra.');
+  });
+  referral?.addEventListener('blur', async () => {
+    const code = referral.value.trim();
+    if (!code) return;
+    const csrf = form.querySelector('input[name="csrf"]')?.value || '';
+    try {
+      const response = await fetch('/api/account/referrals/validate', {
+        method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: new URLSearchParams({code, csrf}),
+      });
+      const result = await response.json();
+      referralValid = Boolean(response.ok && result.valid);
+      referral.setCustomValidity(referralValid ? '' : (result.message || 'Mã giới thiệu không hợp lệ.'));
+      if (referralResult) {
+        referralResult.textContent = result.message || (referralValid ? 'Mã giới thiệu hợp lệ.' : 'Mã giới thiệu không hợp lệ.');
+        referralResult.className = `referral-result ${referralValid ? 'valid' : 'invalid'}`;
+      }
+    } catch {
+      referralValid = false;
+      referral.setCustomValidity('Chưa thể kiểm tra mã giới thiệu.');
+    }
+  });
+  form.addEventListener('submit', (event) => {
+    if (referral && referral.value.trim() && !referralValid) {
+      event.preventDefault();
+      referral.reportValidity();
+    }
+  });
 });
 
 const menuButton = document.querySelector('.nav-toggle');

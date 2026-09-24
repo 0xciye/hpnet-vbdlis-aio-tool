@@ -88,30 +88,26 @@ HÌNH: assets/vbdlis/tab_5.png | Tab 5 — kiểm tra, xem trước cảnh báo 
 - Chọn Excel, xác định cột tờ và thửa, quét xem trước.
 - Chỉ xác nhận xử lý sau khi danh sách trùng đã đúng.
 
-5.5. Chuẩn hóa họ tên và ngày sinh
-- Chọn Excel và các cột cần chuẩn hóa.
-- Phần mềm giữ nguyên dữ liệu chưa đủ điều kiện thay vì tự đoán.
-
-5.6. Đặt tên hồ sơ tự động
+5.5. Đặt tên hồ sơ tự động
 - Chọn Excel và thư mục file nguồn.
 - Ánh xạ họ tên, số tờ, số thửa; xem trước rồi sao chép sang thư mục đích.
 
-5.7. Làm sạch tệp PDF
+5.6. Làm sạch tệp PDF
 - Chọn thư mục PDF và quy tắc hậu tố.
 - Quét/Xem trước trước khi xác nhận đổi tên hoặc chuyển file không dùng đến vào Thùng rác.
 
-5.8. PDF Downloader
+5.7. PDF Downloader
 - Chọn phạm vi văn bản đi, bộ lọc, quy tắc tên PDF và thư mục lưu.
 - Bấm bắt đầu, đăng nhập VNeID trong Edge khi được yêu cầu.
 - Kiểm tra PDF tải về, CSV đối soát và nhật ký.
 - Không đóng cửa sổ Edge do phần mềm mở trong khi đang quét. Nếu đăng nhập hết hạn, đăng nhập lại bằng VNeID rồi tiếp tục theo thông báo.
 
-5.9. Upload Dự Thảo
+5.8. Upload Dự Thảo
 - Chọn thư mục Word, nhập trích yếu và người duyệt.
 - Chạy kiểm tra trước; chỉ xác nhận tải lên sau khi danh sách đúng.
 - Đối chiếu tên file, trích yếu và người duyệt trong màn hình xác nhận. Khi một file lỗi, đọc nhật ký trước khi chạy lại để tránh tạo bản trùng.
 
-5.10. Duyệt Dự Thảo
+5.9. Duyệt Dự Thảo
 - Nhập 1 hoặc nhiều trích yếu cần tìm.
 - Kiểm tra danh sách văn bản và người nhận, sau đó xác nhận chuyển duyệt.
 - Khi nhập nhiều trích yếu, mỗi trích yếu là một điều kiện cần dò. Luôn xem danh sách khớp thực tế trước khi xác nhận, không dựa riêng vào tổng số kết quả.

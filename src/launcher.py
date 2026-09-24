@@ -21,8 +21,8 @@ EXTERNAL_TOOLS = {
 
 TOOL_FEATURES = {
     "downloader": "hpnet", "upload": "hpnet", "approve": "hpnet",
-    "notice": "prepare", "excel": "prepare", "validation": "prepare",
-    "duplicate_parcel": "prepare", "data_normalizer": "prepare",
+    "notice": "prepare", "registration": "prepare", "excel": "prepare", "validation": "prepare",
+    "duplicate_parcel": "prepare",
     "rename": "prepare", "cleaner": "prepare",
 }
 
@@ -303,6 +303,15 @@ class ToolLauncher(QMainWindow):
                 raise
             QMessageBox.critical(self, "Không thể mở Excel Builder", str(error))
 
+    def launch_registration_builder(self):
+        try:
+            from tools.registration_builder.ui import RegistrationWindow
+            self._open_python("registration", RegistrationWindow)
+        except Exception as error:
+            if "--smoke-test" in sys.argv:
+                raise
+            QMessageBox.critical(self, "Không thể mở công cụ tạo Đơn đăng ký", str(error))
+
     def launch_vbdlis_validation(self):
         try:
             from tools.vbdlis_validation.ui import MainWindow
@@ -350,14 +359,6 @@ class ToolLauncher(QMainWindow):
         except Exception as error:
             if "--smoke-test" in sys.argv: raise
             QMessageBox.critical(self, "Không thể mở công cụ làm sạch thửa trùng", str(error))
-
-    def launch_data_normalizer(self):
-        try:
-            from tools.data_normalizer.ui import MainWindow
-            self._open_python("data_normalizer", MainWindow)
-        except Exception as error:
-            if "--smoke-test" in sys.argv: raise
-            QMessageBox.critical(self, "Không thể mở công cụ chuẩn hóa dữ liệu", str(error))
 
     def launch_external_tool(self, tool_dir, tool_exe):
         tool_key = next((key for key, value in EXTERNAL_TOOLS.items() if value[1] == tool_exe), "")

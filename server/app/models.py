@@ -90,6 +90,70 @@ class PaymentTransactionStatus(StrEnum):
     REFUNDED = "REFUNDED"
 
 
+class CustomerStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    DISABLED = "DISABLED"
+
+
+class CustomerUser(Base):
+    __tablename__ = "customer_users"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    google_sub: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    display_name: Mapped[str] = mapped_column(String(255), default="")
+    avatar_url: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default=CustomerStatus.ACTIVE, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+                                                  onupdate=utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sessions: Mapped[list["CustomerSession"]] = relationship(back_populates="user")
+    referral_codes: Mapped[list["ReferralCode"]] = relationship(back_populates="owner")
+
+
+class CustomerSession(Base):
+    __tablename__ = "customer_sessions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    user_id: Mapped[str] = mapped_column(ForeignKey("customer_users.id", ondelete="CASCADE"),
+                                         index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    user_agent: Mapped[str] = mapped_column(String(255), default="")
+    referral_window_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    referral_validation_count: Mapped[int] = mapped_column(Integer, default=0)
+    user: Mapped[CustomerUser] = relationship(back_populates="sessions")
+
+
+class OAuthLoginAttempt(Base):
+    __tablename__ = "oauth_login_attempts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    nonce: Mapped[str] = mapped_column(String(128))
+    code_verifier: Mapped[str] = mapped_column(String(128))
+    return_to: Mapped[str] = mapped_column(Text, default="/account")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class ReferralCode(Base):
+    __tablename__ = "referral_codes"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    owner_user_id: Mapped[str] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+                                                  onupdate=utcnow)
+    owner: Mapped[CustomerUser] = relationship(back_populates="referral_codes")
+
+
 class Organization(Base):
     __tablename__ = "organizations"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
@@ -147,12 +211,19 @@ class License(Base):
     offline_grace_seconds: Mapped[int] = mapped_column(Integer, default=259200)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"))
+    owner_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="SET NULL"), index=True)
+    payment_order_id: Mapped[str | None] = mapped_column(
+        ForeignKey("payment_orders.id", ondelete="SET NULL", use_alter=True), index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     last_validation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     organization: Mapped[Organization] = relationship(back_populates="licenses")
     product: Mapped[Product] = relationship()
     activations: Mapped[list["LicenseActivation"]] = relationship(back_populates="license")
+    owner: Mapped[CustomerUser | None] = relationship(foreign_keys=[owner_user_id])
+    payment_order: Mapped["PaymentOrder | None"] = relationship(
+        foreign_keys=[payment_order_id], back_populates="issued_licenses")
 
 
 class Device(Base):
@@ -363,10 +434,22 @@ class PaymentOrder(Base):
     license_email_last_error: Mapped[str] = mapped_column(String(500), default="")
     created_by: Mapped[str | None] = mapped_column(
         ForeignKey("admin_users.id", ondelete="SET NULL"))
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="SET NULL"), index=True)
+    referral_code_id: Mapped[str | None] = mapped_column(
+        ForeignKey("referral_codes.id", ondelete="SET NULL"), index=True)
+    referrer_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="SET NULL"), index=True)
+    referral_code_snapshot: Mapped[str] = mapped_column(String(32), default="")
     organization: Mapped[Organization | None] = relationship()
     product: Mapped[Product] = relationship()
-    license: Mapped[License | None] = relationship()
+    license: Mapped[License | None] = relationship(foreign_keys=[license_id])
     plan: Mapped[PaymentPlan | None] = relationship()
+    user: Mapped[CustomerUser | None] = relationship(foreign_keys=[user_id])
+    referral_code: Mapped[ReferralCode | None] = relationship(foreign_keys=[referral_code_id])
+    referrer: Mapped[CustomerUser | None] = relationship(foreign_keys=[referrer_user_id])
+    issued_licenses: Mapped[list[License]] = relationship(
+        foreign_keys=[License.payment_order_id], back_populates="payment_order", overlaps="license")
 
 
 class PaymentTransaction(Base):

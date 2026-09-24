@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#155eef">
   <title>{% block title %}HPNet VBDLIS AIO Tool{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/site.css?v=20260923-v3-1">
+  <link rel="stylesheet" href="/static/site.css?v=20260923-account-v2">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
@@ -34,7 +34,7 @@
       <a href="/#custom-software">Nhận làm theo yêu cầu</a>
       <a href="/changelog"{% if request.url.path == '/changelog' %} aria-current="page"{% endif %}>Cập nhật</a>
       <a href="/support"{% if request.url.path == '/support' %} aria-current="page"{% endif %}>Hỗ trợ</a>
-      <a class="button small" href="/support#contact">Liên hệ</a>
+      {% if customer_user %}<details class="account-menu"><summary>{% if customer_user.avatar_url %}<img src="{{ customer_user.avatar_url }}" alt="" referrerpolicy="no-referrer">{% else %}<span class="account-avatar">{{ (customer_user.display_name or customer_user.email)[0]|upper }}</span>{% endif %}<span>{{ customer_user.display_name or customer_user.email }}</span></summary><div class="account-dropdown"><a href="/account">Tài khoản</a><a href="/account/licenses">License của tôi</a><a href="/account/orders">Đơn hàng của tôi</a><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{ customer_csrf }}"><button type="submit">Đăng xuất</button></form></div></details>{% else %}<a class="button small google-login" href="/auth/google/start?return_to={{ request.url.path|urlencode }}">Đăng nhập bằng Google</a>{% endif %}
     </nav>
   </div>
 </header>
@@ -45,6 +45,6 @@
     <div class="footer-links"><a href="/#features">Sản phẩm</a><a href="/buy">Mua mã bản quyền</a><a href="/download">Tải xuống</a><a href="/help">Hướng dẫn</a><a href="/changelog">Cập nhật</a><a href="/support">Hỗ trợ &amp; liên hệ</a></div>
   </div>
 </footer>
-<script src="/static/site.js?v=20260923-v3-1" defer></script>
+<script src="/static/site.js?v=20260923-account-v2" defer></script>
 </body>
 </html>

@@ -25,7 +25,7 @@ Phạm vi dữ liệu thật: chỉ đọc, không sửa file nguồn hoặc th�
 | VBDLIS - Đặt tên hồ sơ | `src/tools/hpnet_file_generator/main.py` | Ghép người với file nguồn, copy và đặt tên DDK/TBXN | Excel, thư mục Word/PDF | File đã đặt tên và log hành động | openpyxl, PySide6 | Included, P0; tên thư mục là tên cũ |
 | Làm sạch PDF đã ký | `src/tools/signed_pdf_cleaner/main.py` | Kiểm tra và chuẩn hóa tên PDF đã ký | PDF | PDF đã chuẩn hóa | pypdf, send2trash | Included, P1 |
 | Kiểm tra thửa đất trùng | `src/tools/duplicate_parcel/ui.py` | Xem trước/xử lý thửa trùng trong Excel | XLSX | XLSX đã xử lý | openpyxl | Included |
-| Chuẩn hóa họ tên/ngày sinh | `src/tools/data_normalizer/ui.py` | Chuẩn hóa dữ liệu Excel | XLSX | XLSX đã chuẩn hóa | openpyxl | Included |
+| Chuẩn hóa họ tên/ngày sinh | `src/tools/data_normalizer/ui.py` | Chuẩn hóa dữ liệu Excel | XLSX | XLSX đã chuẩn hóa | openpyxl | Source retained; excluded from unified launcher releases |
 | HPNet PDF Downloader | `src/nodes_tools/Downloader/...exe` | Tải PDF từ HPNet | HPNet | PDF | Trình duyệt/runtime ngoài | **EXCLUDED** |
 | HPNet Upload Dự Thảo | `src/nodes_tools/Upload/...exe` | Upload dự thảo lên HPNet | Word/HPNet | Trạng thái trên HPNet | Runtime ngoài | **EXCLUDED** |
 | HPNet Duyệt Dự Thảo | `src/nodes_tools/Duyet/...exe` | Chuyển duyệt trên HPNet | HPNet | Trạng thái trên HPNet | Runtime ngoài | **EXCLUDED** |

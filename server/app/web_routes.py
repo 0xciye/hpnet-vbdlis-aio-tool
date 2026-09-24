@@ -23,12 +23,12 @@ from .admin_service import (audit, change_seats, create_license, create_organiza
                             set_license_device_policy, set_license_status, update_organization)
 from .licensing import decrypt_license_key, license_key_hash
 from .database import SessionLocal
-from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
+from .models import (AdminRole, AdminUser, AuditLog, CustomerUser, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
                      LicenseType,
                      Organization, OrganizationStatus, PaymentOrder, PaymentOrderStatus,
                      PaymentPlan, PaymentPurpose, PaymentTransaction,
-                     PaymentTransactionStatus, Product, ReleaseStatus, SupportSetting,
+                     PaymentTransactionStatus, Product, ReferralCode, ReleaseStatus, SupportSetting,
                      UpdateRelease)
 from .payments import (create_payment_order, decrypt_license_keys,
                        is_sellable_plan, sepay_enabled)
@@ -177,6 +177,8 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         page = min(page, license_page_count)
         licenses = (select(License).join(Organization)
                     .options(selectinload(License.organization),
+                             selectinload(License.product), selectinload(License.owner),
+                             selectinload(License.payment_order).selectinload(PaymentOrder.referrer),
                              selectinload(License.activations).selectinload(LicenseActivation.device))
                     .where(*license_filters)
                     .order_by(License.created_at.desc())
@@ -316,7 +318,10 @@ def payments_page(request: Request, message: str = "", q: str = "",
                        .outerjoin(PaymentOrder.license)
                        .options(selectinload(PaymentOrder.organization),
                                 selectinload(PaymentOrder.product),
-                                selectinload(PaymentOrder.license)))
+                                selectinload(PaymentOrder.license),
+                                selectinload(PaymentOrder.user),
+                                selectinload(PaymentOrder.referrer),
+                                selectinload(PaymentOrder.referral_code)))
         transaction_query = (select(PaymentTransaction)
                              .outerjoin(PaymentTransaction.order)
                              .outerjoin(PaymentOrder.organization)
@@ -473,6 +478,127 @@ def payment_plans_update_web(
               new={code: amount for code, _, _, _, amount, _ in definitions},
               ip=request.client.host if request.client else "")
     return redirect("/admin/payments", "Đã cập nhật bảng giá công khai.")
+
+
+@router.get("/admin/referrals", response_class=HTMLResponse)
+def referrals_page(request: Request, q: str = "", status_filter: str = "", message: str = ""):
+    with SessionLocal() as session:
+        try:
+            user, token = web_session(request, session)
+        except HTTPException:
+            return redirect("/admin/login")
+        query = select(ReferralCode).options(selectinload(ReferralCode.owner))
+        if q.strip():
+            pattern = f"%{q.strip()}%"
+            query = query.join(ReferralCode.owner).where(or_(
+                ReferralCode.code.ilike(pattern), CustomerUser.email.ilike(pattern),
+                CustomerUser.display_name.ilike(pattern)))
+        if status_filter == "active":
+            query = query.where(ReferralCode.active.is_(True))
+        elif status_filter == "disabled":
+            query = query.where(ReferralCode.active.is_(False))
+        codes = list(session.scalars(query.order_by(ReferralCode.created_at.desc()).limit(250)))
+        code_ids = [item.id for item in codes]
+        usage_rows = session.execute(select(
+            PaymentOrder.referral_code_id, func.count(PaymentOrder.id),
+            func.max(PaymentOrder.paid_at), func.sum(PaymentOrder.amount),
+            func.sum(PaymentOrder.quantity)
+        ).where(PaymentOrder.referral_code_id.in_(code_ids),
+                PaymentOrder.status == PaymentOrderStatus.PAID)
+          .group_by(PaymentOrder.referral_code_id)).all() if code_ids else []
+        usage = {row[0]: {
+            "count": row[1], "last_used": row[2], "value": row[3] or 0,
+            "keys": row[4] or 0,
+        } for row in usage_rows}
+        referred_orders = list(session.scalars(
+            select(PaymentOrder).where(
+                PaymentOrder.referral_code_id.in_(code_ids),
+                PaymentOrder.status == PaymentOrderStatus.PAID,
+            ).options(
+                selectinload(PaymentOrder.product),
+                selectinload(PaymentOrder.plan),
+                selectinload(PaymentOrder.user),
+                selectinload(PaymentOrder.referral_code),
+                selectinload(PaymentOrder.issued_licenses),
+            ).order_by(PaymentOrder.paid_at.desc()).limit(500)
+        )) if code_ids else []
+        order_keys = {}
+        key_storage_error = False
+        for order in referred_orders:
+            try:
+                order_keys[order.id] = decrypt_license_keys(order.encrypted_license_key)
+            except RuntimeError:
+                key_storage_error = True
+                order_keys[order.id] = [item.license_key_hint for item in order.issued_licenses]
+        paid_summary = session.execute(select(
+            func.count(PaymentOrder.id), func.coalesce(func.sum(PaymentOrder.amount), 0),
+            func.coalesce(func.sum(PaymentOrder.quantity), 0),
+        ).where(
+            PaymentOrder.status == PaymentOrderStatus.PAID,
+            PaymentOrder.referrer_user_id.is_not(None),
+        )).one()
+        return templates.TemplateResponse(request, "referrals.html", {
+            "user": user, "csrf": csrf_for_token(token), "message": message,
+            "codes": codes, "usage": usage, "q": q, "status_filter": status_filter,
+            "can_manage": has_role(user, AdminRole.ADMIN),
+            "referred_orders": referred_orders, "order_keys": order_keys,
+            "key_storage_error": key_storage_error,
+            "paid_referred_orders": paid_summary[0] or 0,
+            "paid_referred_value": paid_summary[1] or 0,
+            "referred_key_count": paid_summary[2] or 0,
+        })
+
+
+@router.post("/admin/referrals/{code_id}/status")
+def referral_status_web(code_id: str, request: Request, csrf: str = Form(...),
+                        active: bool = Form(False)):
+    with SessionLocal.begin() as session:
+        user = mutation_session(request, session, csrf)
+        authorize_web(user, AdminRole.ADMIN)
+        code = session.scalar(select(ReferralCode).where(
+            ReferralCode.id == code_id).with_for_update())
+        if not code:
+            raise HTTPException(status.HTTP_404_NOT_FOUND)
+        old = code.active
+        code.active = active
+        audit(session, actor_id=user.id, action="REFERRAL_CODE_STATUS_CHANGED",
+              target_type="referral_code", target_id=code.id,
+              old={"active": old}, new={"active": active},
+              ip=request.client.host if request.client else "")
+    return redirect("/admin/referrals", "Đã cập nhật trạng thái mã giới thiệu.")
+
+
+@router.get("/admin/customers/{customer_id}", response_class=HTMLResponse)
+def customer_detail_page(customer_id: str, request: Request):
+    with SessionLocal() as session:
+        try:
+            admin, token = web_session(request, session)
+        except HTTPException:
+            return redirect("/admin/login")
+        customer = session.get(CustomerUser, customer_id)
+        if not customer:
+            raise HTTPException(status.HTTP_404_NOT_FOUND)
+        licenses = list(session.scalars(select(License).where(
+            License.owner_user_id == customer.id, License.deleted_at.is_(None)).options(
+                selectinload(License.product),
+                selectinload(License.activations).selectinload(LicenseActivation.device))
+            .order_by(License.created_at.desc())))
+        orders = list(session.scalars(select(PaymentOrder).where(
+            PaymentOrder.user_id == customer.id).options(
+                selectinload(PaymentOrder.product), selectinload(PaymentOrder.referrer),
+                selectinload(PaymentOrder.referral_code))
+            .order_by(PaymentOrder.created_at.desc())))
+        referral = session.scalar(select(ReferralCode).where(
+            ReferralCode.owner_user_id == customer.id).order_by(ReferralCode.created_at))
+        referred_orders = list(session.scalars(select(PaymentOrder).where(
+            PaymentOrder.referrer_user_id == customer.id).options(
+                selectinload(PaymentOrder.user), selectinload(PaymentOrder.product))
+            .order_by(PaymentOrder.created_at.desc()).limit(100)))
+        return templates.TemplateResponse(request, "customer_detail.html", {
+            "user": admin, "csrf": csrf_for_token(token), "customer": customer,
+            "licenses": licenses, "orders": orders, "referral": referral,
+            "referred_orders": referred_orders, "message": "",
+        })
 
 
 @router.post("/admin/payments/new-license")
@@ -756,7 +882,7 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                        device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
                        expiration_mode: str = Form(""),
                        exact_expiration: datetime | None = Form(None),
-                       perpetual: bool = Form(False)):
+                       perpetual: bool = Form(False), owner_account_email: str = Form("")):
     now = datetime.now(timezone.utc)
     mode = expiration_mode or ("perpetual" if perpetual else "days")
     exact_expiration = vietnam_form_datetime(exact_expiration)
@@ -785,6 +911,13 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
         with SessionLocal.begin() as session:
             user = mutation_session(request, session, csrf)
             authorize_web(user, AdminRole.ADMIN)
+            owner = None
+            if owner_account_email.strip():
+                owner = session.scalar(select(CustomerUser).where(
+                    func.lower(CustomerUser.email) == owner_account_email.strip().lower(),
+                    CustomerUser.status == "ACTIVE").order_by(CustomerUser.created_at))
+                if not owner:
+                    raise ValueError("Không tìm thấy tài khoản owner đang hoạt động.")
             created_items = []
             for _ in range(quantity):
                 created, key = create_license(
@@ -793,7 +926,8 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                     perpetual=mode == "perpetual", custom_key=custom_key or None,
                     key_prefix=None if custom_key else key_prefix,
                     device_policy=device_policy, ip=request.client.host if request.client else "",
-                    duration_days=None if mode == "perpetual" else duration_days)
+                    duration_days=None if mode == "perpetual" else duration_days,
+                    owner_user_id=owner.id if owner else None)
                 created_items.append((created, key))
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")

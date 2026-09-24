@@ -50,6 +50,11 @@
 - `/buy` renders only active sellable plans from PostgreSQL and sends `plan_id`, quantity and customer fields to the existing SePay order flow.
 - Payment pages poll the existing status endpoint; paid orders issue the existing encrypted license keys and optional email delivery.
 - Admin mutations retain the existing CSRF/session/role checks and form action names.
+- Term-license expiration is activation-deferred: `duration_days` is purchased up front, while `activated_at`, `starts_at`, and the effective `expires_at` are set by the first successful launcher activation. Account pages must show no countdown before activation.
+- Customer identity is `customer_users.google_sub`, not email. Google login uses server-side OIDC Authorization Code + PKCE; customer sessions are opaque, revocable database sessions separate from admin JWT sessions.
+- New public orders store nullable `user_id`, referral attribution, and a code snapshot. Issued licenses store nullable `owner_user_id` and `payment_order_id`; nullable fields preserve legacy guest orders and unowned licenses.
+- The same license, activation, device, and expiration rows remain authoritative. Customer account pages query them directly; there is no duplicated activation state.
+- Paid referral attribution is immutable because fulfillment reads the order's stored `referrer_user_id`; disabling a code only prevents future orders.
 
 ## Updater architecture
 

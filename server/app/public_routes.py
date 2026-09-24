@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from .database import SessionLocal
+from .customer_auth import customer_template_context
 from .models import PaymentPlan, Product, ReleaseStatus, SupportSetting, UpdateRelease
 from .payments import is_sellable_plan
 from .release_storage import stored_path
@@ -35,7 +36,7 @@ def _page_context(session, request: Request, **values):
     support = session.scalar(select(SupportSetting).where(
         SupportSetting.setting_key == "public"))
     return {"request": request, "latest": releases[0] if releases else None,
-            "support": support, **values}
+            "support": support, **customer_template_context(session, request), **values}
 
 
 @router.get("/", response_class=HTMLResponse)

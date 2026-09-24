@@ -1,0 +1,10 @@
+{% extends "public/base.html" %}
+{% block content %}
+<main id="main-content" tabindex="-1" class="account-main">
+  <section class="account-hero"><div class="container account-hero-inner"><div>{% if customer_user.avatar_url %}<img class="account-profile-avatar" src="{{ customer_user.avatar_url }}" alt="" referrerpolicy="no-referrer">{% endif %}<div><p class="eyebrow">Tài khoản CIYETOOLS</p><h1>{% block account_title %}Tài khoản{% endblock %}</h1><p>{{ customer_user.display_name or customer_user.email }} · {{ customer_user.email }}</p></div></div><a class="button secondary" href="/download">Tải phần mềm</a></div></section>
+  <div class="container account-layout">
+    <nav class="account-tabs" aria-label="Tài khoản"><a href="/account"{% if request.url.path == '/account' %} aria-current="page"{% endif %}>Tổng quan</a><a href="/account/licenses"{% if request.url.path.startswith('/account/licenses') %} aria-current="page"{% endif %}>License của tôi</a><a href="/account/orders"{% if request.url.path.startswith('/account/orders') %} aria-current="page"{% endif %}>Đơn hàng</a><a href="/account/profile"{% if request.url.path == '/account/profile' %} aria-current="page"{% endif %}>Tài khoản</a></nav>
+    <div class="account-content">{% block account_content %}{% endblock %}</div>
+  </div>
+</main>
+{% endblock %}

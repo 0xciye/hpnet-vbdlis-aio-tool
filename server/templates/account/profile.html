@@ -1,0 +1,6 @@
+{% extends "account/base.html" %}
+{% block title %}Thông tin tài khoản - CIYETOOLS{% endblock %}
+{% block account_title %}Tài khoản{% endblock %}
+{% block account_content %}
+<section class="account-grid"><article class="account-panel profile-card"><p class="eyebrow">Google account</p>{% if customer_user.avatar_url %}<img class="profile-large-avatar" src="{{ customer_user.avatar_url }}" alt="" referrerpolicy="no-referrer">{% endif %}<h2>{{ customer_user.display_name or customer_user.email }}</h2><p>{{ customer_user.email }}</p><dl><dt>Email đã xác minh</dt><dd>✓ Có</dd><dt>Tham gia</dt><dd>{{ customer_user.created_at|datetime_vn }}</dd><dt>Đăng nhập gần nhất</dt><dd>{{ customer_user.last_login_at|datetime_vn }}</dd></dl></article><article class="account-panel referral-card vertical"><div><p class="eyebrow">Mã giới thiệu của bạn</p><h2>{{ referral.code }}</h2><p>Bạn có thể chia sẻ mã này cho người khác nhập khi mua license. Danh tính hai bên luôn được giữ riêng tư.</p></div><button class="button secondary" type="button" data-copy="{{ referral.code }}">Sao chép mã</button></article></section>
+{% endblock %}

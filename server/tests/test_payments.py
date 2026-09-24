@@ -13,12 +13,13 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from server.app import email_service, payments, public_routes, web_routes
+from server.app import account_routes, customer_auth, email_service, payments, public_routes, web_routes
 from server.app.database import Base
 from server.app.main import app
-from server.app.models import (AdminRole, AdminUser, AuditLog, License, Organization, PaymentOrder,
+from server.app.models import (AdminRole, AdminUser, AuditLog, CustomerSession, CustomerUser,
+                               License, Organization, PaymentOrder,
                                PaymentPlan, PaymentTransaction, PaymentTransactionStatus, Product,
-                               SupportSetting)
+                               ReferralCode, SupportSetting)
 from server.app.security import hash_password
 
 
@@ -33,6 +34,9 @@ def setup_payments(tmp_path, monkeypatch):
     monkeypatch.setattr(payments, "SessionLocal", factory)
     monkeypatch.setattr(public_routes, "SessionLocal", factory)
     monkeypatch.setattr(web_routes, "SessionLocal", factory)
+    monkeypatch.setattr(account_routes, "SessionLocal", factory)
+    monkeypatch.setattr(customer_auth, "SessionLocal", factory)
+    monkeypatch.setattr(payments, "verify_customer_csrf", lambda token, csrf: True)
     monkeypatch.setenv("SEPAY_ENABLED", "true")
     monkeypatch.setenv("SEPAY_WEBHOOK_SECRET", SECRET)
     monkeypatch.setenv("SEPAY_BANK_ACCOUNT", "0123456789")
@@ -41,10 +45,19 @@ def setup_payments(tmp_path, monkeypatch):
     monkeypatch.setenv("SEPAY_PAYMENT_PREFIX", "HPN")
     monkeypatch.setenv("PAYMENT_KEY_ENCRYPTION_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("SESSION_SECRET", "test-session-secret-that-is-longer-than-32-bytes")
+    customer_token = "test-customer-session-token"
     with factory.begin() as session:
         product = Product(code="HPNET-VBDLIS", name="HPNet VBDLIS")
         session.add(product)
         session.flush()
+        customer = CustomerUser(google_sub="google-test-sub", email="customer@example.test",
+                                email_verified=True, display_name="Nguyễn Văn A")
+        session.add(customer)
+        session.flush()
+        session.add(CustomerSession(
+            user_id=customer.id, token_hash=hashlib.sha256(customer_token.encode("ascii")).hexdigest(),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        ))
         session.add_all([
             AdminUser(username="payment-admin", password_hash=hash_password("StrongPass!123"),
                       role=AdminRole.SUPER_ADMIN),
@@ -53,7 +66,9 @@ def setup_payments(tmp_path, monkeypatch):
             PaymentPlan(product_id=product.id, code="PERPETUAL", name="Gói vĩnh viễn",
                         amount=2_000_000, perpetual=True, display_order=20),
         ])
-    return TestClient(app, base_url="https://testserver"), factory
+    client = TestClient(app, base_url="https://testserver")
+    client.cookies.set(customer_auth.CUSTOMER_COOKIE, customer_token)
+    return client, factory
 
 
 def admin_csrf(client):
@@ -560,9 +575,9 @@ def test_public_purchase_quantity_multiplies_price_and_issues_keys(tmp_path, mon
     assert paid.text.count("Sao chép mã") == 3
     admin_csrf(client)
     admin_page = client.get("/admin/payments")
-    assert "Nguyễn Văn B" in admin_page.text
+    assert "Nguyễn Văn A" in admin_page.text
     assert "0325616882" in admin_page.text
-    assert "buyer@example.test" in admin_page.text
+    assert "customer@example.test" in admin_page.text
     for key in keys:
         assert key in admin_page.text
 
@@ -978,3 +993,106 @@ def test_admin_disables_unsupported_standalone_tiers(tmp_path, monkeypatch):
             select(PaymentPlan).where(PaymentPlan.product_id == product.id))}
         assert plans["MONTH"].active is True
         assert plans["MONTH_2"].active is False
+
+
+def test_google_callback_uses_verified_sub_and_rotates_customer_session(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    client.cookies.clear()
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "google-client.test")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "not-a-real-secret")
+    monkeypatch.setenv("GOOGLE_REDIRECT_URI", "https://testserver/auth/google/callback")
+    monkeypatch.setattr(customer_auth, "exchange_google_code", lambda code, verifier: "signed-id-token")
+    monkeypatch.setattr(customer_auth, "verify_google_id_token", lambda token, nonce: {
+        "sub": "stable-google-sub", "email": "first@example.test", "email_verified": True,
+        "name": "Google Customer", "picture": "https://example.test/avatar.png", "nonce": nonce,
+    })
+    start = client.get("/auth/google/start?return_to=/buy?plan_id=chosen", follow_redirects=False)
+    assert start.status_code == 303
+    from urllib.parse import parse_qs, urlparse
+    state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+    callback = client.get(f"/auth/google/callback?state={state}&code=one-time-code",
+                          follow_redirects=False)
+    assert callback.status_code == 303
+    assert callback.headers["location"] == "/buy?plan_id=chosen"
+    with factory() as session:
+        user = session.scalar(select(CustomerUser).where(
+            CustomerUser.google_sub == "stable-google-sub"))
+        assert user.email == "first@example.test"
+        assert session.scalar(select(func.count()).select_from(ReferralCode).where(
+            ReferralCode.owner_user_id == user.id)) == 1
+
+
+def test_account_ownership_referral_privacy_and_idor(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    referrer_token = "referrer-session-token"
+    with factory.begin() as session:
+        buyer = session.scalar(select(CustomerUser).where(CustomerUser.google_sub == "google-test-sub"))
+        referrer = CustomerUser(google_sub="referrer-google-sub", email="referrer@example.test",
+                                email_verified=True, display_name="Private Referrer")
+        session.add(referrer)
+        session.flush()
+        referral = ReferralCode(owner_user_id=referrer.id, code="CIYE8FQ2")
+        session.add_all([referral, CustomerSession(
+            user_id=referrer.id, token_hash=hashlib.sha256(referrer_token.encode("ascii")).hexdigest(),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        )])
+        buyer_id, referrer_id = buyer.id, referrer.id
+    page = client.get("/buy")
+    request_token = re.search(r'name="request_token" value="([A-Za-z0-9_-]+)"', page.text).group(1)
+    with factory() as session:
+        plan = session.scalar(select(PaymentPlan).where(PaymentPlan.code == "MONTH"))
+    created = client.post("/buy", data={
+        "plan_id": plan.id, "customer_name": "untrusted", "customer_phone": "0325616882",
+        "customer_email": "untrusted@example.test", "quantity": "2",
+        "request_token": request_token, "referral_code": "ciye8fq2", "website": "",
+    }, follow_redirects=False)
+    token = created.headers["location"].rsplit("/", 1)[-1]
+    with factory() as session:
+        order = session.scalar(select(PaymentOrder).where(PaymentOrder.public_token == token))
+        assert order.user_id == buyer_id and order.referrer_user_id == referrer_id
+        assert order.customer_email == "customer@example.test"
+        order_id, code, amount = order.id, order.order_code, order.amount
+    raw = json.dumps(webhook_payload("tx-account-referral", code, amount), separators=(",", ":")).encode()
+    assert client.post("/api/v1/payments/sepay/webhook", content=raw,
+                       headers=signed_headers(raw)).json()["processed"] is True
+    with factory() as session:
+        licenses = list(session.scalars(select(License).where(
+            License.payment_order_id == order_id)))
+        assert len(licenses) == 2 and all(item.owner_user_id == buyer_id for item in licenses)
+        order = session.get(PaymentOrder, order_id)
+        issued_keys = payments.decrypt_license_keys(order.encrypted_license_key)
+        license_id = licenses[0].id
+    admin_csrf(client)
+    referral_admin = client.get("/admin/referrals")
+    assert referral_admin.status_code == 200
+    assert code in referral_admin.text and "CIYE8FQ2" in referral_admin.text
+    assert "Gói 1 tháng" in referral_admin.text and "240,000 đ" in referral_admin.text
+    assert "2 key" in referral_admin.text
+    assert all(key in referral_admin.text for key in issued_keys)
+    vault = client.get("/account/licenses")
+    assert vault.status_code == 200 and "Chưa kích hoạt" in vault.text
+    assert "referrer@example.test" not in vault.text and "Private Referrer" not in vault.text
+    stranger = TestClient(app, base_url="https://testserver")
+    stranger.cookies.set(customer_auth.CUSTOMER_COOKIE, referrer_token)
+    assert stranger.get(f"/api/account/licenses/{license_id}").status_code == 404
+    assert "customer@example.test" not in stranger.get("/account").text
+
+
+def test_referral_validation_hides_owner_and_blocks_self_referral(tmp_path, monkeypatch):
+    client, factory = setup_payments(tmp_path, monkeypatch)
+    with factory.begin() as session:
+        user = session.scalar(select(CustomerUser).where(CustomerUser.google_sub == "google-test-sub"))
+        own = ReferralCode(owner_user_id=user.id, code="CIYEOWN22")
+        other = CustomerUser(google_sub="other-google-sub", email="hidden@example.test",
+                             email_verified=True, display_name="Hidden Person")
+        session.add_all([own, other])
+        session.flush()
+        session.add(ReferralCode(owner_user_id=other.id, code="CIYEOK222"))
+    csrf = customer_auth.customer_csrf("test-customer-session-token")
+    valid = client.post("/api/account/referrals/validate",
+                        data={"code": "ciyeok222", "csrf": csrf})
+    assert valid.json() == {"valid": True, "message": "Mã giới thiệu hợp lệ."}
+    assert "hidden@example.test" not in valid.text and "Hidden Person" not in valid.text
+    own = client.post("/api/account/referrals/validate",
+                      data={"code": "CIYEOWN22", "csrf": csrf})
+    assert own.json()["valid"] is False and "chính mình" in own.json()["message"]

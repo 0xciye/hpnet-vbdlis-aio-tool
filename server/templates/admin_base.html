@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#12203a">
   <title>{% block title %}Quản trị HPNet{% endblock %}</title>
-  <link rel="stylesheet" href="/static/admin.css?v=20260923-v3-1">
+  <link rel="stylesheet" href="/static/admin.css?v=20260923-referral-orders-v1">
 </head>
 <body>
 <a class="skip-link" href="#admin-main">Bỏ qua đến nội dung chính</a>
@@ -24,6 +24,7 @@
       <a href="/admin#product-management"><span aria-hidden="true">◇</span>Sản phẩm</a>
       <span class="nav-label">Vận hành</span>
       <a href="/admin/payments"{% if request.url.path.startswith('/admin/payments') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">₫</span>Thanh toán</a>
+      <a href="/admin/referrals"{% if request.url.path.startswith('/admin/referrals') or request.url.path.startswith('/admin/customers') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">↗</span>Referral &amp; khách hàng</a>
       <a href="/admin/releases"{% if request.url.path.startswith('/admin/releases') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">↻</span>Phiên bản &amp; cập nhật</a>
       <span class="nav-label">Cấu hình</span>
       <a href="/admin/settings/support"{% if request.url.path.startswith('/admin/settings/support') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">?</span>Hỗ trợ công khai</a>
@@ -47,6 +48,6 @@
     </main>
   </div>
 </div>
-<script src="/static/admin.js?v=20260923-v3-1" defer></script>
+<script src="/static/admin.js?v=20260923-account-v1" defer></script>
 </body>
 </html>

@@ -15,7 +15,7 @@ callback/service hiện có.
 | Update/repair | PySide6/Qt | `src/auto_update.py`, `src/update_diagnostics.py`, `src/updater_bootstrapper.py` | Logic staged/rollback đã giữ nguyên; UX tiến độ/lỗi nằm ở launcher |
 | VBDLIS Excel Builder | PySide6/Qt | `src/tools/vbdlis_excel_builder/ui/` | V2 component polish đã áp dụng; stylesheet chuyên biệt giữ lại cho table/mapping |
 | Mẫu 22/TBXN | PySide6/Qt | `src/tools/notice_builder/ui.py`, `presentation.py` | V2 component polish đã áp dụng; sidebar bước và presentation giữ nguyên |
-| Chuẩn hóa dữ liệu | PySide6/Qt | `src/tools/data_normalizer/ui.py` | V2 theme + button/input/table polish |
+| Chuẩn hóa dữ liệu | PySide6/Qt | `src/tools/data_normalizer/ui.py` | Source retained; excluded from unified launcher releases |
 | Thửa trùng | PySide6/Qt | `src/tools/duplicate_parcel/ui.py` | V2 theme + button/input/table polish |
 | Đối soát VBDLIS | PySide6/Qt | `src/tools/vbdlis_validation/ui.py` | V2 theme + component polish, giữ nguyên mapping/service |
 | Tạo hồ sơ Word | PySide6/Qt | `src/tools/hpnet_file_generator/ui/main_window.py` | V2 theme + component polish |

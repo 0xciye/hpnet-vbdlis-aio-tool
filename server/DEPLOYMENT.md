@@ -18,6 +18,16 @@ Target: Ubuntu LTS with Docker Engine, Docker Compose v2, DNS pointing the publi
 
 PostgreSQL is attached only to the private Compose network and has no host port. Caddy obtains and renews HTTPS certificates. The API container applies Alembic migrations before starting.
 
+### Google customer login
+
+Create a Google Cloud OAuth 2.0 **Web application** credential and configure the consent screen. Add `https://license.ciyetools.me` as an authorized JavaScript origin and `https://license.ciyetools.me/auth/google/callback` as an authorized redirect URI. For local development, add the exact local origin and callback in use (for example `http://localhost:8000` and `http://localhost:8000/auth/google/callback`) and set `COOKIE_SECURE=false` only in that local environment.
+
+Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the VPS secret environment. The backend uses Authorization Code + OpenID Connect + PKCE, validates state, nonce, issuer, audience, expiry, signature and verified email, and stores neither Google access tokens nor refresh tokens.
+
+Before deploying the account migration, run `server/ops/backup.sh` and verify the dump with `pg_restore --list`. The migration only creates account/session/referral tables and nullable foreign keys on existing orders and licenses; it does not claim or rewrite legacy records. Deploy, run `alembic upgrade head` through the normal entrypoint, then smoke-test Google login, checkout, webhook fulfillment, `/account/licenses`, admin referral visibility, one old license activation, and the signed update manifest.
+
+Rollback application code only after `alembic downgrade k6a7b8c9d0e1` has succeeded in a maintenance window. That downgrade removes account ownership/referral metadata, so take and retain a verified backup first. If production writes have occurred, restoring the pre-deployment dump is the safest complete rollback. Existing license, payment and updater protocol tables are otherwise unchanged.
+
 ## Updates
 
 Run `git pull`, inspect migrations and release notes, take a verified backup, then run:

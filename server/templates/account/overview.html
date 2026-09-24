@@ -1,0 +1,8 @@
+{% extends "account/base.html" %}
+{% block title %}Tổng quan tài khoản - CIYETOOLS{% endblock %}
+{% block account_title %}Tổng quan{% endblock %}
+{% block account_content %}
+<section class="account-metrics" aria-label="Tổng quan license"><article><span>Tổng license</span><strong>{{ license_count }}</strong></article><article><span>Đang hoạt động</span><strong>{{ active_count }}</strong></article><article><span>Chưa kích hoạt</span><strong>{{ unactivated_count }}</strong></article><article><span>Sắp hết hạn</span><strong>{{ expiring_count }}</strong></article></section>
+<section class="account-panel"><div class="section-head-row"><div><p class="eyebrow">License vault</p><h2>License gần đây</h2></div><a href="/account/licenses">Xem tất cả</a></div>{% if recent_licenses %}<div class="account-list">{% for item in recent_licenses %}<article><div><code>{{ item.key }}</code><p>{{ item.record.product.name }}</p></div><div><span class="status-chip {{ item.state|lower }}">● {{ item.status }}</span><small>{{ item.remaining }}</small></div></article>{% endfor %}</div>{% else %}<div class="empty compact"><h3>Chưa có license</h3><p>License mua thành công sẽ tự động xuất hiện tại đây.</p><a class="button" href="/buy">Chọn gói sử dụng</a></div>{% endif %}</section>
+<section class="account-panel referral-card"><div><p class="eyebrow">Mã giới thiệu của bạn</p><h2>Chia sẻ khi người khác mua license</h2><p>Hệ thống chỉ dùng mã để ghi nhận giới thiệu, không làm thay đổi giá đơn hàng.</p></div><div class="referral-code"><code>{{ referral.code }}</code><button class="button secondary" type="button" data-copy="{{ referral.code }}">Sao chép</button></div></section>
+{% endblock %}
