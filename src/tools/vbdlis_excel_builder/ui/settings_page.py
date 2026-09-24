@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from tools.vbdlis_excel_builder.core.file_pattern_resolver import FilePatternResolver
 from tools.vbdlis_excel_builder.models import DocumentTemplate, MappingProfile
+from tools.vbdlis_excel_builder.utils.text import safe_template_replace
 from .widgets import ComboBox as QComboBox
 
 
@@ -287,10 +288,21 @@ class SettingsPage(QWidget):
         form1.setHorizontalSpacing(16)
         form1.addRow("Mã xã *", self.commune_code)
         form1.addRow("Địa chỉ", self.address)
-        self.prefix.setToolTip("Có thể dùng CHUACOGIAY hoặc CHUACAPGIAY theo quy ước hồ sơ.")
-        form1.addRow("Tiền tố tên file", self.prefix)
+        self.prefix.setToolTip(
+            "Chỉ được dùng khi một fallback có biến {{PREFIX}}, ví dụ Mục 2 hoặc tên tài liệu của thửa chưa có GCN. "
+            "Không ảnh hưởng Mục 2 và tên GCN/GT của thửa đã có GCN."
+        )
+        self.prefix_label = QLabel("Tiền tố hồ sơ fallback")
+        form1.addRow(self.prefix_label, self.prefix)
         form1.addRow("Loại chủ thể", self.entity_type)
         main_form.addLayout(form1)
+        prefix_hint = QLabel(
+            "Tiền tố chỉ ảnh hưởng các pattern có {{PREFIX}}. Với thửa đã có GCN, Mục 2 dùng trực tiếp số GCN "
+            "và tên file mặc định dùng {{GCN}}-GCN.pdf / {{GCN}}-GT.pdf."
+        )
+        prefix_hint.setWordWrap(True)
+        prefix_hint.setProperty("info", True)
+        main_form.addWidget(prefix_hint)
         main_form.addWidget(_hline())
 
         # VAI TRÒ & HỒ SƠ
@@ -305,6 +317,13 @@ class SettingsPage(QWidget):
             editor.setToolTip("Ô nhập tự do: nhập đúng cách gọi mà đơn vị bạn đang sử dụng.")
         self.item2 = QLineEdit()
         self.item2.setPlaceholderText("{PREFIX}_{MA_XA}_{SO_TO}_{SO_THUA}")
+        self.item2.setToolTip(
+            "Chỉ dùng để tạo Mục 2 khi dòng Excel không có số GCN. Nếu có GCN, Mục 2 luôn là số GCN của dòng đó."
+        )
+        self.item2_label = QLabel("Mục 2 khi chưa có GCN")
+        self.item2_preview = QLabel()
+        self.item2_preview.setWordWrap(True)
+        self.item2_preview.setProperty("info", True)
 
         form2 = QFormLayout()
         form2.setVerticalSpacing(8)
@@ -312,7 +331,8 @@ class SettingsPage(QWidget):
         form2.addRow("Vai trò chủ hộ", self.owner_value)
         form2.addRow("Vai trò thành viên", self.member_value)
         form2.addRow("Loại hồ sơ", self.document_type)
-        form2.addRow("Mục 2", self.item2)
+        form2.addRow(self.item2_label, self.item2)
+        form2.addRow("Kết quả Mục 2", self.item2_preview)
         main_form.addLayout(form2)
         self.document_editor = DocumentPatternEditor()
         main_form.addWidget(QLabel("Mục 49 — CÁCH ĐẶT TÊN FILE"))
@@ -379,6 +399,37 @@ class SettingsPage(QWidget):
         main_form.addWidget(self.normalize_cccd)
         main_form.addStretch(1)
 
+        self.item2.textChanged.connect(self._update_item2_preview)
+        self.prefix.textChanged.connect(self._update_item2_preview)
+        self.commune_code.textChanged.connect(self._update_item2_preview)
+        self._update_item2_preview()
+
+    def _update_item2_preview(self) -> None:
+        values = {
+            "PREFIX": self.prefix.text().strip() or "CHUACOGIAY",
+            "MA_XA": self.commune_code.text().strip() or "01001",
+            "SO_TO": "12",
+            "SO_THUA": "105",
+            "MADVHC": self.commune_code.text().strip() or "01001",
+            "SOTO": "12",
+            "SOTHUA": "105",
+            "GCN": "CS123456",
+            "HO_TEN": "NGUYỄN VĂN A",
+            "CCCD": "001234567890",
+            "DIA_CHI": self.address.text().strip() or "Địa chỉ mẫu",
+            "XU_DONG": "Xứ đồng mẫu",
+            "STT": 1,
+        }
+        try:
+            fallback = safe_template_replace(self.item2.text().strip(), values)
+            fallback = fallback or "(để trống)"
+        except ValueError as exc:
+            fallback = f"⚠ {exc}"
+        self.item2_preview.setText(
+            "Có GCN → CS123456 (lấy trực tiếp từ cột GCN của dòng Excel)\n"
+            f"Chưa có GCN → {fallback}"
+        )
+
     @staticmethod
     def _set_combo(combo: QComboBox, value: str) -> None:
         index = combo.findData(value)
@@ -403,6 +454,7 @@ class SettingsPage(QWidget):
         self.household_mode.setChecked(profile.household_mode)
         self.normalize_names.setChecked(profile.normalize_names)
         self.normalize_cccd.setChecked(profile.normalize_cccd)
+        self._update_item2_preview()
 
     def update_profile(self, profile: MappingProfile) -> MappingProfile:
         profile.profile_name = self.profile_combo.currentText() or profile.profile_name

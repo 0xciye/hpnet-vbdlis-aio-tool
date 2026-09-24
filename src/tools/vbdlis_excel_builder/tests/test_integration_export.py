@@ -128,6 +128,25 @@ class IntegrationExportTests(unittest.TestCase):
         self.assertIn("42%", page.stats.text())
         page.close()
 
+    def test_settings_explains_item2_gcn_and_prefix_fallback_scope(self):
+        from PySide6.QtWidgets import QApplication
+
+        from tools.vbdlis_excel_builder.ui.settings_page import SettingsPage
+
+        app = QApplication.instance() or QApplication(["vbdlis-settings-test", "-platform", "offscreen"])
+        page = SettingsPage()
+        page.commune_code.setText("01001")
+        page.prefix.setText("CHUACAPGIAY")
+        page.item2.setText("{{PREFIX}}_{{MADVHC}}_{{SOTO}}_{{SOTHUA}}")
+        app.processEvents()
+
+        self.assertEqual(page.item2_label.text(), "Mục 2 khi chưa có GCN")
+        self.assertEqual(page.prefix_label.text(), "Tiền tố hồ sơ fallback")
+        self.assertIn("Có GCN → CS123456", page.item2_preview.text())
+        self.assertIn("Chưa có GCN → CHUACAPGIAY_01001_12_105", page.item2_preview.text())
+        self.assertIn("Không ảnh hưởng Mục 2", page.prefix.toolTip())
+        page.close()
+
     def test_main_window_can_run_two_background_jobs_sequentially(self):
         from PySide6.QtWidgets import QApplication
 
