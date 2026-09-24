@@ -108,7 +108,7 @@ class RegistrationWindow(QWidget):
     def _build_template_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
         form = QFormLayout(); self.template = QLineEdit(); self.template.setReadOnly(True); choose = QPushButton("Chọn Word…"); choose.clicked.connect(self._choose_template); row = QHBoxLayout(); row.addWidget(self.template, 1); row.addWidget(choose); form.addRow("Word template", row); layout.addLayout(form)
-        self.placeholder_table = QTableWidget(); self.placeholder_table.setColumnCount(3); self.placeholder_table.setHorizontalHeaderLabels(["Placeholder", "Ánh xạ từ field", "Giá trị tùy chỉnh"]); self.placeholder_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.placeholder_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.placeholder_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); layout.addWidget(self.placeholder_table, 1)
+        self.placeholder_table = QTableWidget(); self.placeholder_table.setColumnCount(3); self.placeholder_table.setHorizontalHeaderLabels(["Placeholder", "Ánh xạ từ field", "Giá trị tùy chỉnh"]); self.placeholder_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.placeholder_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.placeholder_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); self.placeholder_table.verticalHeader().setDefaultSectionSize(46); self.placeholder_table.verticalHeader().setMinimumSectionSize(46); self.placeholder_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed); layout.addWidget(self.placeholder_table, 1)
         self.tabs.addTab(page, "3. Placeholder Word")
 
     def _build_output_tab(self):
@@ -214,6 +214,16 @@ class RegistrationWindow(QWidget):
         self._populate_placeholders(inspection)
         return inspection
 
+    @staticmethod
+    def _table_editor_cell(editor: QWidget) -> QWidget:
+        """Give table editors breathing room so adjacent rows do not touch."""
+
+        cell = QWidget()
+        layout = QHBoxLayout(cell)
+        layout.setContentsMargins(0, 5, 0, 5)
+        layout.addWidget(editor)
+        return cell
+
     def _populate_placeholders(self, inspection):
         self.placeholder_rows = []; self.placeholder_table.setRowCount(len(inspection.placeholders)); fields = [("Không dùng", None)] + [(label, field_id) for field_id, label, _ in SYSTEM_FIELDS]
         for row, token in enumerate(inspection.placeholders):
@@ -222,7 +232,7 @@ class RegistrationWindow(QWidget):
             suggested_field = next((field for field, placeholder in inspection.required_suggestions.items() if placeholder == token), None)
             if suggested_field: combo.setCurrentIndex(next((i for i in range(combo.count()) if combo.itemData(i) == suggested_field), 0))
             edit = QLineEdit(); edit.setPlaceholderText("Nhập giá trị tĩnh nếu cần")
-            self.placeholder_table.setCellWidget(row, 1, combo); self.placeholder_table.setCellWidget(row, 2, edit); self.placeholder_rows.append((token, combo, edit))
+            self.placeholder_table.setCellWidget(row, 1, self._table_editor_cell(combo)); self.placeholder_table.setCellWidget(row, 2, self._table_editor_cell(edit)); self.placeholder_rows.append((token, combo, edit))
 
     def _placeholder_values(self):
         mapping = {}; custom = {}
