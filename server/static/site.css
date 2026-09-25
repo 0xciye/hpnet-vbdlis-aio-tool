@@ -134,6 +134,10 @@ p { margin: 0 0 18px; }
 .feature-icon { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 15px; color: var(--brand); background: var(--brand-soft); border-radius: 11px; font-weight: 900; }
 .pricing-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; }
 .plan-card { min-height: 260px; display: flex; flex-direction: column; }
+.plan-card.best-value, .price-card.best-value { border-color: #78a7ef; box-shadow: 0 0 0 3px rgba(37,99,235,.10), var(--shadow-sm); }
+.best-value-badge { align-self: flex-start; display: inline-flex; margin: -4px 0 8px; padding: 5px 8px; color: #1553a1; background: var(--brand-soft); border: 1px solid #a9c5f6; border-radius: 999px; font-size: 10px; font-weight: 850; letter-spacing: .08em; line-height: 1.1; }
+.plan-saving { margin: 8px 0 0; color: #1769d1; font-size: 12px; font-weight: 800; }
+.plan-best-caption { margin: 4px 0 0; color: var(--muted); font-size: 11px; font-weight: 700; }
 .plan-card:hover { border-color: #a9c4f5; box-shadow: var(--shadow-sm); }
 .plan-topline { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11px; }
 .plan-topline .eyebrow { margin: 0; }
@@ -228,10 +232,6 @@ p { margin: 0 0 18px; }
 .buyer-grid label { display: block; color: var(--ink); font-size: 13px; font-weight: 750; }
 .buyer-grid input { width: 100%; min-height: 44px; margin-top: 6px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .buyer-grid input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(37,99,235,.13); outline: 0; }
-.support-addon { display: grid; grid-template-columns: auto 1fr; gap: 2px 9px; align-items: center; padding: 12px; border: 1px solid #cbdcf8; border-radius: 11px; background: var(--brand-soft); }
-.support-addon input { width: auto; min-height: 0; margin: 0; }
-.support-addon strong, .support-addon small { grid-column: 2; }
-.support-addon small { color: var(--muted); font-weight: 500; }
 .price-card { position: relative; min-height: 265px; padding: 24px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); cursor: pointer; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .price-card:hover { border-color: #a7c2f1; transform: translateY(-2px); box-shadow: var(--shadow-sm); }
 .price-card input { position: absolute; opacity: 0; }

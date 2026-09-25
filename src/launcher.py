@@ -315,7 +315,7 @@ class ToolLauncher(QMainWindow):
         except Exception as error:
             if "--smoke-test" in sys.argv:
                 raise
-            QMessageBox.critical(self, "Không thể mở công cụ tạo Đơn đăng ký", str(error))
+            QMessageBox.critical(self, "Không thể mở công cụ Tạo DDK đất đai", str(error))
 
     def launch_vbdlis_validation(self):
         try:

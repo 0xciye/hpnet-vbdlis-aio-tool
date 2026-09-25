@@ -74,10 +74,10 @@ def test_validation_tool_opens_as_independent_window(hub):
 def test_registration_builder_opens_from_launcher(hub):
     hub.launch_registration_builder()
     window = hub.tool_windows["registration"]
-    assert window.windowTitle() == "Excel → Đơn đăng ký"
+    assert window.windowTitle() == "Tạo DDK đất đai"
     assert not window.windowIcon().isNull()
     assert window.template.text().endswith("Mau_so_21.docx")
-    assert window.placeholder_table.rowCount() == 8
+    assert window.placeholder_table.rowCount() == 11
     assert window.status.text().startswith("Đã nạp sẵn mẫu Word")
 
 

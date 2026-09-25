@@ -238,7 +238,7 @@ def test_personal_support_addon_adds_500k_per_key(tmp_path, monkeypatch):
         assert order.support_addon_amount == 1_000_000
         assert order.amount == (plan.amount + 500_000) * 2
     checkout = client.get(response.headers["location"])
-    assert "Hỗ trợ nâng cao" in checkout.text
+    assert "Hỗ trợ nâng cao" not in checkout.text
 
 
 def test_standalone_products_cost_1_5m_and_cannot_buy_support_addon(tmp_path, monkeypatch):

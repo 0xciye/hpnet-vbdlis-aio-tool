@@ -8,8 +8,8 @@ def test_bundled_mau_so_21_is_the_default_template():
     inspection = TemplateInspector().inspect(path)
     assert path.name == "Mau_so_21.docx"
     assert inspection.placeholders == (
-        "DIEN_TICH", "HO_TEN", "NGAY_SINH", "SO_CCCD",
-        "SO_THUA", "SO_TO", "XA", "XU_DONG",
+        "DIA_CHI", "DIEN_TICH", "HO_TEN", "NGAY_SINH", "NGAY_THANG",
+        "SO_CCCD", "SO_THUA", "SO_TO", "TEN_XA", "XA", "XU_DONG",
     )
     assert inspection.required_suggestions["FULL_NAME"] == "HO_TEN"
 

@@ -30,24 +30,15 @@ document.querySelectorAll('[data-submit-once]').forEach((form) => {
 document.querySelectorAll('.buy-form').forEach((form) => {
   const quantity = form.querySelector('[data-quantity]');
   const total = form.querySelector('[data-order-total]');
-  const supportAddon = form.querySelector('[data-support-addon]');
   const updateTotal = () => {
     const selected = form.querySelector('input[name="plan_id"]:checked');
     const amount = Number(selected?.dataset.planAmount || 0);
     const count = Math.max(1, Math.min(100, Number(quantity?.value || 1)));
     if (quantity) quantity.value = String(count);
-    const addon = selected?.dataset.planCode === 'MONTH' &&
-      selected?.dataset.productCode === 'HPNET-VBDLIS' && supportAddon?.checked ? 500000 : 0;
-    if (supportAddon) {
-      supportAddon.disabled = !(selected?.dataset.planCode === 'MONTH' &&
-        selected?.dataset.productCode === 'HPNET-VBDLIS');
-      if (supportAddon.disabled) supportAddon.checked = false;
-    }
-    if (total) total.textContent = `${new Intl.NumberFormat('vi-VN').format((amount + addon) * count)} đ`;
+    if (total) total.textContent = `${new Intl.NumberFormat('vi-VN').format(amount * count)} đ`;
   };
   form.querySelectorAll('input[name="plan_id"]').forEach((input) => input.addEventListener('change', updateTotal));
   quantity?.addEventListener('input', updateTotal);
-  supportAddon?.addEventListener('change', updateTotal);
   updateTotal();
 
   form.querySelector('[data-google-checkout]')?.addEventListener('click', () => {
@@ -55,7 +46,6 @@ document.querySelectorAll('.buy-form').forEach((form) => {
     const params = new URLSearchParams({
       plan_id: selected?.value || '',
       quantity: quantity?.value || '1',
-      support_addon: supportAddon?.checked ? 'true' : 'false',
     });
     location.href = `/auth/google/start?return_to=${encodeURIComponent(`/buy?${params.toString()}`)}`;
   });

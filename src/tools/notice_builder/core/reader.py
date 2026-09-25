@@ -299,7 +299,8 @@ def inspect_workbook(path, sheet_name, header_row, depth, mapping, *, require_id
             if not selected:
                 continue
             has_sheet = clean(source_cells[indices["sheet"]].value)
-            has_parcel = clean(source_cells[indices["parcel"]].value)
+            parcel_sources = ("parcel", "parcel_fallback_1", "parcel_fallback_2")
+            has_parcel = any(key in indices and clean(source_cells[indices[key]].value) for key in parcel_sources)
             if not (has_sheet and has_parcel):
                 if is_formula(source_cells[indices["area"]].value): summaries.append(number)
                 else: name_only.append(number)
@@ -319,7 +320,7 @@ def inspect_workbook(path, sheet_name, header_row, depth, mapping, *, require_id
             elif not current_owner:
                 errors.append(f"Thiếu tên hộ tại {mapping.owner}{number}; chưa có tên phía trên để kế thừa.")
             normalized = {}
-            for key, label, convert in (("sheet", "tờ BĐ mới", identifier), ("parcel", "thửa BĐ mới", identifier), ("area", "diện tích", area_text)):
+            for key, label, convert in (("sheet", "tờ BĐ mới", identifier), ("area", "diện tích", area_text)):
                 raw = value(key)
                 issue = problem(key, label)
                 source_cell = source_cells[indices[key]]
@@ -339,6 +340,27 @@ def inspect_workbook(path, sheet_name, header_row, depth, mapping, *, require_id
                 except ValueError:
                     normalized[key] = ""
                     errors.append(f"Dữ liệu {label} không hợp lệ tại {getattr(mapping,key)}{number}: «{clean(raw)}». Hãy kiểm tra ô nguồn.")
+            parcel_errors = []
+            normalized["parcel"] = ""
+            for key in ("parcel", "parcel_fallback_1", "parcel_fallback_2"):
+                if key not in indices:
+                    continue
+                raw = value(key)
+                issue = problem(key, "thửa BĐ mới" if key == "parcel" else key.replace("_", " "))
+                if issue:
+                    parcel_errors.append(issue)
+                    continue
+                try:
+                    candidate = identifier(raw)
+                except ValueError:
+                    parcel_errors.append(f"Dữ liệu {'thửa BĐ mới' if key == 'parcel' else key.replace('_', ' ')} không hợp lệ tại {getattr(mapping,key)}{number}: «{clean(raw)}». Hãy kiểm tra ô nguồn.")
+                    continue
+                if candidate and not normalized["parcel"]:
+                    normalized["parcel"] = candidate
+            if not normalized["parcel"] and parcel_errors:
+                errors.extend(parcel_errors)
+            if not normalized["parcel"]:
+                errors.append(f"Thiếu thửa BĐ mới tại {mapping.parcel}{number} và các cột fallback.")
             location_issue = problem("location", "xứ đồng")
             if location_issue: errors.append(location_issue)
             record = NoticeRecord(number, current_owner, owner_row, normalized["sheet"], normalized["parcel"],

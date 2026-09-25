@@ -85,7 +85,13 @@ class RegistrationRecordParser:
             def get(field_id: str) -> str:
                 column = mapping.get(field_id)
                 return "" if not column else _text(merged.value(row_number, column))
-            stt_cell = merged.value(row_number, mapping.get("HOUSEHOLD_ID") or 1)
+            household_column = mapping.get("HOUSEHOLD_ID") or 1
+            stt_cell = merged.value(row_number, household_column)
+            # A vertically merged STT cell belongs to the first row of the
+            # household.  MergedCellResolver intentionally exposes its value
+            # on following rows, but that inherited value must not reset the
+            # owner context as if a new household had started there.
+            raw_stt_cell = snapshot.cell(row_number, household_column)
             stt = _text(stt_cell)
             if stt_cell.formula and _blank(stt_cell.value):
                 record = RegistrationRecord(row_number, status=RecordStatus.SKIPPED, errors=[f"Dòng {row_number}: Công thức STT chưa có giá trị tính sẵn."])
@@ -100,7 +106,7 @@ class RegistrationRecordParser:
             area = _numeric(get("AREA"))
             field_name = get("FIELD_NAME") or "....."
             has_parcel = bool(sheet or primary or fallback or area or get("FIELD_NAME"))
-            explicit_boundary = bool(stt)
+            explicit_boundary = bool(_text(raw_stt_cell))
             if explicit_boundary:
                 context = {"HOUSEHOLD_ID": stt, "FULL_NAME": "", "BIRTH_DATE": "", "IDENTITY_NUMBER": ""}
                 context_row = row_number

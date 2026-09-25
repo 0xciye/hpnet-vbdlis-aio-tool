@@ -112,10 +112,19 @@ class HeaderDetector:
             for row_count in range(1, min(self.max_header_rows, snapshot.max_row - start + 1) + 1):
                 descriptors = self.resolver.resolve(snapshot, start, row_count)
                 nonblank = sum(bool(descriptor.canonical_name) for descriptor in descriptors)
-                known = 0.0
-                for descriptor in descriptors:
-                    candidates = self.resolver.recognition.candidates("FULL_NAME", [descriptor]) + self.resolver.recognition.candidates("IDENTITY_NUMBER", [descriptor]) + self.resolver.recognition.candidates("MAP_SHEET_NUMBER", [descriptor]) + self.resolver.recognition.candidates("PARCEL_NUMBER_PRIMARY", [descriptor]) + self.resolver.recognition.candidates("AREA", [descriptor])
-                    known += max((candidate.score for candidate in candidates), default=0.0) / 100.0
+                # Header detection only needs a lightweight semantic hint. Do
+                # not call the field auto-mapper here: the DDK flow no longer
+                # offers confidence-based mapping, and running the old scorer
+                # while loading a workbook made large sheets needlessly slow.
+                known = sum(
+                    1.0
+                    for descriptor in descriptors
+                    if any(
+                        folded(alias) in folded(descriptor.canonical_name)
+                        for definition in self.resolver.recognition.registry.DEFINITIONS.values()
+                        for alias in definition.get("strong", ())
+                    )
+                )
                 semantic_cells = 0
                 data_like_penalty = 0
                 for row in range(start, start + row_count):

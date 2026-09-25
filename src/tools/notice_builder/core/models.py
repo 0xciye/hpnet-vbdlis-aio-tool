@@ -22,17 +22,19 @@ class ColumnMapping:
     identity: str = ""
     household_index: str = "A"
     birth_date: str = ""
+    parcel_fallback_1: str = ""
+    parcel_fallback_2: str = ""
 
     def validate(self, max_columns):
         from openpyxl.utils import column_index_from_string
         used = []
         for field_name, value in asdict(self).items():
-            if field_name in ("location", "identity", "birth_date") and not value:
+            if field_name in ("location", "identity", "birth_date", "parcel_fallback_1", "parcel_fallback_2") and not value:
                 continue
             try:
                 index = column_index_from_string(value)
             except (ValueError, TypeError):
-                label = {"owner":"tên hộ","sheet":"tờ BĐ mới","parcel":"thửa BĐ mới","area":"diện tích","location":"xứ đồng","identity":"giấy tờ nhân thân","birth_date":"ngày sinh","household_index":"STT hộ"}[field_name]
+                label = {"owner":"tên hộ","sheet":"tờ BĐ mới","parcel":"thửa BĐ mới","parcel_fallback_1":"Số thửa fallback 1","parcel_fallback_2":"Số thửa fallback 2","area":"diện tích","location":"xứ đồng","identity":"giấy tờ nhân thân","birth_date":"ngày sinh","household_index":"STT hộ"}[field_name]
                 raise UserError(f"Cột {label} chưa được chọn hợp lệ. Hãy quay lại bước Đối chiếu cột.") from None
             if not 1 <= index <= max_columns:
                 raise UserError(f"Cột {value} không có trong trang tính đang chọn.")

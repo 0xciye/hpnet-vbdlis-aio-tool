@@ -173,7 +173,7 @@ def apply_presentation(window):
     central.setSpacing(14)
     central.itemAt(0).widget().setObjectName('windowHeading')
     window.steps.setObjectName('steps')
-    window.steps.setAccessibleName('Các bước tạo thông báo đất đai')
+    window.steps.setAccessibleName('Các bước tạo TBXN đất đai')
     window.steps.setWordWrap(True)
     window.steps.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     window.steps.setSpacing(4)

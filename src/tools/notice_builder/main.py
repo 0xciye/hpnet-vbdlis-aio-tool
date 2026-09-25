@@ -11,7 +11,7 @@ def main():
     if sys.platform=="win32":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HPNET.VBDLIS.NoticeBuilder")
-    app=QApplication(sys.argv); app.setStyle("Fusion"); app.setApplicationName("Tạo thông báo đất đai")
+    app=QApplication(sys.argv); app.setStyle("Fusion"); app.setApplicationName("Tạo TBXN đất đai")
     window=MainWindow(); app.setWindowIcon(window.windowIcon()); window.show()
     if args.smoke_report:
         import traceback

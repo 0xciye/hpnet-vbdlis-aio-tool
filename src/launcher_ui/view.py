@@ -10,8 +10,8 @@ from .icons import icon
 from .help_page import HelpPage
 
 TOOLS = (
-    ("notice","prepare","MẪU 22","Tạo thông báo đất đai","Nhập dữ liệu từ Excel để tạo thông báo Word. Kiểm tra nội dung, xem trước và xác nhận khi đã đúng."),
-    ("registration","prepare","ĐƠN ĐĂNG KÝ","Tạo Word DDK từ Excel","Đọc dữ liệu Excel, ánh xạ trường và tạo file Word Đơn đăng ký theo từng thửa."),
+    ("notice","prepare","MẪU 22","Tạo TBXN đất đai","Nhập dữ liệu từ Excel để tạo thông báo Word. Kiểm tra nội dung, xem trước và xác nhận khi đã đúng."),
+    ("registration","prepare","ĐƠN ĐĂNG KÝ","Tạo DDK đất đai","Đọc dữ liệu Excel, tự chọn cột cho từng mục và tạo file Word Đơn đăng ký theo từng thửa."),
     ("excel","prepare","VBDLIS","Chuẩn bị hồ sơ VBDLIS","Sắp xếp dữ liệu Excel và đưa vào đúng cột để tạo hồ sơ VBDLIS."),
     ("validation","prepare","ĐỐI SOÁT","Kiểm tra dữ liệu upload VBDLIS","Đối chiếu Excel nguồn, dữ liệu upload, TBXN/DDK và chữ ký số theo từng thửa."),
     ("duplicate_parcel","prepare","EXCEL AN TOÀN","Kiểm tra thửa đất trùng","Tìm và xử lý các thửa đất bị trùng. Xem trước kết quả trước khi xóa dữ liệu."),

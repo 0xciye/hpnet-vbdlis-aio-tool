@@ -50,7 +50,7 @@ class Job(QThread):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Tạo thông báo đất đai")
+        self.setWindowTitle("Tạo TBXN đất đai")
         self.resize(1250, 830); self.setMinimumSize(1000, 650)
         self.setWindowIcon(QIcon(str(resource("assets/app_icon.ico"))))
         palette = QPalette()
@@ -63,7 +63,7 @@ class MainWindow(QMainWindow):
         self.settings_path = data_dir() / "config.json"
         self.pages = []; self.inputs = {}
         central = QWidget(); self.setCentralWidget(central); outer = QVBoxLayout(central)
-        header = QLabel("Tạo thông báo từ Excel"); header.setObjectName("heading"); outer.addWidget(header)
+        header = QLabel("Tạo TBXN đất đai từ Excel"); header.setObjectName("heading"); outer.addWidget(header)
         hint = QLabel("Mẫu 22 • Mỗi thửa một file Word • Giấy tờ nhân thân bắt buộc • Xem trước rồi mới tạo hàng loạt")
         hint.setObjectName("hint"); hint.setWordWrap(True); outer.addWidget(hint)
         row = QHBoxLayout(); outer.addLayout(row,1)
@@ -145,7 +145,7 @@ class MainWindow(QMainWindow):
     def make_mapping_page(self):
         box=self.page("Đối chiếu cột nguồn", "Với file Cẩm Đông: G/H là tờ/thửa MỚI; K là diện tích bản đồ, không phải diện tích giao ở M. Gợi ý chỉ là hỗ trợ, cần kiểm tra trước khi xuất.")
         form=QFormLayout(); box.addLayout(form); self.mapping={}
-        for key,label in (("household_index","STT hộ * (dòng xác định Chủ hộ)"),("owner","Tên hộ/thành viên *"),("identity","Giấy tờ nhân thân * (CCCD/CMND/khác)"),("birth_date","Ngày sinh chủ hộ/thành viên (mẫu Cẩm Giang)"),("sheet","Tờ BĐ mới *"),("parcel","Thửa BĐ mới *"),("area","Diện tích *"),("location","Xứ đồng (có thể trống)")):
+        for key,label in (("household_index","STT hộ * (dòng xác định Chủ hộ)"),("owner","Tên hộ/thành viên *"),("identity","Giấy tờ nhân thân * (CCCD/CMND/khác)"),("birth_date","Ngày sinh chủ hộ/thành viên (mẫu Cẩm Giang)"),("sheet","Tờ BĐ mới *"),("parcel","Số thửa chính *"),("parcel_fallback_1","Số thửa fallback 1 (nếu có)"),("parcel_fallback_2","Số thửa fallback 2 (nếu có)"),("area","Diện tích *"),("location","Xứ đồng (có thể trống)")):
             combo=QComboBox(); combo.addItem("— Chưa chọn —",""); combo.currentIndexChanged.connect(self.invalidate)
             self.mapping[key]=combo; form.addRow(label,combo)
         note=QLabel("Dùng cùng quy tắc với Chuẩn bị hồ sơ VBDLIS: dòng có STT hộ bắt đầu hộ mới; người đầu tiên là Chủ hộ. Tên trên các dòng STT trống là thành viên và không thay thế Chủ hộ. Mẫu Cẩm Giang đưa các thành viên vào trang 3 và loại Chủ hộ khỏi danh sách.")

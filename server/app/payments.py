@@ -31,6 +31,7 @@ from .models import (DevicePolicy, License, LicenseEvent, LicenseStatus, Organiz
                      PaymentTransaction, PaymentTransactionStatus, Product, ReferralCode,
                      SupportSetting)
 from .observability import event
+from .pricing import build_plan_presentation, format_vnd, order_public_plans
 
 
 router = APIRouter()
@@ -229,8 +230,8 @@ def create_public_payment_order(
         PaymentPlan.id == plan_id, PaymentPlan.active.is_(True)).with_for_update())
     if not plan:
         raise ValueError("Gói license không còn khả dụng.")
-    # The base 1-month tier can add one paid support package per key.  The
-    # longer tiers already include technical support, so the flag is ignored.
+    # The support add-on is a service for combined Personal subscriptions; it
+    # never changes which desktop tools a product license can open.
     support_amount = (SUPPORT_ADDON_AMOUNT
                       if support_addon and plan.code == "MONTH" and
                       plan.product.code == "HPNET-VBDLIS" else 0)
@@ -687,6 +688,7 @@ def payment_page(public_token: str, request: Request):
             "account_holder": os.environ.get("SEPAY_ACCOUNT_HOLDER", ""),
             "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
             "support": support, "latest": None,
+            "format_vnd": format_vnd,
             **customer_template_context(session, request),
             "license_keys": (decrypt_license_keys(order.encrypted_license_key)
                              if order.status == PaymentOrderStatus.PAID and
@@ -737,6 +739,7 @@ def buy_page(request: Request, error: str = "", auth_error: str = "", plan_id: s
             .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
         plans = [plan for plan in plans
                  if is_sellable_plan(plan.product.code, plan.code)]
+        plans = order_public_plans(plans)
         support = session.scalar(select(SupportSetting).where(
             SupportSetting.setting_key == "public"))
         return templates.TemplateResponse(request, "public/buy.html", {
@@ -744,32 +747,10 @@ def buy_page(request: Request, error: str = "", auth_error: str = "", plan_id: s
             **customer_template_context(session, request),
             "sepay_enabled": sepay_enabled(), "request_token": secrets.token_urlsafe(24),
             "selected_plan_id": plan_id, "selected_quantity": max(1, min(quantity, 100)),
-            "selected_support_addon": support_addon,
             "auth_error": auth_error,
             "license_email_enabled": os.environ.get("LICENSE_EMAIL_ENABLED", "false").casefold() == "true",
-            "plan_presentation": {
-                "HPNET-VBDLIS:MONTH": {
-                    "header": "Personal", "subtitle": "2M / 1 license key",
-                    "features": ["Đầy đủ chức năng", "Không hỗ trợ ngoài giờ hành chính"],
-                },
-                "HPNET-VBDLIS:MONTH_2": {
-                    "header": "Professional", "subtitle": "3.5M / 1 license key",
-                    "features": ["Đầy đủ chức năng", "Hỗ trợ kỹ thuật và hướng dẫn sử dụng"],
-                },
-                "HPNET-VBDLIS:MONTH_3": {
-                    "header": "Office", "subtitle": "5M / 1 license key",
-                    "features": ["Ưu tiên hỗ trợ", "Hỗ trợ cài đặt và sử dụng",
-                                 "Xử lý lỗi dữ liệu và template mẫu"],
-                },
-                "HPNET:MONTH": {
-                    "header": "HPNet Personal", "subtitle": "1.5M / 1 license key",
-                    "features": ["Chỉ sử dụng các phần mềm HPNet", "Không bao gồm công cụ VBDLIS"],
-                },
-                "VBDLIS:MONTH": {
-                    "header": "VBDLIS Personal", "subtitle": "1.5M / 1 license key",
-                    "features": ["Chỉ sử dụng công cụ chuẩn bị dữ liệu VBDLIS", "Không bao gồm phần mềm HPNet"],
-                },
-            },
+            "plan_presentation": build_plan_presentation(plans),
+            "format_vnd": format_vnd,
         })
 
 

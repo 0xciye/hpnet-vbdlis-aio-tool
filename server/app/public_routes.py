@@ -12,6 +12,7 @@ from .database import SessionLocal
 from .customer_auth import customer_template_context
 from .models import PaymentPlan, Product, ReleaseStatus, SupportSetting, UpdateRelease
 from .payments import is_sellable_plan
+from .pricing import build_plan_presentation, format_vnd, order_public_plans
 from .release_storage import stored_path
 
 
@@ -48,16 +49,12 @@ def homepage(request: Request):
             .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
         plans = [plan for plan in plans
                  if is_sellable_plan(plan.product.code, plan.code)]
+        plans = order_public_plans(plans)
         return templates.TemplateResponse(request, "public/home.html",
                                           _page_context(
                                               session, request, plans=plans,
-                                              plan_presentation={
-                                                  "HPNET-VBDLIS:MONTH": ("Personal", "Gói 1 tháng", ["Đầy đủ chức năng", "Không hỗ trợ ngoài giờ hành chính"]),
-                                                  "HPNET-VBDLIS:MONTH_2": ("Professional", "Gói 2 tháng", ["Đầy đủ chức năng", "Hỗ trợ kỹ thuật và hướng dẫn sử dụng"]),
-                                                  "HPNET-VBDLIS:MONTH_3": ("Office", "Gói 3 tháng", ["Ưu tiên hỗ trợ", "Hỗ trợ cài đặt và sử dụng", "Xử lý lỗi dữ liệu và template mẫu"]),
-                                                  "HPNET:MONTH": ("HPNet Personal", "Gói HPNet", ["Chỉ sử dụng các phần mềm HPNet", "Không bao gồm công cụ VBDLIS"]),
-                                                  "VBDLIS:MONTH": ("VBDLIS Personal", "Gói chuẩn bị dữ liệu", ["Chỉ sử dụng công cụ chuẩn bị dữ liệu VBDLIS", "Không bao gồm phần mềm HPNet"]),
-                                              }))
+                                              plan_presentation=build_plan_presentation(plans),
+                                              format_vnd=format_vnd))
 
 
 @router.get("/download", response_class=HTMLResponse)
