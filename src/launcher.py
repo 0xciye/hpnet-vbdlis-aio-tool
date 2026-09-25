@@ -43,6 +43,7 @@ class ToolLauncher(QMainWindow):
         saved_theme = str(self.settings.value("theme", "")).lower()
         # Use a predictable light default; the user controls the mode explicitly.
         self.dark_mode = saved_theme == "dark" if saved_theme in {"dark", "light"} else False
+        os.environ["HPNET_THEME"] = "dark" if self.dark_mode else "light"
         QApplication.instance().setProperty("darkMode", self.dark_mode)
         self.setStyleSheet(style_for_mode(self.dark_mode))
         self.setPalette(launcher_palette(self.dark_mode))
@@ -90,6 +91,7 @@ class ToolLauncher(QMainWindow):
     def set_theme_mode(self, mode):
         self.dark_mode = str(mode).lower() == "dark"
         self.settings.setValue("theme", "dark" if self.dark_mode else "light")
+        os.environ["HPNET_THEME"] = "dark" if self.dark_mode else "light"
         app = QApplication.instance()
         app.setProperty("darkMode", self.dark_mode)
         app.setPalette(launcher_palette(self.dark_mode))
@@ -104,6 +106,9 @@ class ToolLauncher(QMainWindow):
                 if window.__class__.__module__.startswith("tools.vbdlis_excel_builder"):
                     from tools.vbdlis_excel_builder.main import configure_window_appearance
                     configure_window_appearance(window)
+                elif window.__class__.__module__.startswith("tools.notice_builder"):
+                    from tools.notice_builder.presentation import apply_theme
+                    apply_theme(window, self.dark_mode)
                 else:
                     window.setStyleSheet(style_for_mode(self.dark_mode))
                 for view in window.findChildren(QAbstractItemView):

@@ -638,6 +638,7 @@ $form.Add_FormClosing({
     if ($script:activeProcess -and -not $script:activeProcess.HasExited) { Stop-ActiveWorker }
 })
 
+Set-HPNetWinFormsTheme $form
 if ($UiSelfTest) {
     $testTitles = @(Get-TitleList "Trích yếu 1`r`nTrích yếu 2`r`nTrích yếu X")
     if ($testTitles.Count -ne 3 -or $testTitles[1] -ne 'Trích yếu 2') { throw 'UI test: không phân tích đúng nhiều trích yếu.' }

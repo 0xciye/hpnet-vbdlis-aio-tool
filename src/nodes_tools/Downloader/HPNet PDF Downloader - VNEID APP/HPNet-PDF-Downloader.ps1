@@ -360,6 +360,7 @@ $startButton.Add_Click({
 })
 
 $form.Add_FormClosing({if($script:activeProcess -and -not $script:activeProcess.HasExited){Stop-ActiveWorker}})
+Set-HPNetWinFormsTheme $form
 if ($UiSelfTest) {
     $fileNameModeBox.SelectedIndex=0
     $communeCodeBox.Text='10930'

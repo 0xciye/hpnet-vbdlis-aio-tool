@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QPalette, QColor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QPushButton, QComboBox
 from launcher import ToolLauncher
 from launcher_ui.help_page import guide_sources,guide_html
 from launcher_ui.theme import COLORS, RADIUS, SPACING, STYLE, TYPOGRAPHY, style_for_mode
@@ -198,6 +198,27 @@ def test_theme_local_and_accessible_text_contrast(hub,app):
         assert (values[1]+.05)/(values[0]+.05)>=4.5
     before=app.palette().color(QPalette.Base)
     hub.open_help(); assert app.palette().color(QPalette.Base)==before
+
+
+def test_dark_theme_keeps_every_python_tool_and_dropdown_readable(hub, app):
+    hub.set_theme_mode("dark")
+    launchers = {
+        "excel": hub.launch_excel_builder,
+        "registration": hub.launch_registration_builder,
+        "validation": hub.launch_vbdlis_validation,
+        "rename": hub.launch_auto_rename,
+        "cleaner": hub.launch_pdf_cleaner,
+        "notice": hub.launch_notice_builder,
+        "duplicate_parcel": hub.launch_duplicate_parcel,
+    }
+    for key, launch in launchers.items():
+        launch(); app.processEvents()
+        window = hub.tool_windows[key]
+        assert window.palette().color(QPalette.Window).lightness() < 100, key
+        assert window.palette().color(QPalette.Text).lightness() > 150, key
+        for combo in window.findChildren(QComboBox):
+            assert combo.view().palette().color(QPalette.Base).lightness() < 100, key
+    hub.set_theme_mode("light")
 
 
 def test_help_escapes_text_not_html(tmp_path):

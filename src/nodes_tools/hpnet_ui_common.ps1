@@ -166,3 +166,35 @@ function Set-HPNetFooterState {
         default { [System.Drawing.Color]::FromArgb(46, 125, 50) }
     }
 }
+
+function Set-HPNetWinFormsTheme {
+    param([Parameter(Mandatory=$true)]$Form)
+    $dark = [string]::Equals($env:HPNET_THEME, 'dark', [System.StringComparison]::OrdinalIgnoreCase)
+    if (-not $dark) {
+        try {
+            $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Themes\Personalize')
+            $dark = $null -ne $key -and 0 -eq [int]$key.GetValue('AppsUseLightTheme', 1)
+            if ($key) { $key.Dispose() }
+        } catch { $dark = $false }
+    }
+    $canvas = if ($dark) { [System.Drawing.Color]::FromArgb(32,33,36) } else { [System.Drawing.Color]::FromArgb(245,247,251) }
+    $surface = if ($dark) { [System.Drawing.Color]::FromArgb(43,45,49) } else { [System.Drawing.Color]::White }
+    $text = if ($dark) { [System.Drawing.Color]::FromArgb(242,244,247) } else { [System.Drawing.Color]::FromArgb(23,43,66) }
+    $muted = if ($dark) { [System.Drawing.Color]::FromArgb(184,192,204) } else { [System.Drawing.Color]::FromArgb(83,101,122) }
+    $border = if ($dark) { [System.Drawing.Color]::FromArgb(74,80,90) } else { [System.Drawing.Color]::FromArgb(220,228,239) }
+    $tint = if ($dark) { [System.Drawing.Color]::FromArgb(38,62,115) } else { [System.Drawing.Color]::FromArgb(234,240,253) }
+    $apply = $null
+    $apply = {
+        param($Control)
+        if ($Control -is [System.Windows.Forms.Form] -or $Control -is [System.Windows.Forms.Panel] -or $Control -is [System.Windows.Forms.GroupBox] -or $Control -is [System.Windows.Forms.TableLayoutPanel] -or $Control -is [System.Windows.Forms.FlowLayoutPanel]) { $Control.BackColor = $surface }
+        if ($Control -is [System.Windows.Forms.Label]) { $Control.ForeColor = $text; if ($Control.Name -match 'Hint|Sub|Preview|summary|format') { $Control.ForeColor = $muted } }
+        if ($Control -is [System.Windows.Forms.TextBoxBase] -or $Control -is [System.Windows.Forms.ComboBox] -or $Control -is [System.Windows.Forms.ListControl]) { $Control.BackColor = $surface; $Control.ForeColor = $text }
+        if ($Control -is [System.Windows.Forms.Button]) { $Control.BackColor = $surface; $Control.ForeColor = $text; $Control.FlatAppearance.BorderColor = $border }
+        if ($Control -is [System.Windows.Forms.CheckBox] -or $Control -is [System.Windows.Forms.RadioButton]) { $Control.ForeColor = $text }
+        if ($Control -is [System.Windows.Forms.ProgressBar]) { $Control.BackColor = $surface }
+        if ($Control.Controls) { foreach ($child in $Control.Controls) { & $apply $child } }
+    }
+    & $apply $Form
+    $Form.BackColor = $canvas
+    $Form.ForeColor = $text
+}

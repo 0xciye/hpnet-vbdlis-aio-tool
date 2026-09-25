@@ -14,6 +14,12 @@ COLORS = {
     'tint': '#EAF0FD', 'border': '#BCCBDF', 'subtle': '#DCE4EF',
 }
 
+DARK_COLORS = {
+    'canvas': '#202124', 'surface': '#2B2D31', 'text': '#F2F4F7',
+    'muted': '#B8C0CC', 'primary': '#76A7FF', 'hover': '#9ABFFF',
+    'tint': '#263E73', 'border': '#4A505A', 'subtle': '#3F454F',
+}
+
 STYLE = """
 QWidget { font-family: 'Segoe UI'; font-size: 10pt; color: @text; }
 QMainWindow { background: @canvas; }
@@ -96,15 +102,42 @@ for key, filename in (('down', 'ui-chevron-down.svg'), ('up', 'ui-chevron-up.svg
     STYLE = STYLE.replace('@'+key, resource('assets/'+filename).as_posix())
 
 
+def style_for_mode(dark: bool) -> str:
+    """Return the notice-builder stylesheet using the launcher's theme mode."""
+    if not dark:
+        return STYLE
+    replacements = {
+        '#F5F7FB': DARK_COLORS['canvas'], '#FFFFFF': DARK_COLORS['surface'],
+        '#172B42': DARK_COLORS['text'], '#53657A': DARK_COLORS['muted'],
+        '#2458C5': DARK_COLORS['primary'], '#1948A8': DARK_COLORS['hover'],
+        '#EAF0FD': DARK_COLORS['tint'], '#BCCBDF': DARK_COLORS['border'],
+        '#DCE4EF': DARK_COLORS['subtle'], '#E8EEF7': '#30343B',
+        '#EDF2F9': '#353A43', '#F5F8FC': '#303338', '#F1F5FC': '#303338',
+        '#EEF2F7': '#303338', '#F8FAFD': '#303338', '#B3C2D6': '#667080',
+        '#8B9FB9': '#8C98AA', '#809ABF': '#7E8794', '#A6BBDD': '#527FC2',
+        '#DCE6FC': '#344A78', '#153B88': '#4F82D7', '#6B7788': '#AAB3C0',
+        '#BED1F6': '#4A72BA',
+    }
+    result = STYLE
+    for light, value in replacements.items():
+        result = result.replace(light, value)
+    return result
+
+
 def light_palette():
+    return palette_for_mode(False)
+
+
+def palette_for_mode(dark: bool):
+    colors = DARK_COLORS if dark else COLORS
     palette = QPalette()
     for role, color in (
-        (QPalette.Window, COLORS['canvas']), (QPalette.Base, COLORS['surface']),
-        (QPalette.AlternateBase, '#F5F8FC'), (QPalette.Text, COLORS['text']),
-        (QPalette.WindowText, COLORS['text']), (QPalette.Button, COLORS['surface']),
-        (QPalette.ButtonText, COLORS['text']), (QPalette.Highlight, COLORS['primary']),
-        (QPalette.HighlightedText, '#FFFFFF'), (QPalette.PlaceholderText, COLORS['muted']),
-        (QPalette.ToolTipBase, COLORS['text']), (QPalette.ToolTipText, '#FFFFFF'),
+        (QPalette.Window, colors['canvas']), (QPalette.Base, colors['surface']),
+        (QPalette.AlternateBase, '#303338' if dark else '#F5F8FC'), (QPalette.Text, colors['text']),
+        (QPalette.WindowText, colors['text']), (QPalette.Button, colors['surface']),
+        (QPalette.ButtonText, colors['text']), (QPalette.Highlight, colors['primary']),
+        (QPalette.HighlightedText, '#FFFFFF'), (QPalette.PlaceholderText, colors['muted']),
+        (QPalette.ToolTipBase, colors['text']), (QPalette.ToolTipText, '#FFFFFF'),
     ):
         palette.setColor(role, QColor(color))
     return palette
@@ -131,7 +164,10 @@ class ListPopupStyle(QProxyStyle):
 
 def apply_presentation(window):
     """Decorate existing widgets only. Do not replace their models or signals."""
-    window.setPalette(light_palette())
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    dark = bool(app.property('darkMode')) if app and app.property('darkMode') is not None else False
+    apply_theme(window, dark)
     central = window.centralWidget().layout()
     central.setContentsMargins(20, 20, 20, 12)
     central.setSpacing(14)
@@ -166,7 +202,7 @@ def apply_presentation(window):
         popup = view.window()
         popup.setPalette(window.palette())
         popup.setObjectName('noticeComboPopup')
-        popup.setStyleSheet('QFrame#noticeComboPopup { background: #FFFFFF; border: 1px solid #BCCBDF; }')
+        popup.setStyleSheet(f"QFrame#noticeComboPopup {{ background: {'#2B2D31' if dark else '#FFFFFF'}; color: {'#F2F4F7' if dark else '#172B42'}; border: 1px solid {'#4A505A' if dark else '#BCCBDF'}; }}")
         combo.setFocusPolicy(Qt.StrongFocus)
         combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         combo.setMinimumContentsLength(18)
@@ -234,3 +270,16 @@ def apply_presentation(window):
     window.steps.currentRowChanged.connect(show_step)
     show_step(window.steps.currentRow()); central.itemAt(3).layout().insertWidget(1, counter)
     polish_window(window)
+
+
+def apply_theme(window, dark: bool) -> None:
+    """Refresh colors for an already-created notice window without rebuilding it."""
+    window.setPalette(palette_for_mode(dark))
+    window.setStyleSheet(style_for_mode(dark))
+    for combo in window.findChildren(QComboBox):
+        view = combo.view()
+        popup = view.window() if view is not None else None
+        if popup is not None:
+            popup.setPalette(window.palette())
+            popup.setStyleSheet(f"QFrame#noticeComboPopup {{ background: {'#2B2D31' if dark else '#FFFFFF'}; color: {'#F2F4F7' if dark else '#172B42'}; border: 1px solid {'#4A505A' if dark else '#BCCBDF'}; }}")
+    window.style().unpolish(window); window.style().polish(window); window.update()

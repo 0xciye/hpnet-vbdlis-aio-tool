@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import threading
+import tempfile
+import uuid
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QUrl, Qt, Signal, Slot
@@ -15,6 +17,20 @@ from launcher_ui.components import polish_window
 from launcher_ui.theme import apply_shared_theme
 from .core import GenerationOptions, RecordStatus, RegistrationService, SYSTEM_FIELDS
 from .paths import default_template_path
+
+
+# Keep Word's machine-readable tokens internal; show clear Vietnamese labels
+# to cán bộ using the mapping screen.
+PLACEHOLDER_LABELS = {
+    "DIEN_TICH": "Diện tích",
+    "HO_TEN": "Họ và tên",
+    "NGAY_SINH": "Ngày sinh",
+    "SO_CCCD": "Số CCCD",
+    "SO_THUA": "Số thửa",
+    "SO_TO": "Số tờ",
+    "XA": "Xã / phường",
+    "XU_DONG": "Xứ đồng",
+}
 
 
 class _Signals(QObject):
@@ -110,16 +126,20 @@ class RegistrationWindow(QWidget):
         page = QWidget(); layout = QVBoxLayout(page)
         info = QLabel("Mẫu số 21 đã được nạp sẵn. Các mục có thể lấy từ Excel đã được chọn tự động; chỉ điền tay những mục còn trống."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
         form = QFormLayout(); self.template = QLineEdit(); self.template.setReadOnly(True); choose = QPushButton("Đổi mẫu Word…"); choose.clicked.connect(self._choose_template); row = QHBoxLayout(); row.addWidget(self.template, 1); row.addWidget(choose); form.addRow("Mẫu Word sử dụng", row); layout.addLayout(form)
-        self.placeholder_table = QTableWidget(); self.placeholder_table.setColumnCount(3); self.placeholder_table.setHorizontalHeaderLabels(["Mục trong mẫu Word", "Lấy dữ liệu từ", "Nếu không lấy từ Excel, điền tại đây"]); self.placeholder_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.placeholder_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.placeholder_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); self.placeholder_table.verticalHeader().setDefaultSectionSize(46); self.placeholder_table.verticalHeader().setMinimumSectionSize(46); self.placeholder_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed); layout.addWidget(self.placeholder_table, 1)
+        self.placeholder_table = QTableWidget(); self.placeholder_table.setColumnCount(3); self.placeholder_table.setHorizontalHeaderLabels(["Mục cần điền", "Lấy dữ liệu từ", "Nếu không lấy từ Excel, điền tại đây"]); self.placeholder_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.placeholder_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.placeholder_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); self.placeholder_table.verticalHeader().setDefaultSectionSize(52); self.placeholder_table.verticalHeader().setMinimumSectionSize(52); self.placeholder_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed); self.placeholder_table.setStyleSheet("QTableWidget QComboBox, QTableWidget QLineEdit { padding: 5px 8px; min-height: 20px; } QTableWidget QComboBox { padding-right: 30px; }"); layout.addWidget(self.placeholder_table, 1)
+        self.static_value_hint = QLabel("Lưu ý: giá trị nhập tay là giá trị dùng chung cho tất cả các file Word được tạo.")
+        self.static_value_hint.setObjectName("info")
+        self.static_value_hint.setWordWrap(True)
+        layout.addWidget(self.static_value_hint)
         self.tabs.addTab(page, "3. Chọn mẫu Word")
 
     def _build_output_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
-        info = QLabel("Kiểm tra bảng xem trước. Khi các dòng đều đạt, chọn nơi lưu và bấm Tạo file Word."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
+        info = QLabel("Kiểm tra bảng dữ liệu, xem thử một file Word rồi mới tạo toàn bộ hồ sơ."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
         form = QFormLayout(); self.output = QLineEdit(); choose = QPushButton("Chọn nơi lưu…"); choose.clicked.connect(self._choose_output); row = QHBoxLayout(); row.addWidget(self.output, 1); row.addWidget(choose); form.addRow("Nơi lưu file Word", row)
         self.filename = QLineEdit("{STT}_{HO_TEN}_To_{SO_TO}_Thua_{SO_THUA}"); self.filename.setToolTip("Tên file sẽ tự thay bằng số thứ tự, họ tên, số tờ và số thửa."); form.addRow("Cách đặt tên file", self.filename)
         self.separate = QCheckBox("Tạo từng file cho từng thửa (khuyên dùng)"); self.separate.setChecked(True); self.merged = QCheckBox("Tạo thêm một file gộp toàn bộ"); self.merged_filename = QLineEdit("don_dang_ky_gop.docx"); options = QHBoxLayout(); options.addWidget(self.separate); options.addWidget(self.merged); options.addWidget(QLabel("Tên file gộp")); options.addWidget(self.merged_filename); form.addRow("Cách tạo file", options); layout.addLayout(form)
-        actions = QHBoxLayout(); self.validate = QPushButton("Kiểm tra dữ liệu"); self.validate.clicked.connect(self._parse); actions.addWidget(self.validate); self.generate = QPushButton("Tạo file Word"); self.generate.setProperty("role", "primary"); self.generate.clicked.connect(self._generate); actions.addWidget(self.generate); self.cancel = QPushButton("Dừng"); self.cancel.setEnabled(False); self.cancel.clicked.connect(self._cancel); actions.addWidget(self.cancel); actions.addStretch(1); layout.addLayout(actions)
+        actions = QHBoxLayout(); self.validate = QPushButton("Kiểm tra dữ liệu"); self.validate.clicked.connect(self._parse); actions.addWidget(self.validate); self.preview_word = QPushButton("Xem trước 1 file Word"); self.preview_word.setToolTip("Tạo tạm hồ sơ đầu tiên để mở xem, chưa tạo toàn bộ hồ sơ."); self.preview_word.clicked.connect(self._preview_one); actions.addWidget(self.preview_word); self.generate = QPushButton("Tạo toàn bộ file Word"); self.generate.setProperty("role", "primary"); self.generate.clicked.connect(self._generate); actions.addWidget(self.generate); self.cancel = QPushButton("Dừng"); self.cancel.setEnabled(False); self.cancel.clicked.connect(self._cancel); actions.addWidget(self.cancel); actions.addStretch(1); layout.addLayout(actions)
         self.progress = QLabel(""); self.progress.setObjectName("muted"); layout.addWidget(self.progress)
         self.stats = QLabel("Chưa phân tích dữ liệu."); self.stats.setWordWrap(True); layout.addWidget(self.stats)
         self.preview = QTableWidget(); self.preview.setColumnCount(11); self.preview.setHorizontalHeaderLabels(["Dòng Excel", "STT", "Họ tên", "Ngày sinh", "Số CCCD", "Số tờ", "Số thửa", "Diện tích", "Xứ đồng", "Kết quả", "Ghi chú"]); self.preview.horizontalHeader().setSectionResizeMode(10, QHeaderView.Stretch); layout.addWidget(self.preview, 1)
@@ -223,18 +243,30 @@ class RegistrationWindow(QWidget):
 
         cell = QWidget()
         layout = QHBoxLayout(cell)
-        layout.setContentsMargins(6, 5, 6, 5)
+        layout.setContentsMargins(6, 4, 6, 4)
         layout.addWidget(editor)
         return cell
 
     def _populate_placeholders(self, inspection):
         self.placeholder_rows = []; self.placeholder_table.setRowCount(len(inspection.placeholders)); fields = [("Không dùng", None)] + [(label, field_id) for field_id, label, _ in SYSTEM_FIELDS]
         for row, token in enumerate(inspection.placeholders):
-            self.placeholder_table.setItem(row, 0, QTableWidgetItem("{{" + token + "}}")); combo = QComboBox();
-            for label, field_id in fields: combo.addItem(label, field_id)
+            label = PLACEHOLDER_LABELS.get(token, token.replace("_", " ").title())
+            item = QTableWidgetItem(label)
+            item.setToolTip(f"Tên trong mẫu Word: {{{{{token}}}}}")
+            self.placeholder_table.setItem(row, 0, item); combo = QComboBox();
+            is_shared_value = token == "XA"
+            if is_shared_value:
+                combo.addItem("Nhập tay (dùng chung)", None)
+                combo.setToolTip("Xã / phường không lấy từ Excel; nhập một lần và dùng cho tất cả file.")
+                combo.setAccessibleName("Xã / phường: nhập tay dùng chung")
+                combo.setEnabled(False)
+            else:
+                for label, field_id in fields: combo.addItem(label, field_id)
             suggested_field = next((field for field, placeholder in inspection.required_suggestions.items() if placeholder == token), None)
             if suggested_field: combo.setCurrentIndex(next((i for i in range(combo.count()) if combo.itemData(i) == suggested_field), 0))
-            edit = QLineEdit(); edit.setPlaceholderText("Nhập giá trị tĩnh nếu cần")
+            edit = QLineEdit(); edit.setPlaceholderText("Nhập xã / phường (dùng chung cho mọi file)" if is_shared_value else "Nhập giá trị tĩnh nếu cần")
+            if is_shared_value:
+                edit.setToolTip("Giá trị này sẽ được điền giống nhau vào trường Xã / phường của mọi file Word.")
             self.placeholder_table.setCellWidget(row, 1, self._table_editor_cell(combo)); self.placeholder_table.setCellWidget(row, 2, self._table_editor_cell(edit)); self.placeholder_rows.append((token, combo, edit))
 
     def _placeholder_values(self):
@@ -244,6 +276,37 @@ class RegistrationWindow(QWidget):
             if field_id: mapping[field_id] = token
             elif value: custom[token] = value
         return mapping, custom
+
+    def _validated_generation_values(self):
+        if not self.template.text().strip():
+            raise ValueError("Chưa có mẫu Word. Hãy chọn mẫu ở bước 3.")
+        if not self.service.session.records:
+            self._parse()
+        mapping, custom = self._placeholder_values()
+        template = self.service.session.template
+        if template and set(mapping.values()) | set(custom) != set(template.placeholders):
+            missing = sorted(set(template.placeholders) - (set(mapping.values()) | set(custom)))
+            if missing:
+                labels = [PLACEHOLDER_LABELS.get(item, item.replace("_", " ").title()) for item in missing]
+                raise ValueError("Mẫu Word còn mục chưa được điền: " + ", ".join(labels))
+        valid = [record for record in self.service.session.records if record.status in {RecordStatus.VALID, RecordStatus.WARNING}]
+        if not valid:
+            raise ValueError("Chưa có dòng dữ liệu hợp lệ để xem trước.")
+        return mapping, custom, valid
+
+    def _preview_one(self):
+        try:
+            mapping, custom, valid = self._validated_generation_values()
+            payload = self.service.render_preview(self.template.text().strip(), valid[0], mapping, custom)
+            preview_dir = Path(tempfile.gettempdir()) / "HPNET-VBDLIS" / "registration-preview"
+            preview_dir.mkdir(parents=True, exist_ok=True)
+            preview_path = preview_dir / f"xem_truoc_don_dang_ky_{uuid.uuid4().hex[:8]}.docx"
+            preview_path.write_bytes(payload)
+            self.progress.setText(f"Đã tạo file xem trước: {preview_path}")
+            self.status.setText("Đã mở hồ sơ đầu tiên để kiểm tra. Nếu đúng, bấm Tạo toàn bộ file Word.")
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(preview_path))):
+                QMessageBox.information(self, "File xem trước", f"Đã tạo file xem trước tại:\n{preview_path}")
+        except Exception as exc: self._error(exc)
 
     def _parse(self):
         try:
@@ -260,13 +323,8 @@ class RegistrationWindow(QWidget):
 
     def _generate(self):
         try:
-            if not self.template.text().strip(): raise ValueError("Chưa có mẫu Word. Hãy chọn mẫu ở bước 3.")
             if not self.output.text().strip(): raise ValueError("Hãy chọn nơi lưu file Word.")
-            if not self.service.session.records: self._parse()
-            mapping, custom = self._placeholder_values()
-            if self.service.session.template and set(mapping.values()) | set(custom) != set(self.service.session.template.placeholders):
-                missing = sorted(set(self.service.session.template.placeholders) - (set(mapping.values()) | set(custom)))
-                if missing: raise ValueError("Mẫu Word còn mục chưa được điền: " + ", ".join("{{" + item + "}}" for item in missing))
+            mapping, custom, _ = self._validated_generation_values()
             options = GenerationOptions(self.output.text().strip(), self.filename.text().strip(), self.separate.isChecked(), self.merged.isChecked(), self.merged_filename.text().strip() or "don_dang_ky_gop.docx")
             self.cancel_event.clear(); self._set_busy(True)
             self._start(lambda progress: self.service.export(options, self.template.text().strip(), mapping, custom, lambda done, total, rec: progress(int(done * 100 / max(1, total)), f"Đang tạo {done}/{total}"), self.cancel_event.is_set), self._export_done)
@@ -278,7 +336,7 @@ class RegistrationWindow(QWidget):
     def _worker_done(self, value, callback): self.worker = None; self._set_busy(False); callback(value)
     def _worker_failed(self, error): self.worker = None; self._set_busy(False); self._error(error)
     def _set_busy(self, busy):
-        for button in (self.validate, self.generate, self.detect_button, self.confirm_map, self.auto_map): button.setEnabled(not busy)
+        for button in (self.validate, self.preview_word, self.generate, self.detect_button, self.confirm_map, self.auto_map): button.setEnabled(not busy)
         self.cancel.setEnabled(busy)
     def _cancel(self): self.cancel_event.set(); self.progress.setText("Đã yêu cầu hủy, chờ bước hiện tại kết thúc…")
     def _export_done(self, result):

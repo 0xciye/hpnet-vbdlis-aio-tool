@@ -664,6 +664,7 @@ $form.Add_FormClosing({
     if ($script:activeProcess -and -not $script:activeProcess.HasExited) { Stop-ActiveWorker }
 })
 
+Set-HPNetWinFormsTheme $form
 if ($UiSelfTest) {
     $testBatches = @(Parse-UploadBatches @('C:\A | Trích yếu A', 'C:\B | Trích yếu B', 'C:\C | Trích yếu C'))
     if ($testBatches.Count -ne 3 -or $testBatches[2].abstract -ne 'Trích yếu C') { throw 'UI test: không phân tích đúng ba thư mục và trích yếu.' }

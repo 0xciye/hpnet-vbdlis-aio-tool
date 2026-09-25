@@ -87,6 +87,8 @@ def verify(folder, archive=None):
                      'assets/template_placeholder_preview.png',
                      'assets/ui-chevron-down.svg','assets/ui-chevron-up.svg','assets/ui-check.svg'):
         assert digest(ROOT/'src/tools/notice_builder'/relative)==digest(folder/'_internal/tools/notice_builder'/relative), f'Notice resource mismatch: {relative}'
+    registration_template = 'template/Mau_so_21.docx'
+    assert digest(ROOT/'src/tools/registration_builder'/registration_template) == digest(folder/'_internal/tools/registration_builder'/registration_template), 'Registration Word template missing or changed in release'
     for original in (ROOT/'docs/HUONG_DAN_BAN_SUA.txt',ROOT/'Huong_dan_su_dung_chi_tiet.txt',ROOT/'README.txt'):
         assert digest(original)==digest(folder/'_internal/launcher_help'/original.name), f'Guide missing/truncated: {original.name}'
     for original in (ROOT/'docs/launcher_help/assets').rglob('*'):

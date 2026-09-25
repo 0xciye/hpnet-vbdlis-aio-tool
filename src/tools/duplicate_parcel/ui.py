@@ -9,10 +9,10 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QHeaderView
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QMainWindow, QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QProgressBar,
-    QVBoxLayout, QWidget)
+    QVBoxLayout, QWidget, QApplication)
 from openpyxl.utils import get_column_letter, column_index_from_string
 
-from launcher_ui.theme import STYLE, palette
+from launcher_ui.theme import palette, style_for_mode
 from launcher_ui.components import polish_window
 from tools.excel_safety import default_output, open_workbook, timestamp
 from tools.qt_worker import Worker
@@ -27,7 +27,9 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Kiểm tra & Làm sạch thửa trùng")
         self.setWindowIcon(QIcon(str(Path(__file__).resolve().parent / "assets" / "app_icon.ico")))
         self.resize(1180, 760); self.setMinimumSize(900, 620)
-        self.setStyleSheet(STYLE); self.setPalette(palette())
+        app = QApplication.instance()
+        dark = bool(app.property("darkMode")) if app and app.property("darkMode") is not None else False
+        self.setStyleSheet(style_for_mode(dark)); self.setPalette(palette(dark))
         self.result = None; self.visible_records = []; self.worker = None
         self._build(); polish_window(self)
 

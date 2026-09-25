@@ -124,6 +124,12 @@ class RegistrationService:
         renderer = RegistrationTemplateRenderer(template_path, set(placeholder_mapping.values()))
         exporter = BatchExporter(renderer)
         return exporter.export(self.session.records, options, self.session.sheet_name, placeholder_mapping, custom_values, progress, cancelled)
+
+    def render_preview(self, template_path: str | Path, record: RegistrationRecord, placeholder_mapping: dict[str, str], custom_values: dict[str, str] | None = None) -> bytes:
+        """Render one record using the exact same validation as batch export."""
+        renderer = RegistrationTemplateRenderer(template_path, set(placeholder_mapping.values()))
+        values = PlaceholderMappingService.values_for_record(record, placeholder_mapping, custom_values)
+        return renderer.render(values)
     def _snapshot(self) -> WorksheetSnapshot:
         if self.session.snapshot is None:
             raise ValueError("Chưa chọn sheet.")

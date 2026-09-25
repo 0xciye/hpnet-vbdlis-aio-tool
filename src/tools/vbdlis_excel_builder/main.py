@@ -366,6 +366,16 @@ def window_stylesheet() -> str:
             style = style.replace(light_value, DARK_COLORS[key])
         for light, dark_value in {"#ffffff":"#2B2D31", "#f1f5f9":"#202124", "#e2e8f0":"#35383E", "#475569":"#B8C0CC", "#cbd5e1":"#4A505A", "#f8fafc":"#303338", "#f0f4fa":"#303338", "#1e293b":"#F2F4F7", "#0b63ce":"#76A7FF", "#dbeafe":"#355A9C", "#15395c":"#F2F4F7", "#f8fbff":"#303338", "#f0f4f8":"#41464F", "#1e3a5f":"#35383E", "#2c4f7a":"#4A505A", "#94a3b8":"#7E8794", "#fffbeb":"#453A22", "#78350f":"#FFD58A", "#fcd34d":"#8F6B2A", "#f59e0b":"#D89A28", "#eff6ff":"#243853", "#3b82f6":"#76A7FF"}.items():
             style = style.replace(light, dark_value)
+    if dark:
+        # These semantic labels used explicit light-only colors in the original
+        # builder stylesheet; keep them readable when the launcher switches mode.
+        style += """
+QLabel[info="true"] { background: #243853; color: #BFD7FF; border-color: #527FC2; }
+QLabel[warning="true"] { background: #453A22; color: #FFD58A; border-color: #8F6B2A; }
+QLabel { selection-background-color: #355A9C; selection-color: #F2F4F7; }
+QComboBox QAbstractItemView { background: #2B2D31; color: #F2F4F7; selection-background-color: #355A9C; selection-color: #F2F4F7; }
+QToolTip { background: #F2F4F7; color: #202124; }
+"""
     return (style
             .replace("__CHEVRON__", resource_path("resources/chevron_down.svg").as_posix())
             .replace("__CHECK__", resource_path("resources/check.svg").as_posix()))
