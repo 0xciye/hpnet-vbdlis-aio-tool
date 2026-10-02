@@ -20,7 +20,7 @@ from update_diagnostics import (UpdateErrorCode, UpdaterDiagnostics, UpdaterErro
 
 APP_FOLDER = "HPNET & VBDLIS Tools"
 EXE_NAME = f"{APP_FOLDER}.exe"
-UPDATER_VERSION = "1.0.0"
+UPDATER_VERSION = "1.0.1"
 
 
 class TransactionState(StrEnum):
@@ -258,14 +258,55 @@ def locking_processes(paths: list[Path]) -> list[str]:
         restart.RmEndSession(session)
 
 
-def relaunch_elevated(arguments: list[str]) -> bool:
+def relaunch_elevated(arguments: list[str]) -> int | None:
     if os.name != "nt" or not getattr(sys, "frozen", False):
-        return False
+        return None
     import ctypes
-    parameters = subprocess.list2cmdline([*arguments, "--elevated"])
-    result = ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable,
-                                                 parameters, None, 1)
-    return result > 32
+    from ctypes import wintypes
+
+    class ShellExecuteInfo(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG),
+            ("hwnd", wintypes.HWND), ("lpVerb", wintypes.LPCWSTR),
+            ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+            ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int),
+            ("hInstApp", ctypes.c_void_p), ("lpIDList", ctypes.c_void_p),
+            ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+            ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE),
+            ("hProcess", wintypes.HANDLE),
+        ]
+
+    child_arguments = list(arguments)
+    if "--elevated" not in child_arguments:
+        child_arguments.append("--elevated")
+    if "--skip-launch" not in child_arguments:
+        child_arguments.append("--skip-launch")
+    info = ShellExecuteInfo(cbSize=ctypes.sizeof(ShellExecuteInfo), fMask=0x40,
+                            lpVerb="runas", lpFile=sys.executable,
+                            lpParameters=subprocess.list2cmdline(child_arguments), nShow=1)
+    shell_execute = ctypes.windll.shell32.ShellExecuteExW
+    shell_execute.argtypes = [ctypes.POINTER(ShellExecuteInfo)]
+    shell_execute.restype = wintypes.BOOL
+    if not shell_execute(ctypes.byref(info)):
+        return None
+    wait_for_process = ctypes.windll.kernel32.WaitForSingleObject
+    wait_for_process.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    wait_for_process.restype = wintypes.DWORD
+    get_exit_code = ctypes.windll.kernel32.GetExitCodeProcess
+    get_exit_code.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    get_exit_code.restype = wintypes.BOOL
+    close_handle = ctypes.windll.kernel32.CloseHandle
+    close_handle.argtypes = [wintypes.HANDLE]
+    close_handle.restype = wintypes.BOOL
+    try:
+        if wait_for_process(info.hProcess, 0xFFFFFFFF) != 0:
+            raise ctypes.WinError()
+        exit_code = wintypes.DWORD()
+        if not get_exit_code(info.hProcess, ctypes.byref(exit_code)):
+            raise ctypes.WinError()
+        return int(exit_code.value)
+    finally:
+        close_handle(info.hProcess)
 
 
 def recover_incomplete_transaction(state_path: Path, diagnostics: UpdaterDiagnostics | None = None) -> bool:
@@ -402,7 +443,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--elevated", action="store_true")
     parser.add_argument("--skip-launch", action="store_true",
                         help="Do not relaunch the application after validation/install.")
-    args = parser.parse_args(argv)
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(arguments)
     if args.wait_pid:
         for _ in range(120):
             try:
@@ -414,9 +456,12 @@ def main(argv: list[str] | None = None) -> int:
     diagnostics.event("bootstrapper_started", updater_version=UPDATER_VERSION,
                       current=args.current, staged=args.staged, elevated=args.elevated)
     if not can_write_directory(args.current.parent) and not args.elevated:
-        if relaunch_elevated(sys.argv[1:]):
-            diagnostics.event("elevation_requested", result="STARTED")
-            return 0
+        elevated_result = relaunch_elevated(arguments)
+        if elevated_result is not None:
+            diagnostics.event("elevation_completed", result=elevated_result)
+            if not args.skip_launch and (args.current / EXE_NAME).is_file():
+                subprocess.Popen([str(args.current / EXE_NAME)], cwd=args.current)
+            return elevated_result
         error = UpdaterError(UpdateErrorCode.PERMISSION_DENIED, "Người dùng không cấp quyền UAC.")
         diagnostics.event("elevation_requested", result="DENIED")
         _show_error(error)

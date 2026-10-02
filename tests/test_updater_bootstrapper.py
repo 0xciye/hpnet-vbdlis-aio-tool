@@ -203,3 +203,20 @@ def test_bootstrapper_skip_launch_supports_headless_validation(tmp_path):
         ])
     assert result == 0
     popen.assert_not_called()
+
+
+def test_non_elevated_parent_relaunches_app_after_elevated_update(tmp_path):
+    current = app(tmp_path / "install/app", "v1.0.0", "old")
+    staged = app(tmp_path / "download/app", "v1.1.0", "new")
+    with (patch.object(updater_bootstrapper, "can_write_directory", return_value=False),
+          patch.object(updater_bootstrapper, "relaunch_elevated", return_value=0) as elevate,
+          patch.object(updater_bootstrapper, "install_staged_update") as install,
+          patch.object(updater_bootstrapper.subprocess, "Popen") as popen):
+        result = updater_bootstrapper.main([
+            "--current", str(current), "--staged", str(staged),
+            "--target-version", "v1.1.0",
+        ])
+    assert result == 0
+    elevate.assert_called_once()
+    install.assert_not_called()
+    popen.assert_called_once_with([str(current / EXE_NAME)], cwd=current)

@@ -15,7 +15,7 @@ from tools.notice_builder.core import (BatchConfig, ColumnMapping, NoticeService
 from tools.notice_builder.core.models import NoticeRecord, file_hash
 from tools.notice_builder.core.numbering import parse_numbers
 from tools.notice_builder.core.reader import area_text, identifier, is_summary
-from tools.notice_builder.core.renderer import WORD_NS, paragraph_nodes, node_text
+from tools.notice_builder.core.renderer import BLANK_NOTICE_NUMBER, WORD_NS, paragraph_nodes, node_text
 from tools.notice_builder.core import service as service_module
 from tools.notice_builder.template_config import default_template_config, template_configs, template_config_for_path
 
@@ -387,12 +387,38 @@ def test_notice_number_can_be_left_blank(tmp_path,service,config):
     output=tmp_path/"out"
     preview=service.preview(data,configured,output,0,tmp_path/"preview")
     preview_text=all_text(preview.path.read_bytes())
-    assert "Số: /TB-ĐKĐĐ" in preview_text and "None" not in preview_text
+    assert f"Số: {BLANK_NOTICE_NUMBER}/TB-ĐKĐĐ" in preview_text and "None" not in preview_text
     result=service.generate(data,configured,output,service.approve(preview))
     assert result["success"]==1 and result["entries"][0].number is None
     assert "để trống số thông báo theo cấu hình" in result["entries"][0].detail
     generated=next(output.glob("*.docx"))
-    assert "Số: /TB-ĐKĐĐ" in all_text(generated.read_bytes())
+    assert f"Số: {BLANK_NOTICE_NUMBER}/TB-ĐKĐĐ" in all_text(generated.read_bytes())
+
+
+def test_blank_notice_number_preserves_paragraph_and_run_format(service,config,tmp_path):
+    row=workbook(tmp_path/"src.xlsx",[("HỘ A",1,1,20,None)]).records[0]
+    payload=service.template.render(service.values(row,replace(config,include_notice_number=False),None))
+    with ZipFile(default_template_path()) as archive:
+        source=minidom.parseString(archive.read("word/document.xml"))
+    with ZipFile(BytesIO(payload)) as archive:
+        rendered=minidom.parseString(archive.read("word/document.xml"))
+    try:
+        source_paragraph=next(p for p in source.getElementsByTagNameNS(WORD_NS,"p")
+                              if "{{SO_TB}}" in "".join(node_text(n) for n in paragraph_nodes(p)))
+        rendered_paragraph=next(p for p in rendered.getElementsByTagNameNS(WORD_NS,"p")
+                                if BLANK_NOTICE_NUMBER in "".join(node_text(n) for n in paragraph_nodes(p)))
+        source_run=next(r for r in source_paragraph.getElementsByTagNameNS(WORD_NS,"r")
+                        if "{{SO_TB}}" in "".join(node_text(n) for n in r.getElementsByTagNameNS(WORD_NS,"t")))
+        rendered_run=next(r for r in rendered_paragraph.getElementsByTagNameNS(WORD_NS,"r")
+                          if BLANK_NOTICE_NUMBER in "".join(node_text(n) for n in r.getElementsByTagNameNS(WORD_NS,"t")))
+        source_ppr=source_paragraph.getElementsByTagNameNS(WORD_NS,"pPr")
+        rendered_ppr=rendered_paragraph.getElementsByTagNameNS(WORD_NS,"pPr")
+        source_rpr=source_run.getElementsByTagNameNS(WORD_NS,"rPr")
+        rendered_rpr=rendered_run.getElementsByTagNameNS(WORD_NS,"rPr")
+        assert [node.toxml() for node in rendered_ppr] == [node.toxml() for node in source_ppr]
+        assert [node.toxml() for node in rendered_rpr] == [node.toxml() for node in source_rpr]
+    finally:
+        source.unlink(); rendered.unlink()
 
 
 @pytest.mark.parametrize("failure",["write","render","exists","race"])

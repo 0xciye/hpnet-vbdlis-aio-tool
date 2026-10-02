@@ -10,6 +10,7 @@ from .fields import missing_required, REQUIRED_TOKENS
 WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 TOKEN = re.compile(r"\{\{([A-Z_0-9]+)\}\}")
 TEXT_PART = re.compile(r"word/(document|header[0-9]+|footer[0-9]+|footnotes|endnotes)\.xml$")
+BLANK_NOTICE_NUMBER = "\u2007" * 6
 
 
 def paragraph_nodes(paragraph):
@@ -34,32 +35,11 @@ def replace_span(nodes, start, end, replacement):
         text = node_text(node); stop = position + len(text)
         if position < end and stop > start:
             left = max(0, start - position); right = min(len(text), end - position)
-            if replacement == "\t" and not inserted:
-                # A Word tab reserves visual width while remaining absent from
-                # plain-text extraction (and therefore keeps legacy logs/tests
-                # reading "Số: /TB-…" intact). The tab lives beside w:t under
-                # the same run so its font/paragraph formatting is preserved.
-                parent = node.parentNode
-                left_text, right_text = text[:left], text[right:]
-                if left_text:
-                    left_node = node.ownerDocument.createElementNS(WORD_NS, "w:t")
-                    left_node.setAttribute("xml:space", "preserve")
-                    left_node.appendChild(node.ownerDocument.createTextNode(left_text))
-                    parent.insertBefore(left_node, node)
-                tab = node.ownerDocument.createElementNS(WORD_NS, "w:tab")
-                parent.insertBefore(tab, node)
-                if right_text:
-                    right_node = node.ownerDocument.createElementNS(WORD_NS, "w:t")
-                    right_node.setAttribute("xml:space", "preserve")
-                    right_node.appendChild(node.ownerDocument.createTextNode(right_text))
-                    parent.insertBefore(right_node, node)
-                parent.removeChild(node)
-            else:
-                new_text = text[:left] + (replacement if not inserted else "") + text[right:]
-                for child in list(node.childNodes):
-                    node.removeChild(child)
-                node.appendChild(node.ownerDocument.createTextNode(new_text))
-                node.setAttribute("xml:space", "preserve")
+            new_text = text[:left] + (replacement if not inserted else "") + text[right:]
+            for child in list(node.childNodes):
+                node.removeChild(child)
+            node.appendChild(node.ownerDocument.createTextNode(new_text))
+            node.setAttribute("xml:space", "preserve")
             inserted = True
         position = stop
 
@@ -129,12 +109,10 @@ class WordTemplate:
                                 joined = "".join(node_text(n) for n in nodes)
                         for match in reversed(list(TOKEN.finditer(joined))):
                             replacement = str(values.get(match[1], ""))
-                            # Keep the original run's font/size/paragraph geometry when
-                            # Số TB is intentionally left blank. A Word tab reserves
-                            # room for a handwritten 4–5 digit number without adding
-                            # collapsible spaces or changing the paragraph style.
+                            # Six figure spaces reserve exactly six digit-width slots
+                            # while keeping the original run and paragraph formatting.
                             if match[1] == "SO_TB" and not replacement.strip():
-                                replacement = "\t"
+                                replacement = BLANK_NOTICE_NUMBER
                             replace_span(nodes, match.start(), match.end(), replacement)
                             changed = True
                         if "{{" in "".join(node_text(n) for n in paragraph_nodes(p)):

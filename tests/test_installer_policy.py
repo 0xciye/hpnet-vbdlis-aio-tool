@@ -22,6 +22,10 @@ def test_installer_targets_program_files_and_the_real_launcher():
     assert "${AtLeastWin10}" in script
     assert "${RunningX64}" in script
     assert "_internal" not in script.split("CreateShortcut", 1)[1]
+    assert "MUI_FINISHPAGE_RUN" not in script
+
+    inno = (ROOT / "installer/setup.iss").read_text(encoding="utf-8")
+    assert "postinstall skipifsilent runasoriginaluser" in inno
 
 
 def test_installer_build_validates_inputs_and_generates_sha256():
