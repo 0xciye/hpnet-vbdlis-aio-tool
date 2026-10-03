@@ -50,6 +50,6 @@ def template_config_for_path(path: str | Path) -> TemplateConfig:
     return TemplateConfig(
         "CUSTOM", "Mẫu tùy chọn", candidate.name,
         required_fields=tuple(REQUIRED_TOKENS),
-        user_fields=tuple(REQUIRED_COMMON),
+        user_fields=("TEN_XA", "DIA_DIEM", *REQUIRED_COMMON),
         optional_fields=tuple(OPTIONAL_COMMON),
     )

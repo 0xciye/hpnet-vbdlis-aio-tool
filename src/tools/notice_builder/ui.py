@@ -216,7 +216,8 @@ class MainWindow(QMainWindow):
         form.addRow(self.template_static_note)
         config=template_config_for_path(self.template.text())
         form.addRow(QLabel("NỘI DUNG BẮT BUỘC TRONG MẪU WORD"))
-        available_fields={**REQUIRED_COMMON, **OPTIONAL_COMMON}
+        available_fields={"TEN_XA":FIELD_LABELS["TEN_XA"], "DIA_DIEM":FIELD_LABELS["DIA_DIEM"],
+                          **REQUIRED_COMMON, **OPTIONAL_COMMON}
         for key,label in available_fields.items():
             if key==next(iter(OPTIONAL_COMMON)):
                 derived_note=QLabel("Diện tích sử dụng chung tự động bằng Diện tích của từng thửa; không cần nhập.")

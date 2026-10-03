@@ -623,6 +623,18 @@ def test_ui_standalone_and_config_restore(app,tmp_path,monkeypatch,config):
     restored.close(); app.processEvents()
 
 
+def test_ui_exposes_required_commune_and_place_for_custom_template(app,tmp_path,monkeypatch):
+    from tools.notice_builder.ui import MainWindow
+    monkeypatch.setenv("APPDATA",str(tmp_path/"profile"))
+    window=MainWindow()
+    window.template.setText(str(tmp_path/"custom.docx"))
+    assert not window.template_inputs["TEN_XA"].isHidden()
+    assert not window.template_inputs["DIA_DIEM"].isHidden()
+    assert window.template_field_labels["TEN_XA"].text()=="Tên xã *"
+    assert window.template_field_labels["DIA_DIEM"].text()=="Địa điểm *"
+    window.close()
+
+
 def test_ui_confirmation_cancel_then_accept(app,tmp_path,monkeypatch,config,service):
     from dataclasses import asdict
     from PySide6.QtCore import QEventLoop,QTimer
@@ -939,6 +951,24 @@ def test_template_configuration_keeps_mau_22_default_and_values_in_one_source():
     python_source="\n".join(path.read_text(encoding="utf-8") for path in source_root.rglob("*.py")
                             if "tests" not in path.parts)
     assert "MAO ĐIỀN" not in python_source and "Mao Điền" not in python_source
+
+
+def test_custom_template_requires_editable_commune_and_place_values(tmp_path,service,config):
+    custom=tmp_path/"custom-notice.docx"
+    custom.write_bytes(default_template_path().read_bytes())
+    custom_service=NoticeService(custom,service.legal)
+    template_config=custom_service.template_config
+    assert template_config.user_fields[:2]==("TEN_XA","DIA_DIEM")
+    assert {"TEN_XA","DIA_DIEM"}<=set(custom_service.required_user_fields)
+
+    row=workbook(tmp_path/"custom-source.xlsx",[("HỘ A",1,1,100,None)]).records[0]
+    custom_fields={**config.template_fields,
+                   **{key:f"GIÁ TRỊ {key}" for key in REQUIRED_COMMON},
+                   "TEN_XA":"XÃ THỬ","DIA_DIEM":"Địa điểm thử"}
+    values=custom_service.values(row,replace(config,template_fields=custom_fields),100)
+    output=custom_service.template.render(values)
+    text=all_text(output)
+    assert "XÃ THỬ" in text and "Địa điểm thử" in text and "{{" not in text
 
 
 def cam_giang_household(path):
