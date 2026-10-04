@@ -43,6 +43,7 @@ HÌNH: assets/launcher-overview.png | Màn hình chính: trạng thái bản quy
 - Bấm nút “Bản quyền · Chưa kích hoạt” hoặc “Bản quyền · Còn …” ở đầu launcher để mở cửa sổ bản quyền.
 - Dán nguyên mã đã nhận qua email/trang thanh toán, không thêm dấu cách ở đầu hoặc cuối, rồi chọn Kích hoạt.
 - Khi thành công, launcher đổi sang “Bản quyền · Còn X ngày”, “Còn X giờ” hoặc “Vĩnh viễn”. Bấm lại nút này để xem chi tiết.
+- Với gói theo thời hạn, thời gian sử dụng chỉ bắt đầu tính từ lần kích hoạt thành công đầu tiên trên launcher; trước đó tài khoản web không hiển thị đếm ngược.
 - Mỗi mã mặc định dùng cho 1 máy. Khi đổi máy, liên hệ hỗ trợ để đặt lại khóa máy cũ.
 - Khi mạng tạm mất, license đã xác minh có thể tiếp tục dùng offline trong thời hạn được cấp.
 - Key HPNet riêng chỉ mở nhóm công cụ HPNet; key VBDLIS riêng chỉ mở nhóm công cụ chuẩn bị dữ liệu VBDLIS; key AIO mở đầy đủ theo gói đã mua.
@@ -51,7 +52,7 @@ HÌNH: assets/launcher-overview.png | Màn hình chính: trạng thái bản quy
 
 5. CÁC CÔNG CỤ HIỆN CÓ
 
-5.1. Tạo thông báo đất đai
+5.1. Tạo TBXN đất đai (Mẫu 22)
 - Đầu vào: Excel nguồn và mẫu Word.
 - Thực hiện: chọn sheet/dòng tiêu đề và phạm vi dòng cần xử lý; đối chiếu cột; nhập thông tin thông báo; kiểm tra dữ liệu; tạo một bản xem trước và xác nhận trước khi chạy hàng loạt.
 - Nếu Excel dùng ô gộp STT, tên/CCCD được lấy từ dòng đầu có dữ liệu trong cùng nhóm. Chỉ dòng có đủ tờ + thửa được tạo; dòng tổng diện tích được ghi nhận là bỏ qua.
@@ -59,7 +60,13 @@ HÌNH: assets/launcher-overview.png | Màn hình chính: trạng thái bản quy
 - Kết quả: file Word riêng theo từng hồ sơ cùng nhật ký dòng thành công/bỏ qua/lỗi.
 - Sau khi chạy xong, mở một vài file đầu/cuối và file có cảnh báo để kiểm tra tên, số tờ, số thửa, diện tích, xứ đồng và bố cục hai trang.
 
-5.2. Chuẩn bị hồ sơ VBDLIS
+5.2. Tạo DDK đất đai (Đơn đăng ký)
+- Đầu vào: Excel dữ liệu nguồn và mẫu Word Đơn đăng ký có sẵn trong công cụ.
+- Thực hiện: chọn file, trang tính và dòng tiêu đề; công cụ tự gợi ý cột cho từng mục, bạn đối chiếu lại rồi tạo bản xem trước.
+- Kết quả: một file Word Đơn đăng ký cho từng thửa đất, cùng nhật ký dòng thành công/bỏ qua/lỗi.
+- Chỉ dòng có đủ tờ + thửa mới được tạo. Mở vài file đầu/cuối để kiểm tra họ tên, CCCD, tờ, thửa và diện tích trước khi dùng.
+
+5.3. Chuẩn bị hồ sơ VBDLIS
 - Đầu vào: Excel dữ liệu nguồn.
 - Tab 1 Dữ liệu: chọn file Excel, trang tính và đúng dòng tiêu đề rồi bấm Đọc dữ liệu. Dòng tiêu đề là dòng có tên cột, không phải dòng dữ liệu đầu tiên.
 HÌNH: assets/vbdlis/tab_1.png | Tab 1 — chọn file, trang tính, dòng tiêu đề và đọc bảng xem trước.
@@ -78,36 +85,36 @@ HÌNH: assets/vbdlis/tab_5.png | Tab 5 — kiểm tra, xem trước cảnh báo 
 - Sau khi tạo xong một file, có thể chọn file nguồn tiếp theo và chạy lại từ Tab 1; không cần đóng ứng dụng.
 - Kết quả: Excel theo biểu mẫu VBDLIS và báo cáo kiểm tra nếu tùy chọn xuất báo cáo được bật.
 
-5.3. Kiểm tra dữ liệu upload VBDLIS
+5.4. Kiểm tra dữ liệu upload VBDLIS
 - Đầu vào: Excel upload, tùy chọn Excel nguồn, thư mục TBXN và DDK.
 - Thực hiện: ánh xạ tờ/thửa/chủ hộ/tài liệu, kiểm tra đầu vào rồi Validate Data.
 - Kết quả: READY_TO_UPLOAD, NEED_SIGNATURE, MISSING_OR_INVALID, DOCUMENT_COMPLETE, báo cáo tổng hợp và validation.log.
 - READY_TO_UPLOAD chỉ chứa hồ sơ đủ dữ liệu, đủ tài liệu và đạt điều kiện chữ ký. NEED_SIGNATURE là hồ sơ đã có tài liệu nhưng còn thiếu chữ ký; không trộn hai trạng thái này.
 
-5.4. Kiểm tra thửa đất trùng
+5.5. Kiểm tra thửa đất trùng
 - Chọn Excel, xác định cột tờ và thửa, quét xem trước.
 - Chỉ xác nhận xử lý sau khi danh sách trùng đã đúng.
 
-5.5. Đặt tên hồ sơ tự động
+5.6. Đặt tên hồ sơ tự động
 - Chọn Excel và thư mục file nguồn.
 - Ánh xạ họ tên, số tờ, số thửa; xem trước rồi sao chép sang thư mục đích.
 
-5.6. Làm sạch tệp PDF
+5.7. Làm sạch tệp PDF
 - Chọn thư mục PDF và quy tắc hậu tố.
 - Quét/Xem trước trước khi xác nhận đổi tên hoặc chuyển file không dùng đến vào Thùng rác.
 
-5.7. PDF Downloader
+5.8. PDF Downloader
 - Chọn phạm vi văn bản đi, bộ lọc, quy tắc tên PDF và thư mục lưu.
 - Bấm bắt đầu, đăng nhập VNeID trong Edge khi được yêu cầu.
 - Kiểm tra PDF tải về, CSV đối soát và nhật ký.
 - Không đóng cửa sổ Edge do phần mềm mở trong khi đang quét. Nếu đăng nhập hết hạn, đăng nhập lại bằng VNeID rồi tiếp tục theo thông báo.
 
-5.8. Upload Dự Thảo
+5.9. Upload Dự Thảo
 - Chọn thư mục Word, nhập trích yếu và người duyệt.
 - Chạy kiểm tra trước; chỉ xác nhận tải lên sau khi danh sách đúng.
 - Đối chiếu tên file, trích yếu và người duyệt trong màn hình xác nhận. Khi một file lỗi, đọc nhật ký trước khi chạy lại để tránh tạo bản trùng.
 
-5.9. Duyệt Dự Thảo
+5.10. Duyệt Dự Thảo
 - Nhập 1 hoặc nhiều trích yếu cần tìm.
 - Kiểm tra danh sách văn bản và người nhận, sau đó xác nhận chuyển duyệt.
 - Khi nhập nhiều trích yếu, mỗi trích yếu là một điều kiện cần dò. Luôn xem danh sách khớp thực tế trước khi xác nhận, không dựa riêng vào tổng số kết quả.
@@ -120,9 +127,18 @@ HÌNH: assets/vbdlis/tab_5.png | Tab 5 — kiểm tra, xem trước cảnh báo 
 - Nhập tên, số điện thoại, email nhận mã và số lượng key.
 - Mỗi key mặc định dành cho một máy. Nếu mua nhiều máy, tăng số lượng key thay vì dùng chung một key.
 - Quét QR trong 10 phút, chuyển đúng số tiền và giữ nguyên nội dung.
+- Có thể đăng nhập bằng Google (nút đăng nhập trên website) để đơn hàng và license được gắn vào tài khoản của bạn; khi đăng nhập, ô “Mã giới thiệu” (không bắt buộc) xuất hiện ở trang mua. Mã giới thiệu chỉ để ghi nhận, không đổi giá.
 - Khi SePay xác nhận, key hiển thị trên trang kết quả và được gửi qua email.
 - Giữ lại hóa đơn chuyển khoản và license key để được hỗ trợ nhanh.
 - Nếu đã thanh toán nhưng chưa nhận email, kiểm tra Spam/Quảng cáo rồi mở lại trang thanh toán. Không chuyển khoản lần hai trước khi liên hệ hỗ trợ.
+
+6.1. Tài khoản khách hàng trên website
+
+- Đăng nhập bằng Google tại https://ciyetools.me để mở trang tài khoản.
+- Tổng quan: license, đơn hàng gần đây và mã giới thiệu của bạn (bấm Sao chép để chia sẻ).
+- Giấy phép: xem trạng thái, thời hạn và số máy đã kích hoạt của từng license.
+- Đơn hàng: xem lại các đơn đã thanh toán và key đã cấp.
+- Hồ sơ: thông tin tài khoản Google. Đơn mua trước khi đăng nhập (khách vãng lai) vẫn dùng bình thường bằng key nhận qua email.
 
 7. CẬP NHẬT PHẦN MỀM
 
