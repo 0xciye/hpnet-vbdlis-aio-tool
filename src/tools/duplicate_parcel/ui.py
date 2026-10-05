@@ -35,8 +35,10 @@ class MainWindow(QMainWindow):
 
     def _build(self):
         root = QWidget(); box = QVBoxLayout(root); box.setContentsMargins(24, 20, 24, 20); box.setSpacing(12)
-        title = QLabel("KIỂM TRA & LÀM SẠCH THỬA TRÙNG"); title.setObjectName("pageTitle"); box.addWidget(title)
-        box.addWidget(QLabel("Tách hộ bằng dòng Tổng DT; mọi dòng cùng Số tờ + Số thửa bị trùng, kể cả khác hộ, sẽ được chọn clear sau khi xem trước và xác nhận."))
+        title = QLabel("Kiểm tra & làm sạch thửa trùng"); title.setObjectName("pageTitle"); box.addWidget(title)
+        intro = QLabel("Dòng trùng Số tờ + Số thửa (kể cả khác hộ) chỉ bị clear sau khi bạn xem trước và xác nhận.")
+        intro.setObjectName("muted"); intro.setWordWrap(True); intro.setToolTip("Hộ được tách bằng dòng Tổng DT.")
+        box.addWidget(intro)
         form = QFormLayout(); self.source = QLineEdit(); browse = QPushButton("Chọn…"); browse.clicked.connect(self.browse)
         row = QHBoxLayout(); row.addWidget(self.source, 1); row.addWidget(browse); form.addRow("File Excel", row)
         self.sheet = QComboBox(); form.addRow("Sheet", self.sheet)
@@ -52,7 +54,7 @@ class MainWindow(QMainWindow):
             self.columns[key] = edit; form.addRow(label, edit)
         self.start = QSpinBox(); self.start.setRange(1, 1_048_576); self.start.setValue(4); form.addRow("Dòng bắt đầu", self.start)
         box.addLayout(form)
-        actions = QHBoxLayout(); self.scan_button = QPushButton("QUÉT & XEM TRƯỚC"); self.scan_button.clicked.connect(self.scan_file)
+        actions = QHBoxLayout(); self.scan_button = QPushButton("Quét và xem trước"); self.scan_button.clicked.connect(self.scan_file)
         self.report_button = QPushButton("Xuất báo cáo"); self.report_button.clicked.connect(self.export); self.report_button.setEnabled(False)
         self.apply_button = QPushButton("Áp dụng làm sạch"); self.apply_button.clicked.connect(self.apply); self.apply_button.setEnabled(False)
         actions.addWidget(self.scan_button); actions.addStretch(); actions.addWidget(self.report_button); actions.addWidget(self.apply_button); box.addLayout(actions)

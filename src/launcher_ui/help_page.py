@@ -80,7 +80,7 @@ class HelpPage(QWidget):
         home_button.clicked.connect(self.back_requested.emit)
         title_row.addWidget(home_button)
         box.addLayout(title_row)
-        description=QLabel("Chọn một mục bên trái để mở trang riêng. Tìm kiếm chỉ trong trang đang đọc.")
+        description=QLabel("Chọn một mục bên trái để đọc.")
         description.setWordWrap(True); description.setObjectName("muted"); box.addWidget(description)
         search_row=QHBoxLayout(); search_row.setSpacing(8)
         self.search=QLineEdit(); self.search.setPlaceholderText("Tìm trong trang này, ví dụ: số còn thiếu, ngày thông báo, nhật ký…")
@@ -147,7 +147,7 @@ class HelpPage(QWidget):
 
     @staticmethod
     def default_search_status():
-        return "Enter để tìm trong trang • Ctrl+F để nhập từ khóa • Có thể sao chép nội dung"
+        return "Ctrl+F để tìm • Enter để tìm tiếp"
 
     def select_chapter(self,item,previous=None):
         if not item: return

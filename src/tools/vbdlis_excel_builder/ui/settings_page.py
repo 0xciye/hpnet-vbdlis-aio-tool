@@ -65,12 +65,12 @@ class DocumentPatternEditor(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
-        description = QLabel(
-            "Mỗi tài liệu có pattern khi có GCN và pattern fallback khi chưa có GCN. "
-            "Tên được resolve theo từng dòng Excel và ghi vào Mục 49; ứng dụng không dò file trên ổ đĩa."
-        )
+        description = QLabel("Mỗi tài liệu có một mẫu tên khi có GCN và một mẫu khi chưa có GCN.")
         description.setWordWrap(True)
-        description.setProperty("info", True)
+        description.setProperty("hint", True)
+        description.setToolTip(
+            "Tên được tạo theo từng dòng Excel và ghi vào Mục 49; ứng dụng không dò file trên ổ đĩa."
+        )
         layout.addWidget(description)
 
         chips = QHBoxLayout()
@@ -128,7 +128,7 @@ class DocumentPatternEditor(QWidget):
             fallback_value = FilePatternResolver.resolve_pattern(fallback.text(), values) if fallback.text().strip() else "(bỏ qua)"
         except ValueError as exc:
             fallback_value = f"⚠ {exc}"
-        preview.setText(f"Preview có GCN: {primary_value}\nPreview chưa có GCN: {fallback_value}")
+        preview.setText(f"Có GCN: {primary_value}   •   Chưa có GCN: {fallback_value}")
 
     def add_document(self, document: DocumentTemplate) -> None:
         card_widget = QFrame()
@@ -149,7 +149,7 @@ class DocumentPatternEditor(QWidget):
         remove = QPushButton("Xóa")
         preview = QLabel()
         preview.setWordWrap(True)
-        preview.setProperty("info", True)
+        preview.setProperty("hint", True)
 
         grid.addWidget(enabled, 0, 0)
         grid.addWidget(required, 0, 1)
@@ -262,12 +262,9 @@ class SettingsPage(QWidget):
 
         # THÔNG TIN ĐỊA PHƯƠNG
         main_form.addWidget(_section_label("THÔNG TIN ĐỊA PHƯƠNG"))
-        custom_hint = QLabel(
-            "Bạn có thể nhập giá trị riêng trực tiếp vào các ô dưới đây. "
-            "Giá trị này sẽ được dùng cho toàn bộ dòng trong file Excel kết quả."
-        )
+        custom_hint = QLabel("Áp dụng cho mọi dòng trong file kết quả.")
         custom_hint.setWordWrap(True)
-        custom_hint.setProperty("info", True)
+        custom_hint.setProperty("hint", True)
         main_form.addWidget(custom_hint)
         self.commune_code = QLineEdit()
         self.commune_code.setPlaceholderText("VD: 00481")
@@ -285,19 +282,13 @@ class SettingsPage(QWidget):
         form1.addRow("Địa chỉ", self.address)
         self.prefix.setToolTip(
             "Chỉ được dùng khi một fallback có biến {{PREFIX}}, ví dụ Mục 2 hoặc tên tài liệu của thửa chưa có GCN. "
-            "Không ảnh hưởng Mục 2 và tên GCN/GT của thửa đã có GCN."
+            "Không ảnh hưởng Mục 2 và tên GCN/GT của thửa đã có GCN "
+            "(mặc định {{GCN}}-GCN.pdf / {{GCN}}-GT.pdf)."
         )
         self.prefix_label = QLabel("Tiền tố hồ sơ fallback")
         form1.addRow(self.prefix_label, self.prefix)
         form1.addRow("Loại chủ thể", self.entity_type)
         main_form.addLayout(form1)
-        prefix_hint = QLabel(
-            "Tiền tố chỉ ảnh hưởng các pattern có {{PREFIX}}. Với thửa đã có GCN, Mục 2 dùng trực tiếp số GCN "
-            "và tên file mặc định dùng {{GCN}}-GCN.pdf / {{GCN}}-GT.pdf."
-        )
-        prefix_hint.setWordWrap(True)
-        prefix_hint.setProperty("info", True)
-        main_form.addWidget(prefix_hint)
         main_form.addWidget(_hline())
 
         # VAI TRÒ & HỒ SƠ
@@ -360,7 +351,7 @@ class SettingsPage(QWidget):
         self.invalid_cccd = QComboBox()
         self.invalid_cccd.addItem("Giữ nguyên + cảnh báo", "keep")
         self.invalid_cccd.addItem("Dừng nếu không đủ 9 hoặc 12 số", "error")
-        self.skip_invalid_data = QCheckBox("Bỏ hộ thiếu dữ liệu bắt buộc; bỏ người có CCCD sai; ghi báo cáo đầy đủ")
+        self.skip_invalid_data = QCheckBox("Bỏ qua hộ/người có dữ liệu thiếu hoặc sai (ghi vào báo cáo)")
         self.skip_invalid_data.setChecked(True)
         self.skip_invalid_data.setToolTip("Thiếu họ tên/CCCD hoặc tờ/thửa/diện tích: bỏ cả hộ. CCCD/CMND có giá trị nhưng không đủ 9 hoặc 12 số: bỏ riêng người. Không kiểm tra ô trống bình thường ở dòng nối tiếp như một người/thửa mới.")
         self.invalid_cccd.setEnabled(False)
@@ -372,18 +363,19 @@ class SettingsPage(QWidget):
         form4.addRow("Chế độ GCN", self.gcn_mode)
         form4.addRow("CCCD bất thường", self.invalid_cccd)
         form4.addRow("Tự động bỏ qua", self.skip_invalid_data)
-        gender_note = QLabel("Tự động từ CCCD 12 số: số thứ 4 là 0/2 → Nam, 1/3 → Nữ.\nCMND 9 số, số khác hoặc CCCD không đủ 12 chữ số → để trống.")
-        gender_note.setWordWrap(True)
-        gender_note.setProperty("info", True)
+        gender_note = QLabel("Tự tính từ CCCD 12 số")
+        gender_note.setProperty("hint", True)
+        gender_note.setToolTip("Số thứ 4 là 0/2 → Nam, 1/3 → Nữ.\nCMND 9 số, số khác hoặc CCCD không đủ 12 chữ số → để trống.")
         form4.addRow("Giới tính (Mục 10)", gender_note)
         main_form.addLayout(form4)
         main_form.addWidget(_hline())
 
         # TÙY CHỌN XỬ LÝ
         main_form.addWidget(_section_label("TÙY CHỌN XỬ LÝ"))
-        self.household_mode = QCheckBox("File có cấu trúc hộ gia đình (dòng STT bắt đầu hộ)")
+        self.household_mode = QCheckBox("File có cấu trúc hộ gia đình")
         self.household_mode.setChecked(True)
-        self.normalize_names = QCheckBox("Chuẩn hóa họ tên: sửa dấu, bỏ khoảng trắng thừa, IN HOA")
+        self.household_mode.setToolTip("Dòng có STT bắt đầu một hộ mới; các dòng STT trống là thành viên.")
+        self.normalize_names = QCheckBox("Chuẩn hóa họ tên (sửa dấu, bỏ khoảng trắng thừa, IN HOA)")
         self.normalize_names.setChecked(True)
         self.normalize_cccd = QCheckBox("Chuẩn hóa CCCD và giữ số 0 đầu (luôn bật)")
         self.normalize_cccd.setChecked(True)

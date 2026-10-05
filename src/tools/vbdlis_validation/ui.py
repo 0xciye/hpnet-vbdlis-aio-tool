@@ -89,10 +89,11 @@ class MainWindow(QMainWindow):
         title.setObjectName("pageTitle")
         layout.addWidget(title)
         intro = QLabel(
-            "Kiểm tra Excel VBDLIS và TBXN/DDK theo từng hộ, từng thửa; có thể đối chiếu thêm Excel nguồn. "
-            "Không sửa hoặc di chuyển file gốc."
+            "Đối chiếu Excel VBDLIS với TBXN/DDK theo từng thửa. File gốc không bị sửa."
         )
         intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        intro.setToolTip("Kiểm tra theo từng hộ, từng thửa; có thể đối chiếu thêm Excel nguồn. File gốc không bị sửa hoặc di chuyển.")
         layout.addWidget(intro)
 
         inputs = QGroupBox("1. Chọn dữ liệu")
@@ -170,13 +171,15 @@ class MainWindow(QMainWindow):
         signature_layout = QVBoxLayout(signature_box)
         self.separate_unsigned = QCheckBox("Tách các thửa chưa ký số khỏi file dữ liệu đã đủ tài liệu")
         self.separate_unsigned.setChecked(False)
-        signature_layout.addWidget(QLabel("Mặc định giữ các dòng đã đủ TBXN + DDK trong file ĐỦ TÀI LIỆU (khuyến nghị)."))
+        signature_note = QLabel("Mặc định: giữ dòng đủ TBXN + DDK trong file ĐỦ TÀI LIỆU.")
+        signature_note.setObjectName("muted")
+        signature_layout.addWidget(signature_note)
         signature_layout.addWidget(self.separate_unsigned)
         layout.addWidget(signature_box)
 
         actions = QHBoxLayout()
         self.preview_button = QPushButton("KIỂM TRA ĐẦU VÀO")
-        self.validate_button = QPushButton("KIỂM TRA & PHÂN LOẠI (VALIDATE DATA)")
+        self.validate_button = QPushButton("Kiểm tra và phân loại")
         self.preview_button.clicked.connect(self.preview_inputs)
         self.validate_button.clicked.connect(self.validate_data)
         actions.addWidget(self.preview_button); actions.addWidget(self.validate_button); actions.addStretch()

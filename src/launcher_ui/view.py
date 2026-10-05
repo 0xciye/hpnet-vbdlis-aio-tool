@@ -200,7 +200,7 @@ class LauncherView(QWidget):
         self.theme_combo.currentIndexChanged.connect(lambda index: hub.set_theme_mode("dark" if index == 1 else "light")); theme_row.addWidget(self.theme_combo); theme_row.addStretch(1); page.addLayout(theme_row)
         self.eyebrow=label("BỘ CÔNG CỤ XỬ LÝ HỒ SƠ","eyebrow"); page.addWidget(self.eyebrow)
         self.heading=label("Chọn công cụ. Bắt đầu công việc.","pageTitle"); page.addWidget(self.heading)
-        self.description=label("Chuẩn bị hồ sơ, kiểm tra dữ liệu và làm việc với HPNet trong các cửa sổ riêng.","muted"); page.addWidget(self.description)
+        self.description=label("Mỗi công cụ mở trong cửa sổ riêng.","muted"); page.addWidget(self.description)
         category_row=QHBoxLayout(); category_row.setSpacing(8); category_row.setContentsMargins(0,4,0,4)
         for key,text,symbol in (("all","Tất cả công cụ","grid"),("prepare","Chuẩn bị hồ sơ","folder"),
                                 ("hpnet","Làm việc với HPNet","approve"),("help","Hướng dẫn sử dụng","help")):

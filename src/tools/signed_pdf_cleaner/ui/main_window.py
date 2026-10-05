@@ -205,15 +205,15 @@ class MainWindow(QMainWindow):
         self.table.setHorizontalHeaderLabels(headers)
         self.table.setColumnHidden(1, orphan_only)
         if orphan_only:
-            self.suffix_hint.setText("Ví dụ nhập .signed.pdf: A.signed.pdf → A.pdf. Chỉ bỏ .signed, luôn giữ định dạng .pdf và không xóa file nào.")
+            self.suffix_hint.setText("VD: A.signed.pdf → A.pdf. Không xóa file nào.")
             self.btn_scan.setText("Quét file cần xóa hậu tố")
             self.btn_process.setText("Xóa hậu tố")
         elif mode == TARGET_PAIRS:
-            self.suffix_hint.setText("Chỉ tìm theo cặp. Ví dụ: xóa A.pdf, sau đó đổi A.signed.pdf thành A.pdf.")
+            self.suffix_hint.setText("Chỉ xử lý theo cặp: xóa A.pdf, đổi A.signed.pdf thành A.pdf.")
             self.btn_scan.setText("Quét cặp file")
             self.btn_process.setText("Xóa file cũ và đổi tên")
         else:
-            self.suffix_hint.setText("Xử lý cả cặp file và file ký đơn độc. Có thể nhập nhiều hậu tố, cách nhau bằng dấu phẩy.")
+            self.suffix_hint.setText("Xử lý cả cặp file và file ký đơn độc. Nhiều hậu tố: cách nhau bằng dấu phẩy.")
             self.btn_scan.setText("Quét / Xem trước")
             self.btn_process.setText("Thực hiện xử lý")
 

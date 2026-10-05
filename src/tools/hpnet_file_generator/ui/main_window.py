@@ -90,7 +90,7 @@ class MainWindow(QMainWindow):
         
         # File selector
         h1 = QHBoxLayout()
-        h1.addWidget(QLabel("File Excel:"))
+        h1.addWidget(QLabel("File Excel"))
         self.txt_excel = QLineEdit()
         self.txt_excel.setReadOnly(True)
         h1.addWidget(self.txt_excel)
@@ -103,8 +103,8 @@ class MainWindow(QMainWindow):
         form = QFormLayout()
         self.cmb_sheet = QComboBox()
         self.spin_header = QLineEdit("1")
-        form.addRow("Sheet:", self.cmb_sheet)
-        form.addRow("Dòng bắt đầu tiêu đề:", self.spin_header)
+        form.addRow("Trang tính", self.cmb_sheet)
+        form.addRow("Dòng tiêu đề", self.spin_header)
         layout.addLayout(form)
         
         btn_load = QPushButton("Đọc dữ liệu Excel")
@@ -122,7 +122,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(tab)
         
         h1 = QHBoxLayout()
-        h1.addWidget(QLabel("Thư mục File Nguồn:"))
+        h1.addWidget(QLabel("Thư mục file nguồn"))
         self.txt_source_dir = QLineEdit()
         self.txt_source_dir.setReadOnly(True)
         h1.addWidget(self.txt_source_dir)
@@ -131,7 +131,9 @@ class MainWindow(QMainWindow):
         h1.addWidget(btn_browse)
         layout.addLayout(h1)
         
-        layout.addWidget(QLabel("Chỉ lấy họ tên để đối chiếu. Ví dụ: 1.Nguyễn Thị Hảo_0001.pdf → Nguyễn Thị Hảo"))
+        name_hint = QLabel("Chỉ lấy họ tên để đối chiếu (VD: 1.Nguyễn Thị Hảo_0001.pdf → Nguyễn Thị Hảo)")
+        name_hint.setObjectName("muted")
+        layout.addWidget(name_hint)
         
         btn_scan = QPushButton("Quét thư mục")
         btn_scan.clicked.connect(self.scan_source)
@@ -142,7 +144,7 @@ class MainWindow(QMainWindow):
         self.tbl_source.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(self.tbl_source)
         
-        self.tabs.addTab(tab, "2. File Nguồn")
+        self.tabs.addTab(tab, "2. File nguồn")
         
     def setup_tab_match(self):
         tab = QWidget()
@@ -154,13 +156,13 @@ class MainWindow(QMainWindow):
         self.cmb_map_parcel = QComboBox()
         self.cmb_map_stt = QComboBox()
         
-        form.addRow("Cột Họ Tên (Bắt buộc):", self.cmb_map_name)
-        form.addRow("Cột Số Tờ (Bắt buộc):", self.cmb_map_sheet)
-        form.addRow("Cột Số Thửa (Bắt buộc):", self.cmb_map_parcel)
-        form.addRow("Cột STT / Khóa phụ:", self.cmb_map_stt)
+        form.addRow("Cột Họ tên *", self.cmb_map_name)
+        form.addRow("Cột Số tờ *", self.cmb_map_sheet)
+        form.addRow("Cột Số thửa *", self.cmb_map_parcel)
+        form.addRow("Cột STT / khóa phụ", self.cmb_map_stt)
         layout.addLayout(form)
         
-        btn_match = QPushButton("Phân tích Match")
+        btn_match = QPushButton("Đối chiếu file với Excel")
         btn_match.clicked.connect(self.run_match)
         layout.addWidget(btn_match)
         
@@ -172,7 +174,7 @@ class MainWindow(QMainWindow):
         self.tbl_match.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(self.tbl_match)
         
-        self.tabs.addTab(tab, "3. Ánh xạ & Match")
+        self.tabs.addTab(tab, "3. Đối chiếu")
         
     def setup_tab_output(self):
         tab = QWidget()
@@ -183,10 +185,10 @@ class MainWindow(QMainWindow):
         self.txt_prefix = QLineEdit(self.config.prefix)
         self.txt_template = QLineEdit(self.config.template)
         
-        form.addRow("Mã ĐVHC:", self.txt_ma_dvhc)
-        form.addRow("Prefix:", self.txt_prefix)
-        form.addRow("Template Tên:", self.txt_template)
-        form.addRow("Hậu tố hồ sơ:", QLabel("DDK (cố định)"))
+        form.addRow("Mã ĐVHC", self.txt_ma_dvhc)
+        form.addRow("Tiền tố", self.txt_prefix)
+        form.addRow("Mẫu tên file", self.txt_template)
+        form.addRow("Hậu tố hồ sơ", QLabel("DDK (cố định)"))
         
         h1 = QHBoxLayout()
         self.txt_out_dir = QLineEdit()
@@ -195,21 +197,22 @@ class MainWindow(QMainWindow):
         btn_browse = QPushButton("Chọn...")
         btn_browse.clicked.connect(self.browse_out)
         h1.addWidget(btn_browse)
-        form.addRow("Thư mục Output:", h1)
+        form.addRow("Thư mục lưu", h1)
         
         layout.addLayout(form)
         
-        lbl_hint = QLabel("Placeholders: {PREFIX}, {MA_DVHC}, {SO_TO}, {SO_THUA}, {HAU_TO}, {HO_TEN}, {STT}, {SOURCE_NAME}")
+        lbl_hint = QLabel("Biến dùng được: {PREFIX}, {MA_DVHC}, {SO_TO}, {SO_THUA}, {HAU_TO}, {HO_TEN}, {STT}, {SOURCE_NAME}")
+        lbl_hint.setObjectName("muted")
         layout.addWidget(lbl_hint)
         layout.addStretch()
         
-        self.tabs.addTab(tab, "4. Tên File & Output")
+        self.tabs.addTab(tab, "4. Tên file và nơi lưu")
         
     def setup_tab_generate(self):
         tab = QWidget()
         layout = QVBoxLayout(tab)
         
-        btn_plan = QPushButton("1. Xem trước (Preview Action Plan)")
+        btn_plan = QPushButton("1. Xem trước")
         btn_plan.clicked.connect(self.build_action_plan)
         layout.addWidget(btn_plan)
         
@@ -220,7 +223,7 @@ class MainWindow(QMainWindow):
         self.tbl_plan.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(self.tbl_plan)
         
-        self.lbl_stats = QLabel("Thống kê...")
+        self.lbl_stats = QLabel("Chưa có kết quả xem trước.")
         layout.addWidget(self.lbl_stats)
         
         self.progress = QProgressBar()
@@ -232,11 +235,11 @@ class MainWindow(QMainWindow):
         self.btn_report.clicked.connect(self.export_report)
         layout.addWidget(self.btn_report)
         
-        btn_run = QPushButton("2. Tạo File")
+        btn_run = QPushButton("2. Tạo file")
         btn_run.clicked.connect(self.run_generation)
         layout.addWidget(btn_run)
         
-        self.tabs.addTab(tab, "5. Kiểm tra & Tạo")
+        self.tabs.addTab(tab, "5. Kiểm tra và tạo")
         
     def browse_excel(self):
         file, _ = QFileDialog.getOpenFileName(self, "Chọn file Excel", "", "Excel Files (*.xlsx *.xls)")
