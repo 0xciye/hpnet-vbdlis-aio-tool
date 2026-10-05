@@ -50,6 +50,8 @@ GUIDANCE = {
     "SUMMARY_ROW_SKIPPED": ("Đã bỏ qua dòng tổng hợp", "Không tạo người hoặc thửa từ dòng tổng; đây không phải lỗi.", "Không cần sửa nếu đây là Tổng DT/Tổng cộng. Không dùng số tổng thay cho diện tích từng thửa."),
     "DUPLICATE_PARCEL_REMOVED": ("Đã bỏ một dòng thửa trùng hoàn toàn", "Giữ một thửa trong cùng hộ, không nhân đôi kết quả.", "Đối chiếu tờ/thửa, diện tích, vị trí và giấy chứng nhận; không cần sửa nếu dòng thực sự trùng."),
     "DUPLICATE_PERSON_ROW_MERGED": ("Một người lặp lại ở nhiều dòng thửa", "Chỉ giữ một người trong hộ nhưng vẫn giữ đủ các thửa; đây không phải lỗi.", "Không cần sửa nếu nguồn cố ý lặp tên người cho từng thửa; hãy kiểm tra CCCD nếu đây là hai người khác nhau trùng tên."),
+    "DUPLICATE_PARCEL_ACROSS_HOUSEHOLDS": ("Cùng chủ hộ, cùng thửa lặp ở hai hộ", "Chỉ giữ dòng đầu; TBXN cũng chỉ tạo một thông báo cho thửa này.", "Xóa dòng lặp trong file nguồn nếu chủ hộ bị ghi hai lần."),
+    "PARCEL_CONFLICT_ACROSS_HOUSEHOLDS": ("Một tờ/thửa nằm ở nhiều hộ khác nhau", "Không xuất thửa này vì công cụ TBXN cũng không tạo thông báo cho thửa trùng.", "Đối chiếu bản đồ, sửa số tờ/thửa đúng cho từng hộ rồi chạy lại cả VBDLIS và TBXN."),
     "GCN_CONFLICT": ("Cùng tờ/thửa có thông tin giấy chứng nhận khác nhau", "Chưa thể xuất; ứng dụng không tự chọn bộ thông tin nào.", "So sánh các dòng thửa được liệt kê và xác minh giấy chứng nhận đúng trước khi sửa nguồn."),
     "EXPECTED_GCN_MISSING": ("Thửa chưa có thông tin giấy chứng nhận", "Vẫn tạo thửa nhưng cần kiểm tra chế độ giấy chứng nhận.", "Nếu thửa đã có giấy, bổ sung thông tin và ánh xạ cột ở Tab 2; nếu chưa có, chọn chế độ phù hợp tại Tab 3."),
     "MISSING_LOCATION": ("Xứ đồng đang trống", "Thửa vẫn được tạo, nhưng vị trí trong kết quả đang thiếu.", "Điền Xứ đồng tại ô nguồn hoặc cấu hình giá trị thay thế tại Tab 3; chỉ dùng địa chỉ đã xác minh phù hợp với thửa đất."),
@@ -170,7 +172,8 @@ class DiagnosticLogger:
                 effect = "Dòng này chưa thuộc hộ nào nên đã bỏ qua; kiểm tra dòng tiêu đề hoặc STT hộ để tránh bỏ sót dữ liệu thật."
             if issue.code in {"MISSING_CCCD", "INVALID_CCCD", "CCCD_BLOCKING"}:
                 fields = ["cccd"]
-            elif issue.code in {"INVALID_PARCEL", "INVALID_PARCEL_IDENTIFIER", "HOUSEHOLD_WITHOUT_PARCEL", "DUPLICATE_PARCEL_REMOVED"}:
+            elif issue.code in {"INVALID_PARCEL", "INVALID_PARCEL_IDENTIFIER", "HOUSEHOLD_WITHOUT_PARCEL", "DUPLICATE_PARCEL_REMOVED",
+                                "DUPLICATE_PARCEL_ACROSS_HOUSEHOLDS", "PARCEL_CONFLICT_ACROSS_HOUSEHOLDS"}:
                 fields = list(PARCEL_FIELDS)
             elif issue.code == "DUPLICATE_PERSON_ROW_MERGED":
                 fields = ["person_name", "cccd", "sheet_number", "parcel_number"]

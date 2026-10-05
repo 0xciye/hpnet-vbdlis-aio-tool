@@ -13,7 +13,7 @@ from tools.vbdlis_excel_builder.utils.text import is_summary_label
 class SummaryRowTests(unittest.TestCase):
     def head(self, row=2, stt=1, name="Nguyễn Văn A"):
         return {"_row": row, "A": stt, "B": name, "C": "031080001234",
-                "F": 10, "G": 300, "H": 100}
+                "F": 10, "G": 299 + stt, "H": 100}
 
     def test_label_variants_and_real_names(self):
         for label in ("Tổng", "tổng", "TỔNG", "Tổng DT", "tổng dt", "TỔNG DT",

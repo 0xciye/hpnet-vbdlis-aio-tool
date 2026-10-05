@@ -13,7 +13,8 @@ class InputPolicyTests(unittest.TestCase):
             "cccd": "C", "birth_date": "D", "sheet_number": "E", "parcel_number": "F", "area": "G"})
 
     def head(self, row=2, stt=1):
-        return {"_row": row, "A": stt, "B": "Nguyễn Văn A", "C": "031080001234", "E": 10, "F": 300, "G": 100}
+        # Each household gets its own parcel: one tờ/thửa under two STT is a conflict.
+        return {"_row": row, "A": stt, "B": "Nguyễn Văn A", "C": "031080001234", "E": 10, "F": 299 + stt, "G": 100}
 
     def run_policy(self, rows):
         households, issues, stats = HouseholdParser().parse(rows, self.profile)
@@ -100,7 +101,7 @@ class InputPolicyTests(unittest.TestCase):
 
     def test_repeated_stt_does_not_exclude_unrelated_household(self):
         other = self.head(4, 1)
-        other["C"] = ""
+        other["C"], other["F"] = "", 400
         _, kept, _, stats = self.run_policy([self.head(), other])
         self.assertEqual([h.source_row for h in kept], [2])
         self.assertEqual(stats["households_skipped"], 1)
