@@ -384,10 +384,13 @@ async function scanDocumentPages(fetchPage, { pageSize = 100, maxPages = 10000, 
   let total = null;
   const seen = new Set();
   let duplicates = 0;
+  // HPNet caps the page size (currently 50) and turns jtStartIndex into a page
+  // number using the requested size, so keep asking for what it actually returns.
+  let requestSize = pageSize;
   while (true) {
     if (pageNumber >= maxPages) throw new Error(`Đã đạt giới hạn an toàn ${maxPages} trang nhưng chưa xác nhận quét hết.`);
     pageNumber += 1;
-    const payload = unwrapPayload(await fetchPage(startIndex, pageSize));
+    const payload = unwrapPayload(await fetchPage(startIndex, requestSize));
     if (!payload || !Array.isArray(payload.Records)) throw new Error(`Trang ${pageNumber}: phản hồi thiếu danh sách Records; chưa thể xác nhận quét hết.`);
     if (payload.Result && String(payload.Result).toUpperCase() !== "OK") throw new Error(payload.Message || "HPNet trả về lỗi danh sách.");
     const rawTotal = payload.TotalRecordCount;
@@ -412,6 +415,10 @@ async function scanDocumentPages(fetchPage, { pageSize = 100, maxPages = 10000, 
     }
     await onBatch(newRecords, pageNumber);
     startIndex += batch.length;
+    if (batch.length < requestSize) {
+      log(`HPNet trả ${batch.length}/${requestSize} dòng mỗi trang; các trang sau xin ${batch.length} dòng.`);
+      requestSize = batch.length;
+    }
     log(`Đã đọc ${startIndex} dòng / tổng HPNet ${total ?? "chưa rõ"}; ${seen.size} văn bản riêng biệt, ${duplicates} dòng lặp (trang ${pageNumber}).`);
     if (total !== null && seen.size >= total) {
       log(`Đã quét đủ ${seen.size}/${total} văn bản riêng biệt theo tổng HPNet sau ${pageNumber} trang. Không yêu cầu trang thừa.`);
@@ -812,6 +819,18 @@ async function runSelfTest() {
   assert(mixedScan.unique === 200 && mixedScan.duplicates === 50 && mixedTransferred.length === 200, "16z trang xen lặp chỉ chuyển mã mới và thống kê đúng");
 
   await expectScanError(() => scanDocumentPages(async (start) => ({ Result: "OK", Records: [{ VanbanDiId: start + 1 }] }), { pageSize: 1, maxPages: 3 }), "giới hạn an toàn", "16za giới hạn trang chống vòng lặp vô hạn");
+
+  // HPNet caps pages at 50 rows and computes page = floor(jtStartIndex / jtPageSize).
+  const capped = makeRecords(920);
+  const cappedRequests = [];
+  const cappedScan = await scanDocumentPages(async (start, requestedSize) => {
+    cappedRequests.push(`${start}/${requestedSize}`);
+    const size = Math.min(requestedSize, 50);
+    const pageIndex = Math.floor(start / requestedSize);
+    return { Result: "OK", TotalRecordCount: 920, Records: capped.slice(pageIndex * size, pageIndex * size + size) };
+  }, { pageSize: 100 });
+  assert(cappedScan.unique === 920 && cappedScan.duplicates === 0 && cappedScan.terminationReason === "reported_total", "16zb HPNet giới hạn 50 dòng/trang vẫn quét đủ");
+  assert(cappedRequests.slice(0, 3).join(",") === "0/100,50/50,100/50", "16zc tự giảm cỡ trang theo số dòng HPNet trả");
   assert(buildDuplicateFileName("van-ban.pdf", 2) === "van-ban_2.pdf" && buildDuplicateFileName("van-ban.signed.pdf", 12) === "van-ban.signed_12.pdf", "17 tạo hậu tố file trùng");
   const os = require("node:os");
   const duplicateTestRoot = await fsp.mkdtemp(path.join(os.tmpdir(), "hpnet-duplicate-test-"));

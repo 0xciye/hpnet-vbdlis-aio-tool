@@ -245,6 +245,9 @@ async function queryRecords(context, { key = "", allPages = true, pageSize = 100
     total = Number(payload.TotalRecordCount ?? batch.length);
     records.push(...batch);
     startIndex += batch.length;
+    // HPNet caps the page size and derives the page from jtStartIndex / jtPageSize;
+    // ask for what it returned so the next page does not repeat this one.
+    if (batch.length && batch.length < pageSize) pageSize = batch.length;
     if (onPage) onPage(Math.min(startIndex, total), total);
     if (!allPages || !batch.length) break;
   } while (startIndex < total);
