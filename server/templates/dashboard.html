@@ -21,7 +21,7 @@
       <h2>Tạo mã bản quyền</h2>
       <form method="post" action="/admin/licenses">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <div class="row"><label class="sr-only" for="license-product">Sản phẩm</label><select id="license-product" name="product_id" data-prefix-product required><option value="">Chọn sản phẩm</option>{% for p in products %}<option value="{{ p.id }}" data-product-code="{{ p.code }}">{{ p.name }}</option>{% endfor %}</select></div>
+        <div class="row"><label class="sr-only" for="license-product">Sản phẩm</label><select id="license-product" name="product_id" data-prefix-product required><option value="">Chọn sản phẩm</option>{% for p in products %}<option value="{{ p.id }}" data-product-code="{{ p.code }}">{{ p.name }} ({{ p.code }})</option>{% endfor %}</select></div>
         <fieldset class="key-choice"><legend>Cách tạo mã</legend><label><input type="radio" name="key_mode" value="generated" checked> Mã tự động theo tiền tố</label><label><input type="radio" name="key_mode" value="custom"> Mã tự nhập</label></fieldset>
         <div class="row" data-key-generated><label class="sr-only" for="key-prefix">Tiền tố mã</label><input id="key-prefix" name="key_prefix" value="" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" placeholder="Ví dụ: MAODIEN…"><label class="sr-only" for="key-quantity">Số lượng mã</label><input id="key-quantity" name="quantity" type="number" min="1" max="100" value="1" placeholder="Ví dụ: 10…"></div>
         <div class="row" data-key-custom hidden><label class="sr-only" for="custom-key">Mã tự nhập</label><input id="custom-key" name="custom_key" autocomplete="off" spellcheck="false" placeholder="Ví dụ: CIYE…"></div>

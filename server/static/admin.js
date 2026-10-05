@@ -81,12 +81,11 @@ document.querySelectorAll('form:has(input[name="key_mode"])').forEach((form) => 
   const defaults = {HPNET: 'HPN', VBDLIS: 'VBDL', 'HPNET-VBDLIS': 'HPNET'};
   const syncPrefix = () => {
     const code = productSelect?.selectedOptions[0]?.dataset.productCode;
-    if (prefixInput && productSelect?.value && !prefixInput.dataset.edited) {
+    if (prefixInput && productSelect?.value) {
       prefixInput.value = defaults[code] || 'HPNET';
     }
   };
   productSelect?.addEventListener('change', syncPrefix);
-  prefixInput?.addEventListener('input', () => { prefixInput.dataset.edited = 'true'; });
   syncPrefix();
   const updateKeyMode = () => {
     const custom = form.querySelector('input[name="key_mode"]:checked')?.value === 'custom';
@@ -115,12 +114,11 @@ document.querySelectorAll('[data-prefix-product]').forEach((select) => {
   if (!input) return;
   const defaults = {HPNET: 'HPN', VBDLIS: 'VBDL', 'HPNET-VBDLIS': 'HPNET'};
   const syncPrefix = () => {
-    if (!input.dataset.edited) {
+    if (select.value) {
       input.value = defaults[select.selectedOptions[0]?.dataset.productCode] || 'HPNET';
     }
   };
   select.addEventListener('change', syncPrefix);
-  input.addEventListener('input', () => { input.dataset.edited = 'true'; });
   syncPrefix();
 });
 

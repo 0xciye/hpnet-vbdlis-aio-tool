@@ -185,10 +185,16 @@ def activate_license(session: Session, signer: LeaseSigner, *, key: str, product
         raise LicenseServiceError(LicenseErrorCode.INVALID_KEY, "License key không tồn tại.")
     requested_product = product_code.strip().upper()
     licensed_product = license.product.code.strip().upper()
-    compatible_bundle = requested_product == "HPNET-VBDLIS" and licensed_product in {
-        "HPNET-VBDLIS", "HPNET", "VBDLIS",
-    }
-    if licensed_product != requested_product and not compatible_bundle:
+    bundle_products = {"HPNET-VBDLIS", "HPNET", "VBDLIS"}
+    bundle_license_access = (
+        licensed_product == "HPNET-VBDLIS" and requested_product in bundle_products
+    )
+    standalone_license_bundle_access = (
+        requested_product == "HPNET-VBDLIS" and licensed_product in {"HPNET", "VBDLIS"}
+    )
+    if (licensed_product != requested_product
+            and not bundle_license_access
+            and not standalone_license_bundle_access):
         raise LicenseServiceError(LicenseErrorCode.PRODUCT_MISMATCH,
                                   "License không dành cho sản phẩm này.")
     state = license_state(license, now)
