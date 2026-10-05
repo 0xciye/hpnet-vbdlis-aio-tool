@@ -1,11 +1,9 @@
 {% extends "public/base.html" %}
 {% block title %}Hỗ trợ - HPNet VBDLIS{% endblock %}
 {% block content %}
-<main id="main-content" tabindex="-1"><section class="page-hero"><div class="container"><p class="eyebrow">Hỗ trợ</p><h1>Cần hỗ trợ hoặc có đề xuất?</h1><p class="lead">Nếu bạn gặp vấn đề trong quá trình sử dụng phần mềm, cần bổ sung tính năng hoặc muốn đề xuất một ứng dụng mới, hãy liên hệ trực tiếp với tôi theo thông tin bên dưới.</p></div></section>
-<section class="section" id="contact"><div class="container">
-  <div class="section-head center" id="custom-software"><p class="eyebrow">Dịch vụ theo yêu cầu</p><h2>Nhận làm phần mềm theo yêu cầu</h2><p class="lead">Tôi nhận trao đổi và phát triển các công cụ phù hợp với quy trình, biểu mẫu và dữ liệu thực tế của bạn.</p></div>
+<main id="main-content" tabindex="-1"><section class="page-hero"><div class="container"><p class="eyebrow">Hỗ trợ</p><h1>Liên hệ hỗ trợ</h1><p class="lead">Báo lỗi, góp ý tính năng hoặc đặt làm công cụ theo quy trình riêng.</p></div></section>
+<section class="section" id="contact"><div class="container" id="custom-software">
   {% if support and support.show_support_hours and support.support_hours %}<div class="availability"><span class="status-dot"></span><div><strong>Đang tiếp nhận hỗ trợ</strong><span>{{ support.support_hours }}</span></div></div>{% endif %}
-  <div class="section-head center"><h2>Mô tả ngắn gọn nhu cầu</h2><p class="lead">Vui lòng đi thẳng vào vấn đề và mô tả ngắn gọn nhu cầu hoặc lỗi bạn đang gặp. Nếu yêu cầu đó khả thi và phù hợp, tôi sẽ xem xét và bổ sung trong các bản cập nhật tiếp theo.</p></div>
   {% if support and ((support.show_phone and support.phone) or (support.show_zalo and support.zalo) or (support.show_email and support.email) or (support.show_facebook and support.facebook)) %}
   <div class="support-grid">
     {% if support.show_phone and support.phone %}<article class="support-card{% if support.preferred_channel == 'phone' %} primary{% endif %}"><div class="contact-icon">☎</div><span class="label">Điện thoại{% if support.preferred_channel == 'phone' %} · Kênh ưu tiên{% endif %}</span><div class="support-value">{{ support.phone }}</div><p>Trao đổi trực tiếp khi cần xử lý nhanh.</p><div class="support-actions"><a class="button small" href="tel:{{ support.phone }}">Gọi điện</a><button class="button secondary small" data-copy="{{ support.phone }}">Sao chép</button></div></article>{% endif %}

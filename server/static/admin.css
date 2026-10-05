@@ -201,3 +201,49 @@ th, td { font-variant-numeric: tabular-nums; }
 .admin-detail-grid dt { color: var(--muted); font-weight: 700; }
 .admin-detail-grid dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 620px) { .admin-detail-grid { grid-template-columns: 1fr; gap: 3px; } .admin-detail-grid dd { margin-bottom: 10px; } }
+
+/* ── V4: compact row actions, collapsible audit log, file inputs ── */
+.cards { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.card-link { color: inherit; text-decoration: none; }
+.card-link:hover .metric { color: var(--brand); }
+td.actions { display: table-cell; width: 1%; margin: 0; white-space: nowrap; }
+.row-menu { display: block; }
+.row-menu > summary { min-height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-xs); font-weight: 750; list-style: none; cursor: pointer; }
+.row-menu > summary::-webkit-details-marker { display: none; }
+.row-menu > summary::after { content: "▾"; color: var(--muted); font-size: 11px; }
+.row-menu > summary:hover, .row-menu[open] > summary { color: var(--brand); background: var(--brand-soft); border-color: #a8c4f1; }
+.row-menu-panel { width: 270px; margin-top: 8px; display: grid; gap: 12px; padding: 14px; white-space: normal; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-md); }
+.row-menu-panel form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin: 0; }
+.row-menu-panel label { margin: 0; font-size: 12px; color: var(--ink-soft); }
+.row-menu-panel select, .row-menu-panel input { min-height: 36px; margin-top: 4px; padding: 6px 9px; }
+.row-menu-panel button { min-height: 36px; padding: 0 12px; }
+.row-menu-panel .renewal, .row-menu-panel .renewal form { display: grid; }
+.row-menu-panel .renewal { padding-top: 10px; border-top: 1px solid var(--line); }
+.row-menu-panel .renewal form { grid-template-columns: 1fr; min-width: 0; margin-top: 8px; padding: 0; border: 0; box-shadow: none; }
+.row-menu-panel form[action$="/delete"], .row-menu-panel form[action$="/reset"] { grid-template-columns: 1fr; }
+.row-menu-panel form[action$="/delete"] { padding-top: 10px; border-top: 1px solid var(--line); }
+.audit-log { margin-top: 30px; }
+.audit-log > summary { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; list-style: none; cursor: pointer; }
+.audit-log > summary::-webkit-details-marker { display: none; }
+.audit-log > summary::before { content: "▸"; color: var(--muted); }
+.audit-log[open] > summary::before { content: "▾"; }
+.audit-log > summary h2 { display: inline; margin: 0; font-size: 18px; }
+input[type="file"] { padding: 6px; cursor: pointer; }
+input[type="file"]::file-selector-button { min-height: 30px; margin-right: 10px; padding: 0 12px; color: var(--ink); background: var(--surface-muted); border: 1px solid var(--line-strong); border-radius: 6px; font: inherit; font-weight: 750; cursor: pointer; }
+input[type="file"]::file-selector-button:hover { color: var(--brand); background: var(--brand-soft); }
+[hidden] { display: none !important; }
+.row-menu-panel select { font-weight: 500; }
+.table-title { margin: 26px 0 12px; font-size: 18px; }
+.collapsible { padding: 0; }
+.collapsible > summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 18px 23px; list-style: none; cursor: pointer; }
+.collapsible > summary::-webkit-details-marker { display: none; }
+.collapsible > summary::before { content: "▸"; color: var(--muted); }
+.collapsible[open] > summary::before { content: "▾"; }
+.collapsible > summary h2 { margin: 0; font-size: 16px; }
+.collapsible > form { padding: 0 23px 23px; }
+.tool-panels { margin-top: 30px; }
+.tool-panels .panel { margin-bottom: 12px; }
+section + section.panel { margin-top: 26px; }
+.collapsible-body { padding: 0 23px 12px; }
+button.danger-outline { color: var(--danger); }
+button.danger-outline:hover { color: #fff; background: var(--danger); border-color: var(--danger); }
