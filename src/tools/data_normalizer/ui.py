@@ -50,7 +50,7 @@ class MainWindow(QMainWindow):
         self.store_date = QCheckBox("Giữ là kiểu ngày Excel"); self.store_date.setChecked(True)
         format_row = QHBoxLayout(); format_row.addWidget(QLabel("Nguồn")); format_row.addWidget(self.input_mode); format_row.addSpacing(16); format_row.addWidget(QLabel("Đầu ra")); format_row.addWidget(self.output_format); format_row.addSpacing(16); format_row.addWidget(self.store_date); format_row.addStretch(); form.addRow("Định dạng", format_row)
         box.addLayout(form)
-        actions = QHBoxLayout(); self.scan_button = QPushButton("QUÉT & XEM TRƯỚC"); self.scan_button.clicked.connect(self.scan_file)
+        actions = QHBoxLayout(); self.scan_button = QPushButton("Quét và xem trước"); self.scan_button.clicked.connect(self.scan_file)
         self.filter = QComboBox(); self.filter.addItems(["Tất cả", "Sẽ thay đổi", "Không thay đổi", "Ngày không hợp lệ", "Ngày mơ hồ", "Ngày thiếu", "Warning"]); self.filter.currentIndexChanged.connect(self.apply_filter)
         self.report_button = QPushButton("Xuất báo cáo"); self.report_button.clicked.connect(self.export); self.report_button.setEnabled(False)
         self.apply_button = QPushButton("Áp dụng chuẩn hóa"); self.apply_button.clicked.connect(self.apply); self.apply_button.setEnabled(False)

@@ -49,12 +49,8 @@ class MappingPage(QWidget):
         super().__init__()
         self.columns = []
 
-        info = QLabel(
-            "Chỉ định cột nào trong file nguồn tương ứng với từng loại dữ liệu. "
-            "Gợi ý tự động chỉ chọn khi tên cột đủ rõ ràng để tránh chọn nhầm. "
-            "Giới tính tự tính từ số thứ 4 của CCCD 12 số: 0/2 → Nam, 1/3 → Nữ, khác → để trống."
-        )
-        info.setProperty("info", True)
+        info = QLabel("Chọn cột nguồn cho từng trường. Trường in đậm là bắt buộc.")
+        info.setProperty("hint", True)
         info.setWordWrap(True)
 
         self.table = QTableWidget(len(SOURCE_FIELDS), 3)
@@ -90,6 +86,7 @@ class MappingPage(QWidget):
         self.table.setColumnWidth(1, 90)
 
         auto = QPushButton("⚡  Tự động gợi ý")
+        auto.setToolTip("Chỉ chọn khi tên cột đủ rõ ràng để tránh chọn nhầm.")
         auto.clicked.connect(self.auto_requested)
         save = QPushButton("💾  Lưu vào cấu hình")
         save.clicked.connect(self.save_requested)

@@ -28,16 +28,9 @@ class DataPage(QWidget):
     def __init__(self):
         super().__init__()
 
-        # Thanh thông tin
-        info = QLabel(
-            "Chọn file Excel nguồn, trang tính và dòng tiêu đề. "
-            "Bảng xem trước chỉ đọc — file nguồn không bị chỉnh sửa."
-        )
-        info.setProperty("info", True)
-        info.setWordWrap(True)
-
         # Chọn file
         self.file_edit = QLineEdit()
+        self.file_edit.setToolTip("File nguồn chỉ được đọc, không bị chỉnh sửa.")
         self.file_edit.setReadOnly(True)
         self.file_edit.setPlaceholderText("Chưa chọn file…")
         choose = QPushButton("📂  Chọn file Excel…")
@@ -71,7 +64,7 @@ class DataPage(QWidget):
         header_row = QHBoxLayout()
         header_row.setSpacing(12)
         header_row.addWidget(self.header_spin)
-        hint = QLabel("Dòng chứa tên cột trong Excel. Ví dụ: tên cột ở dòng 6 → nhập 6.")
+        hint = QLabel("Dòng chứa tên cột (VD: tên cột ở dòng 6 → nhập 6)")
         hint.setWordWrap(True)
         hint.setProperty("hint", True)
         header_row.addWidget(hint, 1)
@@ -87,10 +80,8 @@ class DataPage(QWidget):
         second_header_row.addWidget(second_label)
         second_header_row.addWidget(self.header_spin_2)
         second_header_row.addSpacing(4)
-        two_level_hint = QLabel("Ghép tiêu đề trên + dưới để nhận diện cột.")
-        two_level_hint.setWordWrap(True)
-        two_level_hint.setProperty("hint", True)
-        second_header_row.addWidget(two_level_hint, 1)
+        self.two_level.setToolTip("Ghép tiêu đề dòng trên và dòng dưới để nhận diện cột.")
+        second_header_row.addStretch(1)
         form.addRow("Kiểu tiêu đề", second_header_row)
 
         read = QPushButton("▶  Đọc dữ liệu")
@@ -110,14 +101,13 @@ class DataPage(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.verticalHeader().setDefaultSectionSize(26)
         self.table.horizontalHeader().setStretchLastSection(False)
-        self.preview_status = QLabel("Chưa có dữ liệu xem trước. Chọn file Excel, kiểm tra trang tính rồi bấm Đọc dữ liệu.")
+        self.preview_status = QLabel("Chưa có dữ liệu. Chọn file rồi bấm Đọc dữ liệu.")
         self.preview_status.setWordWrap(True)
         self.preview_status.setProperty("hint", True)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(12)
-        layout.addWidget(info)
         layout.addLayout(form)
         layout.addWidget(read, 0)
         layout.addWidget(self.preview_status)
@@ -137,7 +127,7 @@ class DataPage(QWidget):
         self.sheet_combo.blockSignals(False)
 
     def show_preview(self, headers, rows: list[dict]) -> None:
-        self.preview_status.setText(f"Xem trước {len(rows)} dòng • {len(headers)} cột • Chỉ đọc. Tiếp tục sang tab 2 để kiểm tra ánh xạ cột.")
+        self.preview_status.setText(f"{len(rows)} dòng • {len(headers)} cột. Tiếp theo: tab 2. Ánh xạ cột.")
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels([column.display for column in headers])
         self.table.setRowCount(len(rows))

@@ -64,7 +64,7 @@ class MainWindow(QMainWindow):
         self.pages = []; self.inputs = {}
         central = QWidget(); self.setCentralWidget(central); outer = QVBoxLayout(central)
         header = QLabel("Tạo TBXN đất đai từ Excel"); header.setObjectName("heading"); outer.addWidget(header)
-        hint = QLabel("Mẫu 22 • Mỗi thửa một file Word • Giấy tờ nhân thân bắt buộc • Xem trước rồi mới tạo hàng loạt")
+        hint = QLabel("Mỗi thửa một file Word • Xem trước rồi mới tạo hàng loạt")
         hint.setObjectName("hint"); hint.setWordWrap(True); outer.addWidget(hint)
         row = QHBoxLayout(); outer.addLayout(row,1)
         self.steps = QListWidget(); self.steps.setFixedWidth(218)
@@ -88,15 +88,17 @@ class MainWindow(QMainWindow):
         if primary: button.setObjectName("primary")
         return button
 
-    def page(self, title, description):
+    def page(self, title, description, detail=""):
         widget=QWidget(); layout=QVBoxLayout(widget); layout.setContentsMargins(16,12,16,12); layout.setSpacing(12)
         heading=QLabel(title); heading.setObjectName("heading"); layout.addWidget(heading)
         hint=QLabel(description); hint.setObjectName("hint"); hint.setWordWrap(True); layout.addWidget(hint)
+        if detail: hint.setToolTip(detail)
         self.pages.append(widget); self.stack.addWidget(widget)
         return layout
 
     def make_file_page(self):
-        box=self.page("Chọn dữ liệu và biểu mẫu", "Chọn đúng file .xlsx và mẫu Word có ô đánh dấu để điền dữ liệu. Không sửa nội dung pháp lý của mẫu gốc.")
+        box=self.page("Chọn dữ liệu và biểu mẫu", "Chọn file Excel (.xlsx) và mẫu Word.",
+            "Mẫu Word phải có ô đánh dấu để điền dữ liệu. Không sửa nội dung pháp lý của mẫu gốc.")
         self.source=QLineEdit(); self.source.setPlaceholderText("Chưa chọn Excel...")
         self.template=QLineEdit(str(default_template_path()))
         for label,field,filter_text in (("Excel nguồn",self.source,"Excel (*.xlsx)"),("Mẫu Word",self.template,"Word (*.docx)")):
@@ -112,11 +114,10 @@ class MainWindow(QMainWindow):
         self.template.textChanged.connect(self.refresh_template_config)
         box.addWidget(self.button("Đọc cấu trúc Excel →",self.read_source,True))
         preview_path=resource("assets/template_placeholder_preview.png")
-        preview_title=QLabel("Ảnh tham khảo vị trí placeholder trong mẫu Word")
+        preview_title=QLabel("Vị trí các ô được điền trong mẫu Word")
         preview_title.setObjectName("sectionHeading"); box.addWidget(preview_title)
-        preview_note=QLabel("Dùng ảnh này để biết nội dung nào sẽ được điền từ Excel hoặc từ Bước 4. Bấm mở ảnh để đọc rõ cả hai trang.")
-        preview_note.setObjectName("muted"); preview_note.setWordWrap(True); box.addWidget(preview_note)
         self.template_preview=QLabel(); self.template_preview.setObjectName("templatePreview")
+        self.template_preview.setToolTip("Nội dung nào được điền từ Excel hoặc từ Bước 4. Bấm Mở ảnh mẫu để đọc rõ cả hai trang.")
         self.template_preview.setAlignment(Qt.AlignCenter); self.template_preview.setAccessibleName("Ảnh xem trước mẫu Word có placeholder")
         pixmap=QPixmap(str(preview_path))
         if not pixmap.isNull(): self.template_preview.setPixmap(pixmap.scaled(600,410,Qt.KeepAspectRatio,Qt.SmoothTransformation))
@@ -124,7 +125,8 @@ class MainWindow(QMainWindow):
         box.addWidget(self.button("Mở ảnh mẫu để xem rõ",lambda:self.open_path(preview_path))); box.addStretch()
 
     def make_sheet_page(self):
-        box=self.page("Chọn trang tính, tiêu đề và phạm vi xử lý", "Tiêu đề gộp hai tầng: chọn dòng đầu và 2 tầng. Có thể nhập một khoảng dòng Excel để chỉ xử lý dữ liệu mới; để trống cả hai ô sẽ xử lý toàn bộ như trước.")
+        box=self.page("Trang tính và tiêu đề", "Để trống khoảng dòng để xử lý toàn bộ.",
+            "Tiêu đề gộp hai tầng: chọn dòng đầu và 2 tầng. Nhập khoảng dòng Excel để chỉ xử lý dữ liệu mới.")
         form=QFormLayout(); box.addLayout(form)
         self.sheet=QComboBox(); self.header=QSpinBox(); self.header.setRange(1,1048576)
         self.depth=QComboBox(); self.depth.addItem("1 tầng",1); self.depth.addItem("2 tầng",2)
@@ -134,8 +136,9 @@ class MainWindow(QMainWindow):
         self.row_end.setPlaceholderText("Để trống nếu xử lý toàn bộ")
         self.row_start.setValidator(QIntValidator(1,1048576,self.row_start)); self.row_end.setValidator(QIntValidator(1,1048576,self.row_end))
         form.addRow("Dòng bắt đầu xử lý",self.row_start); form.addRow("Dòng kết thúc xử lý",self.row_end)
-        range_note=QLabel("Số dòng tính theo dòng thực tế hiển thị trong Excel và bao gồm cả hai đầu. Phải nhập đủ cả hai ô; khoảng dòng không được chứa phần tiêu đề hoặc vượt quá dòng cuối có dữ liệu.")
-        range_note.setObjectName("muted"); range_note.setWordWrap(True); box.addWidget(range_note)
+        range_tip=("Số dòng theo dòng hiển thị trong Excel, tính cả hai đầu. Nhập đủ cả hai ô; "
+                   "không chứa phần tiêu đề và không vượt quá dòng cuối có dữ liệu.")
+        self.row_start.setToolTip(range_tip); self.row_end.setToolTip(range_tip)
         self.sheet_hint=QLabel(); self.sheet_hint.setWordWrap(True); box.addWidget(self.sheet_hint)
         self.sheet.currentTextChanged.connect(self.sheet_changed)
         self.header.valueChanged.connect(self.invalidate); self.depth.currentIndexChanged.connect(self.invalidate)
@@ -143,16 +146,20 @@ class MainWindow(QMainWindow):
         box.addWidget(self.button("Cập nhật danh sách cột →",self.update_columns,True)); box.addStretch()
 
     def make_mapping_page(self):
-        box=self.page("Đối chiếu cột nguồn", "Với file Cẩm Đông: G/H là tờ/thửa MỚI; K là diện tích bản đồ, không phải diện tích giao ở M. Gợi ý chỉ là hỗ trợ, cần kiểm tra trước khi xuất.")
+        box=self.page("Đối chiếu cột nguồn", "Chọn cột Excel cho từng thông tin (* bắt buộc). File Cẩm Đông: G/H là tờ/thửa MỚI, diện tích ở cột M (không phải K).",
+            "Cột K là diện tích bản đồ. Gợi ý cột chỉ là hỗ trợ, cần kiểm tra trước khi xuất.")
         form=QFormLayout(); box.addLayout(form); self.mapping={}
         for key,label in (("household_index","STT hộ * (dòng xác định Chủ hộ)"),("owner","Tên hộ/thành viên *"),("identity","Giấy tờ nhân thân * (CCCD/CMND/khác)"),("birth_date","Ngày sinh chủ hộ/thành viên (mẫu Cẩm Giang)"),("sheet","Tờ BĐ mới *"),("parcel","Số thửa chính *"),("parcel_fallback_1","Số thửa fallback 1 (nếu có)"),("parcel_fallback_2","Số thửa fallback 2 (nếu có)"),("area","Diện tích *"),("location","Xứ đồng (có thể trống)")):
             combo=QComboBox(); combo.addItem("— Chưa chọn —",""); combo.currentIndexChanged.connect(self.invalidate)
             self.mapping[key]=combo; form.addRow(label,combo)
-        note=QLabel("Dùng cùng quy tắc với Chuẩn bị hồ sơ VBDLIS: dòng có STT hộ bắt đầu hộ mới; người đầu tiên là Chủ hộ. Tên trên các dòng STT trống là thành viên và không thay thế Chủ hộ. Mẫu Cẩm Giang đưa các thành viên vào trang 3 và loại Chủ hộ khỏi danh sách.")
-        note.setWordWrap(True); box.addWidget(note); box.addStretch()
+        note=QLabel("Dòng có STT hộ bắt đầu hộ mới; người đầu tiên là Chủ hộ.")
+        note.setObjectName("muted"); note.setWordWrap(True)
+        note.setToolTip("Cùng quy tắc với Chuẩn bị hồ sơ VBDLIS. Tên trên các dòng STT trống là thành viên và không thay thế Chủ hộ. "
+                        "Mẫu Cẩm Giang đưa các thành viên vào trang 3 và loại Chủ hộ khỏi danh sách.")
+        box.addWidget(note); box.addStretch()
 
     def make_config_page(self):
-        box=self.page("Thông tin dùng cho đợt thông báo", "Dấu * là bắt buộc. Gợi ý màu xám trong ô sẽ tự ẩn khi bạn bắt đầu nhập; hãy thay bằng thông tin của đợt đang làm.")
+        box=self.page("Thông tin đợt thông báo", "Dấu * là bắt buộc.")
         scroll=QScrollArea(); scroll.setWidgetResizable(True); content=QWidget(); form=QFormLayout(content); scroll.setWidget(content); box.addWidget(scroll)
         labels={"commune_code":"Mã đơn vị hành chính *","owner_address":"Địa chỉ người sử dụng đất *","village":"Tên thôn *",
                 "administrative_address":"Địa chỉ hành chính của thửa","suffix":"Hậu tố tên file *"}
@@ -194,11 +201,8 @@ class MainWindow(QMainWindow):
         self.number_date_rows=[]
         self.number_date_box=QWidget(); date_box=QVBoxLayout(self.number_date_box); date_box.setContentsMargins(0,0,0,0); date_box.setSpacing(8)
         self.numbering_cases_note=QLabel(
-            "Cách dùng nhanh:\n"
-            "• Số liên tục: chọn “Số bắt đầu”.\n"
-            "• Số thiếu cùng ngày: nhập “Danh sách số”, dùng ngày mặc định.\n"
-            "• Số thiếu khác ngày: để trống “Danh sách số”, thêm từng nhóm số và ngày bên dưới.\n"
-            "• Hết số trong danh sách: ứng dụng mặc định tự cấp tiếp từ số lớn hơn liền kề; có thể sửa ô Số tiếp nối nếu cần chừa khoảng."
+            "Số liên tục → Số bắt đầu  •  Số thiếu cùng ngày → Danh sách số  •  "
+            "Số thiếu khác ngày → thêm từng nhóm số và ngày bên dưới  •  Hết số → cấp tiếp từ Số tiếp nối"
         )
         self.numbering_cases_note.setObjectName("muted"); self.numbering_cases_note.setWordWrap(True); date_box.addWidget(self.numbering_cases_note)
         self.number_date_rows_layout=QVBoxLayout(); self.number_date_rows_layout.setContentsMargins(0,0,0,0); self.number_date_rows_layout.setSpacing(6); date_box.addLayout(self.number_date_rows_layout)
@@ -220,7 +224,7 @@ class MainWindow(QMainWindow):
                           **REQUIRED_COMMON, **OPTIONAL_COMMON}
         for key,label in available_fields.items():
             if key==next(iter(OPTIONAL_COMMON)):
-                derived_note=QLabel("Diện tích sử dụng chung tự động bằng Diện tích của từng thửa; không cần nhập.")
+                derived_note=QLabel("Diện tích sử dụng chung tự lấy theo Diện tích của từng thửa.")
                 derived_note.setObjectName("hint"); derived_note.setWordWrap(True); form.addRow(derived_note)
                 form.addRow(QLabel("NỘI DUNG KHÔNG BẮT BUỘC"))
             field=QLineEdit(defaults.get(key, "") if key in REQUIRED_COMMON else "")
@@ -236,7 +240,8 @@ class MainWindow(QMainWindow):
         self.numbering_changed()
 
     def make_validation_page(self):
-        box=self.page("Kiểm tra trước khi cấp số", "Trùng cùng tờ/thửa: loại toàn bộ nhóm. Thiếu tên/giấy tờ nhân thân/tờ/thửa/diện tích: không tạo file, không dùng số; xem ô lỗi trong Chi tiết.")
+        box=self.page("Kiểm tra trước khi cấp số", "Dòng lỗi hoặc trùng tờ/thửa sẽ không được tạo file và không dùng số.",
+            "Trùng cùng tờ/thửa: loại toàn bộ nhóm. Thiếu tên/giấy tờ nhân thân/tờ/thửa/diện tích: không tạo file. Bấm đúp một dòng để xem chi tiết.")
         toolbar=QHBoxLayout(); toolbar.addWidget(self.button("Kiểm tra dữ liệu",self.validate_source,True))
         toolbar.addWidget(self.button("Xuất báo cáo kiểm tra (không tạo Word)",self.export_validation)); box.addLayout(toolbar)
         self.summary=QLabel("Chưa kiểm tra."); self.summary.setWordWrap(True); box.addWidget(self.summary)
@@ -246,19 +251,22 @@ class MainWindow(QMainWindow):
         self.table.setColumnWidth(2,185); self.table.setColumnWidth(7,155); self.table.cellDoubleClicked.connect(self.show_record_detail); box.addWidget(self.table,1)
 
     def make_preview_page(self):
-        box=self.page("Xem một thông báo trước khi tạo", "Mở bản Word và kiểm tra cả số lẫn ngày thông báo. Ngày được lấy theo nhóm của chính số dự kiến; nếu file trước đó lỗi, đợt tạo sẽ dùng lại số và ngày gắn với số đó.")
+        box=self.page("Xem trước một thông báo", "Mở bản Word và kiểm tra số, ngày thông báo.",
+            "Ngày lấy theo nhóm của chính số dự kiến; nếu file trước đó lỗi, đợt tạo dùng lại số và ngày gắn với số đó.")
         self.preview_choice=QComboBox(); box.addWidget(self.preview_choice)
         box.addWidget(self.button("Tạo file xem trước",self.make_preview,True)); self.preview_label=QLabel("Chưa có bản xem trước."); self.preview_label.setWordWrap(True); box.addWidget(self.preview_label)
         self.open_preview_button=self.button("Mở bản Word xem trước",self.open_preview); self.open_preview_button.setEnabled(False); box.addWidget(self.open_preview_button)
         self.confirm_button=self.button("Nội dung đúng — xác nhận tạo hàng loạt",self.confirm_batch,True); self.confirm_button.setEnabled(False); box.addWidget(self.confirm_button); box.addStretch()
 
     def make_progress_page(self):
-        box=self.page("Đang tạo thông báo", "Mỗi file được kiểm tra trước khi dùng số. Một file lỗi không làm mất số và không làm dừng các file còn lại, trừ khi không thể ghi nhật ký.")
+        box=self.page("Đang tạo thông báo", "File lỗi không làm mất số và không dừng các file còn lại.",
+            "Mỗi file được kiểm tra trước khi dùng số. Đợt tạo chỉ dừng nếu không thể ghi nhật ký.")
         self.progress=QProgressBar(); box.addWidget(self.progress); self.progress_label=QLabel("Chỉ bắt đầu sau khi xác nhận bản xem trước."); self.progress_label.setWordWrap(True); box.addWidget(self.progress_label)
         self.progress_detail=QPlainTextEdit(); self.progress_detail.setReadOnly(True); self.progress_detail.setMaximumBlockCount(2000); box.addWidget(self.progress_detail,1)
 
     def make_result_page(self):
-        box=self.page("Kết quả và nhật ký", "Nhật ký cho biết dòng Excel, hộ, tờ/thửa, số đã dùng hoặc được giữ lại và cách kiểm tra lỗi. Không gửi thư mục nhật ký chứa dữ liệu cá nhân cho người không có quyền.")
+        box=self.page("Kết quả và nhật ký", "Nhật ký chứa dữ liệu cá nhân — không gửi cho người không có quyền.",
+            "Nhật ký ghi dòng Excel, hộ, tờ/thửa, số đã dùng hoặc được giữ lại và cách kiểm tra lỗi.")
         self.result_label=QLabel("Chưa tạo thông báo."); self.result_label.setWordWrap(True); box.addWidget(self.result_label)
         box.addWidget(self.button("Mở thư mục kết quả",self.open_result_folder))
         box.addWidget(self.button("Mở nhật ký TXT",lambda:self.open_result_log("txt")))
@@ -395,7 +403,8 @@ class MainWindow(QMainWindow):
         self.empty_location.setVisible(is_mao); self.empty_location_label.setVisible(is_mao)
         static_text="; ".join(f"{FIELD_LABELS.get(key, key)}: {value}" for key,value in config.static_values.items()
                              if key in {"TEN_XA","DIA_DIEM","DON_VI_LUU","CHI_NHANH_VP_DKDD","CO_QUAN_THUE","NGUOI_KY"})
-        self.template_static_note.setText(f"Mẫu đang dùng: {config.name}. Giá trị theo mẫu: {static_text or 'không có giá trị cố định'}. ")
+        self.template_static_note.setText(f"Mẫu đang dùng: {config.name}")
+        self.template_static_note.setToolTip(f"Giá trị theo mẫu: {static_text or 'không có giá trị cố định'}.")
         visible=set(config.user_fields) | set(config.optional_fields)
         for key,field in self.template_inputs.items():
             shown=key in visible

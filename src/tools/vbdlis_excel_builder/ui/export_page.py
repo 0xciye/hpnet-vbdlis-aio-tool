@@ -100,7 +100,8 @@ class ExportPage(QWidget):
         buttons.addWidget(self.export_button)
 
         self.log_paths = []
-        self.log_status = QLabel("Báo cáo lỗi tự động được lưu sau mỗi lần kiểm tra, kể cả khi chưa xuất được.")
+        self.log_status = QLabel("Báo cáo lỗi được lưu sau mỗi lần kiểm tra.")
+        self.log_status.setProperty("hint", True)
         self.log_status.setWordWrap(True)
         self.log_status.setTextFormat(Qt.PlainText)
         self.open_log = QPushButton("Mở báo cáo lỗi")
@@ -236,7 +237,7 @@ class ExportPage(QWidget):
             self.log_status.setText(files.error + (" Bản chữ đã lưu; dùng nút Mở báo cáo." if self.log_paths else ""))
             self._set_state(self.log_status, "errorText")
         elif self.log_paths:
-            self.log_status.setText("Đã lưu báo cáo chi tiết. Bấm Mở báo cáo lỗi để tìm ô cần sửa và cách xử lý.")
+            self.log_status.setText("Đã lưu báo cáo chi tiết.")
             self._set_state(self.log_status, "okText")
         else:
             self.log_status.setText("Chưa có báo cáo của lần chạy này.")

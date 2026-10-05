@@ -83,7 +83,7 @@ class RegistrationWindow(QWidget):
         title = QLabel("Tạo DDK đất đai từ Excel")
         title.setObjectName("pageTitle")
         outer.addWidget(title)
-        subtitle = QLabel("Làm theo 3 bước: chọn Excel, chọn mẫu Word và tự chọn cột cho từng mục trước khi tạo file.")
+        subtitle = QLabel("Chọn Excel → chọn cột cho mẫu Word → tạo file.")
         subtitle.setObjectName("muted")
         outer.addWidget(subtitle)
         self.tabs = QTabWidget()
@@ -98,7 +98,7 @@ class RegistrationWindow(QWidget):
 
     def _build_data_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
-        info = QLabel("Chọn file Excel có danh sách thửa đất. Sau khi đọc, hãy kiểm tra dòng tiêu đề và bấm Làm mới cột trước khi chọn mẫu Word."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
+        info = QLabel("Chọn file Excel, kiểm tra dòng tiêu đề rồi bấm Làm mới danh sách cột."); info.setObjectName("muted"); info.setWordWrap(True); layout.addWidget(info)
         form = QFormLayout(); form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
         self.source = QLineEdit(); self.source.setReadOnly(True)
         choose = QPushButton("Chọn file Excel…"); choose.clicked.connect(self._choose_source); self.choose_source_button = choose
@@ -121,18 +121,14 @@ class RegistrationWindow(QWidget):
 
     def _build_template_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
-        info = QLabel("Mẫu số 21 đã được nạp sẵn. Với mỗi mục trong mẫu Word, hãy tự chọn cột Excel tương ứng hoặc chọn Nhập tay (dùng chung). Không có chấm điểm hay tự đoán cột."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
+        info = QLabel("Với mỗi mục, chọn cột Excel hoặc nhập giá trị dùng chung cho mọi file."); info.setObjectName("muted"); info.setToolTip("Mẫu số 21 được nạp sẵn. Ứng dụng không tự đoán cột."); info.setWordWrap(True); layout.addWidget(info)
         form = QFormLayout(); self.template = QLineEdit(); self.template.setReadOnly(True); choose = QPushButton("Đổi mẫu Word…"); choose.clicked.connect(self._choose_template); self.choose_template_button = choose; row = QHBoxLayout(); row.addWidget(self.template, 1); row.addWidget(choose); form.addRow("Mẫu Word sử dụng", row); layout.addLayout(form)
         self.placeholder_table = QTableWidget(); self.placeholder_table.setColumnCount(3); self.placeholder_table.setHorizontalHeaderLabels(["Mục trong mẫu Word", "Lấy dữ liệu từ cột Excel", "Nếu không lấy từ Excel, nhập giá trị dùng chung"]); self.placeholder_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents); self.placeholder_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.placeholder_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch); self.placeholder_table.verticalHeader().setDefaultSectionSize(52); self.placeholder_table.verticalHeader().setMinimumSectionSize(52); self.placeholder_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed); self.placeholder_table.setWordWrap(True); self.placeholder_table.setStyleSheet("QTableWidget QComboBox, QTableWidget QLineEdit { padding: 5px 8px; min-height: 28px; } QTableWidget QComboBox { padding-right: 30px; }"); layout.addWidget(self.placeholder_table, 1)
-        self.static_value_hint = QLabel("Lưu ý: giá trị nhập tay là giá trị dùng chung cho tất cả các file Word được tạo.")
-        self.static_value_hint.setObjectName("info")
-        self.static_value_hint.setWordWrap(True)
-        layout.addWidget(self.static_value_hint)
         self.tabs.addTab(page, "2. Chọn mẫu Word")
 
     def _build_output_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)
-        info = QLabel("Kiểm tra bảng dữ liệu, xem thử một file Word rồi mới tạo toàn bộ hồ sơ."); info.setObjectName("info"); info.setWordWrap(True); layout.addWidget(info)
+        info = QLabel("Kiểm tra dữ liệu, xem thử 1 file rồi mới tạo toàn bộ."); info.setObjectName("muted"); info.setWordWrap(True); layout.addWidget(info)
         form = QFormLayout(); self.output = QLineEdit(); choose = QPushButton("Chọn nơi lưu…"); choose.clicked.connect(self._choose_output); self.choose_output_button = choose; row = QHBoxLayout(); row.addWidget(self.output, 1); row.addWidget(choose); form.addRow("Nơi lưu file Word", row)
         self.filename = QLineEdit("{STT}_{HO_TEN}_To_{SO_TO}_Thua_{SO_THUA}"); self.filename.setToolTip("Tên file sẽ tự thay bằng số thứ tự, họ tên, số tờ và số thửa."); form.addRow("Cách đặt tên file", self.filename)
         self.separate = QCheckBox("Tạo từng file cho từng thửa (khuyên dùng)"); self.separate.setChecked(True); self.merged = QCheckBox("Tạo thêm một file gộp toàn bộ"); self.merged_filename = QLineEdit("don_dang_ky_gop.docx"); options = QHBoxLayout(); options.addWidget(self.separate); options.addWidget(self.merged); options.addWidget(QLabel("Tên file gộp")); options.addWidget(self.merged_filename); form.addRow("Cách tạo file", options); layout.addLayout(form)

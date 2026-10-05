@@ -73,16 +73,16 @@ class AdvancedMappingPage(QWidget):
         self.schemas = list(schemas)
         self._dark_mode = theme.is_dark()
 
-        warning = QLabel(
-            "⚠️  Lưu ý: thay đổi Mục 49 hoặc trường bắt buộc có thể làm file không tương thích VBDLIS. "
-            "Chế độ «Có điều kiện»: nếu thửa có GCN thì lấy dữ liệu nguồn, không có thì dùng giá trị thay thế hoặc để trống."
+        warning = QLabel("⚠  Đổi Mục 49 hoặc trường bắt buộc có thể làm file không nhập được vào VBDLIS.")
+        warning.setToolTip(
+            "Chế độ «Có điều kiện»: nếu thửa có GCN thì lấy dữ liệu nguồn, "
+            "không có thì dùng giá trị thay thế hoặc để trống."
         )
         warning.setWordWrap(True)
         warning.setProperty("warning", True)
 
         # Bảng giải thích chế độ
         explain = QLabel(
-            "📖  Giải thích các chế độ:\n"
             "• Lấy từ cột nguồn — lấy dữ liệu từ cột trong file Excel nguồn.\n"
             "• Giá trị cố định — luôn điền một giá trị do bạn nhập sẵn.\n"
             "• Tự động tính — ứng dụng tự điền (VD: STT, vai trò, Mục 2, Mục 49).\n"
@@ -113,19 +113,18 @@ class AdvancedMappingPage(QWidget):
         buttons.addWidget(save)
         buttons.addWidget(help_button)
         buttons.addStretch(1)
-        buttons.addWidget(QLabel(f"{len(self.schemas)} trường • Di chuột lên tên để xem đầy đủ"))
 
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
-        self.search.setPlaceholderText("Tìm mục, cột hoặc tên trường… Ví dụ: 29, AD, thời hạn sử dụng")
+        self.search.setPlaceholderText("Tìm theo mục, cột hoặc tên trường (VD: 29, AD, thời hạn)")
         self.search.setAccessibleName("Tìm quy tắc theo mục, cột hoặc tên trường")
         self.visible_count = QLabel(f"{len(self.schemas)} / {len(self.schemas)} trường")
         search_row = QHBoxLayout()
         search_row.addWidget(self.search, 1)
         search_row.addWidget(self.visible_count)
-        self.field_details = QLabel("Muốn điền cùng nội dung cho mọi dòng: chọn Giá trị cố định → nhập ở cột Mặc định → Lưu cấu hình.")
+        self.field_details = QLabel("Chọn một dòng để xem chi tiết. Giá trị dùng chung cho mọi dòng: chế độ Giá trị cố định + cột Mặc định.")
         self.field_details.setWordWrap(True)
-        self.field_details.setProperty("info", True)
+        self.field_details.setProperty("hint", True)
 
         self.table = QTableWidget(len(self.schemas), 9)
         self.table.setHorizontalHeaderLabels(
@@ -273,7 +272,7 @@ class AdvancedMappingPage(QWidget):
     def _show_field_details(self, row: int, _column: int, _previous_row: int, _previous_column: int) -> None:
         if 0 <= row < len(self.schemas):
             schema = self.schemas[row]
-            self.field_details.setText(f"Mục {schema.item or 'STT'} • Cột {schema.column}: {schema.name}\nGiá trị cố định: nhập ở cột Mặc định. Thay đổi áp dụng khi tạo lại file, không sửa file đã xuất.")
+            self.field_details.setText(f"Mục {schema.item or 'STT'} • Cột {schema.column}: {schema.name}")
 
     def rules(self) -> dict[str, dict]:
         result = {}
