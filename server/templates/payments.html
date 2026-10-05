@@ -2,36 +2,10 @@
 {% block title %}Thanh toán tự động - HPNet{% endblock %}
 {% block page_heading %}Thanh toán &amp; đơn hàng{% endblock %}
 {% block content %}
-<div class="page-title"><div><h1>Thanh toán tự động</h1><p>Tạo đường dẫn chuyển khoản riêng; hệ thống tự kích hoạt hoặc gia hạn mã khi nhận đủ tiền.</p></div></div>
+<div class="page-title"><div><h1>Thanh toán</h1><p>Đơn đã chuyển đủ tiền được cấp hoặc gia hạn mã tự động.</p></div></div>
 {% if not sepay_configured %}<div class="privacy"><strong>Chưa bật giao dịch thật.</strong> Cần cấu hình tài khoản ngân hàng và HMAC SePay trên máy chủ trước khi gửi link cho khách hàng.</div>{% endif %}
-{% if can_manage %}<section class="panel" style="margin-top:22px"><h2>Bảng giá trên website</h2><form method="post" action="/admin/payments/plans"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
-<div><label for="price-product">Sản phẩm</label><select id="price-product" name="product_id" required>{% for item in products %}{% set prices = plan_prices_by_product.get(item.id, {}) %}<option value="{{ item.id }}" data-product-code="{{ item.code }}" data-price-month="{{ prices.get('MONTH', '') }}" data-price-month-2="{{ prices.get('MONTH_2', '') }}" data-price-month-3="{{ prices.get('MONTH_3', '') }}">{{ item.name }}</option>{% endfor %}</select></div>
-<div data-price-wrapper="month"><label for="month-amount">Gói 1 tháng</label><input id="month-amount" name="month_amount" type="number" min="1000" step="1000" data-price-field="month"><span class="hint">Để trống để tắt bán gói này.</span></div>
-<div data-price-wrapper="month-2"><label for="month-2-amount">Gói 2 tháng</label><input id="month-2-amount" name="month_2_amount" type="number" min="1000" step="1000" data-price-field="month-2"><span class="hint">Professional · để trống để ẩn khỏi landing page.</span></div>
-<div data-price-wrapper="month-3"><label for="month-3-amount">Gói 3 tháng</label><input id="month-3-amount" name="month_3_amount" type="number" min="1000" step="1000" data-price-field="month-3"><span class="hint">Office · để trống để ẩn khỏi landing page.</span></div>
-</div><div class="actions"><button>Lưu và công khai bảng giá</button><a class="admin-button secondary" href="/buy" target="_blank">Xem trang mua</a></div></form></section>{% endif %}
-{% if can_manage %}<div class="payment-forms">
-<section class="panel"><h2>Mã bản quyền mới</h2><form method="post" action="/admin/payments/new-license"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
-<div><label for="new-product">Sản phẩm</label><select id="new-product" name="product_id" data-prefix-product required><option value="">Chọn sản phẩm</option>{% for item in products %}<option value="{{ item.id }}" data-product-code="{{ item.code }}">{{ item.name }}</option>{% endfor %}</select></div>
-<div><label for="new-amount">Số tiền (VND)</label><input id="new-amount" name="amount" type="number" min="1000" step="1000" required></div>
-<div><label for="new-days">Thời hạn (ngày)</label><input id="new-days" name="duration_days" type="number" min="1" max="3650" value="365" required></div>
-<div><label for="new-prefix">Tiền tố mã tự động</label><input id="new-prefix" name="key_prefix" value="" data-prefix-input placeholder="Tự điền theo sản phẩm hoặc nhập tùy chỉnh"></div>
-<div><label for="new-custom">Hoặc mã tự nhập</label><input id="new-custom" name="custom_key" placeholder="Ví dụ CIYE"></div>
-<input type="hidden" name="device_policy" value="DEVICE_LOCKED">
-<div><label class="check"><input type="checkbox" name="perpetual" value="true"> Vĩnh viễn</label></div>
-</div><div class="actions"><button>Tạo link và key chờ thanh toán</button></div></form></section>
-<section class="panel"><h2>Gia hạn license</h2><form method="post" action="/admin/payments/renewal"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
-<div class="full"><label for="renew-license">Mã cần gia hạn</label><select id="renew-license" name="license_id" required><option value="">Chọn mã</option>{% for item in licenses %}<option value="{{ item.id }}">{{ item.license_key_hint }} · {{ item.product.name }}</option>{% endfor %}</select></div>
-<div><label for="renew-amount">Số tiền (VND)</label><input id="renew-amount" name="amount" type="number" min="1000" step="1000" required></div>
-<div><label for="renew-days">Gia hạn (ngày)</label><input id="renew-days" name="duration_days" type="number" min="1" max="3650" value="365" required></div>
-<div><label class="check"><input type="checkbox" name="perpetual" value="true"> Chuyển thành vĩnh viễn</label></div>
-</div><div class="actions"><button>Tạo link gia hạn</button></div></form></section>
-</div>{% endif %}
-<section class="panel"><h2>Tìm kiếm và lọc</h2><form method="get" action="/admin/payments"><div class="form-grid">
-<div><label for="payment-search">Từ khóa</label><input id="payment-search" name="q" value="{{ q }}" placeholder="Mã đơn, khách hàng, license, giao dịch ngân hàng"></div>
-<div><label for="payment-status">Trạng thái</label><select id="payment-status" name="status_filter"><option value="">Tất cả trạng thái</option>{% for value, label in payment_status_labels.items() %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-</div><div class="actions"><button>Tìm kiếm</button>{% if q or status_filter %}<a class="admin-button secondary" href="/admin/payments">Xóa bộ lọc</a>{% endif %}</div></form></section>
-<section><h2>Yêu cầu gần đây</h2><div class="table-wrap"><table><thead><tr><th>Mã</th><th>Khách hàng</th><th>Người giới thiệu</th><th>Mục đích</th><th>Số tiền</th><th>Trạng thái</th><th>Hết hạn</th><th>Thao tác</th></tr></thead><tbody>
+<form class="search" method="get" action="/admin/payments"><label class="sr-only" for="payment-search">Từ khóa</label><input id="payment-search" name="q" value="{{ q }}" placeholder="Mã đơn, khách hàng, license, giao dịch ngân hàng"><label class="sr-only" for="payment-status">Trạng thái</label><select id="payment-status" name="status_filter"><option value="">Tất cả trạng thái</option>{% for value, label in payment_status_labels.items() %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button>Tìm</button>{% if q or status_filter %}<a class="admin-button secondary" href="/admin/payments">Xóa bộ lọc</a>{% endif %}</form>
+<section><h2 class="table-title">Đơn hàng gần đây</h2><div class="table-wrap"><table><thead><tr><th>Mã</th><th>Khách hàng</th><th>Người giới thiệu</th><th>Mục đích</th><th>Số tiền</th><th>Trạng thái</th><th>Hết hạn</th><th>Thao tác</th></tr></thead><tbody>
 {% for order in orders %}<tr><td><strong>{{ order.order_code }}</strong></td><td><strong>{{ order.customer_name or 'Chưa nhập tên' }}</strong><br><span class="file-meta">SĐT: {{ order.customer_phone or '-' }}</span>{% if order.customer_email %}<br><span class="file-meta">Email: {{ order.customer_email }}</span>{% endif %}{% if order.user %}<br><a href="/admin/customers/{{ order.user.id }}">Mở account</a>{% else %}<br><span class="file-meta">Legacy / guest</span>{% endif %}</td><td>{% if order.referrer %}<a href="/admin/customers/{{ order.referrer.id }}"><strong>{{ order.referrer.display_name or 'Google user' }}</strong><br><span class="file-meta">{{ order.referrer.email }}</span></a><br><code>{{ order.referral_code_snapshot }}</code>{% else %}—{% endif %}</td><td>{{ 'License mới' if order.purpose == 'NEW_LICENSE' else 'License gia hạn' }}{% if order.quantity > 1 %}<br><span class="file-meta">{{ order.quantity }} key</span>{% endif %}{% if order.support_addon_amount %}<br><span class="file-meta">+ Hỗ trợ nâng cao</span>{% endif %}</td><td>{{ '{:,.0f}'.format(order.amount) }} đ</td><td><span class="badge {{ order.status|lower }}">{{ payment_status_labels.get(order.status, order.status) }}</span>{% if order.status == 'PAID' %}<br><span class="file-meta">{{ license_email_status_labels.get(order.license_email_status, order.license_email_status) }}</span>{% if order.license_email_attempts %}<br><span class="file-meta">Lần thử: {{ order.license_email_attempts }}</span>{% endif %}<div class="payment-key-list"><span class="file-meta">Key đã cấp:</span>{% for key in order_keys.get(order.id, []) %}<code>{{ key }}</code>{% endfor %}</div>{% endif %}</td><td>{{ order.expires_at.strftime('%d/%m/%Y %H:%M') }}</td><td><a class="admin-button secondary" href="/pay/{{ order.public_token }}" target="_blank">Mở link</a>{% if can_manage and order.status == 'PENDING' %}<form class="inline-form" method="post" action="/admin/payments/{{ order.id }}/cancel" data-confirm="Hủy yêu cầu thanh toán này?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Hủy</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="8" class="empty">Chưa có yêu cầu thanh toán.</td></tr>{% endfor %}</tbody></table></div></section>
 <section class="panel"><h2>Giao dịch ngân hàng gần đây</h2><p class="hint">Mỗi giao dịch chỉ được ghi nhận một lần. Giao dịch cần kiểm tra được giữ lại để thử xử lý an toàn.</p><div class="table-wrap"><table><thead><tr><th>Giao dịch</th><th>Mã đơn</th><th>Số tiền nhận</th><th>Trạng thái</th><th>Lý do</th><th>Thao tác</th></tr></thead><tbody>
@@ -58,4 +32,29 @@
 {% else %}<span class="muted">{{ item.processing_attempts }} lần</span>{% endif %}
 </td></tr>
 {% else %}<tr><td colspan="6" class="empty">Chưa có giao dịch ngân hàng.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="tool-panels"><h2 class="table-title">Công cụ</h2>
+{% if can_manage %}<details class="panel collapsible"><summary><h2>Bảng giá trên website</h2><span class="muted">Sửa giá các gói đang bán</span></summary><form method="post" action="/admin/payments/plans"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
+<div><label for="price-product">Sản phẩm</label><select id="price-product" name="product_id" required>{% for item in products %}{% set prices = plan_prices_by_product.get(item.id, {}) %}<option value="{{ item.id }}" data-product-code="{{ item.code }}" data-price-month="{{ prices.get('MONTH', '') }}" data-price-month-2="{{ prices.get('MONTH_2', '') }}" data-price-month-3="{{ prices.get('MONTH_3', '') }}">{{ item.name }}</option>{% endfor %}</select></div>
+<div data-price-wrapper="month"><label for="month-amount">Gói 1 tháng</label><input id="month-amount" name="month_amount" type="number" min="1000" step="1000" data-price-field="month"><span class="hint">Để trống để tắt bán gói này.</span></div>
+<div data-price-wrapper="month-2"><label for="month-2-amount">Gói 2 tháng</label><input id="month-2-amount" name="month_2_amount" type="number" min="1000" step="1000" data-price-field="month-2"><span class="hint">Professional · để trống để ẩn khỏi landing page.</span></div>
+<div data-price-wrapper="month-3"><label for="month-3-amount">Gói 3 tháng</label><input id="month-3-amount" name="month_3_amount" type="number" min="1000" step="1000" data-price-field="month-3"><span class="hint">Office · để trống để ẩn khỏi landing page.</span></div>
+</div><div class="actions"><button>Lưu và công khai bảng giá</button><a class="admin-button secondary" href="/buy" target="_blank">Xem trang mua</a></div></form></details>{% endif %}
+{% if can_manage %}
+<details class="panel collapsible"><summary><h2>Tạo link bán mã mới</h2><span class="muted">Gửi link chuyển khoản riêng cho khách</span></summary><form method="post" action="/admin/payments/new-license"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
+<div><label for="new-product">Sản phẩm</label><select id="new-product" name="product_id" data-prefix-product required><option value="">Chọn sản phẩm</option>{% for item in products %}<option value="{{ item.id }}" data-product-code="{{ item.code }}">{{ item.name }}</option>{% endfor %}</select></div>
+<div><label for="new-amount">Số tiền (VND)</label><input id="new-amount" name="amount" type="number" min="1000" step="1000" required></div>
+<div><label for="new-days">Thời hạn (ngày)</label><input id="new-days" name="duration_days" type="number" min="1" max="3650" value="365" required></div>
+<div><label for="new-prefix">Tiền tố mã tự động</label><input id="new-prefix" name="key_prefix" value="" data-prefix-input placeholder="Tự điền theo sản phẩm hoặc nhập tùy chỉnh"></div>
+<div><label for="new-custom">Hoặc mã tự nhập</label><input id="new-custom" name="custom_key" placeholder="Ví dụ CIYE"></div>
+<input type="hidden" name="device_policy" value="DEVICE_LOCKED">
+<div><label class="check"><input type="checkbox" name="perpetual" value="true"> Vĩnh viễn</label></div>
+</div><div class="actions"><button>Tạo link và key chờ thanh toán</button></div></form></details>
+<details class="panel collapsible"><summary><h2>Tạo link gia hạn</h2><span class="muted">Gia hạn một mã đang có</span></summary><form method="post" action="/admin/payments/renewal"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
+<div class="full"><label for="renew-license">Mã cần gia hạn</label><select id="renew-license" name="license_id" required><option value="">Chọn mã</option>{% for item in licenses %}<option value="{{ item.id }}">{{ item.license_key_hint }} · {{ item.product.name }}</option>{% endfor %}</select></div>
+<div><label for="renew-amount">Số tiền (VND)</label><input id="renew-amount" name="amount" type="number" min="1000" step="1000" required></div>
+<div><label for="renew-days">Gia hạn (ngày)</label><input id="renew-days" name="duration_days" type="number" min="1" max="3650" value="365" required></div>
+<div><label class="check"><input type="checkbox" name="perpetual" value="true"> Chuyển thành vĩnh viễn</label></div>
+</div><div class="actions"><button>Tạo link gia hạn</button></div></form></details>
+{% endif %}
+</section>
 {% endblock %}

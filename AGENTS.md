@@ -72,7 +72,8 @@
 ## V3 regression checklist
 
 - Public pages have no admin navigation or fake metrics; pricing remains dynamic and empty plans render a real empty state.
-- Home has hero, trust strip, editorial feature storytelling, pipeline, pricing, custom-service, reliability flow and final CTA.
+- Home (V4) is concise: hero, tool grid (#features), three start steps, dynamic pricing (#plans) and custom-service CTA (#custom-software). Keep on-page copy to one line per item.
 - Buy preserves plan selection, quantity/add-on calculation, required customer email, SePay QR creation and timer.
 - Admin overview has no giant create form in the normal page flow; `+ Tạo license` opens the drawer and all original POST fields remain present.
+- License row actions live in the per-row `Quản lý` disclosure; payment/release tool forms are collapsible panels below the lists. Form actions, names and CSRF fields are unchanged.
 - Desktop and 375px mobile screenshots must show no default HTML controls, horizontal page overflow or lost focus states.
