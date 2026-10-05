@@ -146,3 +146,36 @@ def test_parcel_repeated_across_households_matches_between_tbxn_and_vbdlis(tmp_p
     codes = {issue.code for issue in result.issues}
     assert {"PARCEL_CONFLICT_ACROSS_HOUSEHOLDS", "DUPLICATE_PARCEL_ACROSS_HOUSEHOLDS"} <= codes
     assert result.stats["cross_household_conflicts"] == 1
+
+
+def test_duplicate_means_same_sheet_and_same_parcel(tmp_path):
+    """Only an equal tờ AND thửa is a duplicate; the same thửa on another tờ is a different parcel."""
+    from pathlib import Path
+
+    from tools.vbdlis_excel_builder.core import BuilderService
+    from tools.vbdlis_excel_builder.models import MappingProfile
+
+    path = tmp_path / "rule.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Nguồn"
+    ws.append(["STT", "Tên hộ", "CCCD", "Ngày sinh", "Tờ", "Thửa", "Diện tích", "Xứ đồng"])
+    ws.append([1, "Nguyễn Văn A", "030063000001", "1963", 53, 521, 400, "Mạ"])
+    ws.append([2, "Trần Văn B", "030063000002", "1964", 56, 521, 300, "Gốc Đề"])   # same thửa, other tờ
+    ws.append([3, "Lê Thị C", "030163000003", "1965", 53, 600, 200, "Chằm"])
+    ws.append([4, "Phạm Văn D", "030063000004", "1966", 57, 600, 250, "Ngo"])       # same thửa, other tờ
+    wb.save(path)
+    wb.close()
+    notices = inspect_workbook(path, "Nguồn", 1, 1, ColumnMapping(
+        owner="B", sheet="E", parcel="F", area="G", location="H", identity="C",
+        household_index="A", birth_date="D"))
+    assert not any(r.duplicate_rows for r in notices.records)
+    assert len(notices.valid_records) == 4
+
+    project = Path(__file__).resolve().parents[1] / "src" / "tools" / "vbdlis_excel_builder"
+    service = BuilderService(project / "resources" / "BieuMauThuThapThongTinGiayChungNhan.xlsx",
+                             project / "config" / "template_schema.json", diagnostics_dir=tmp_path / "logs")
+    result = service.process(path, "Nguồn", 1, MappingProfile(commune_code="10750", address="Lê Vũ", source_mapping={
+        "household_stt": "A", "person_name": "B", "cccd": "C", "birth_date": "D",
+        "sheet_number": "E", "parcel_number": "F", "area": "G", "land_location": "H"}))
+    assert result.stats["cross_household_conflicts"] == 0 and result.stats["parcels"] == 4
