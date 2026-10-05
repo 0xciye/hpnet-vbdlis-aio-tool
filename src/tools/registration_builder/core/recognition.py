@@ -23,18 +23,23 @@ def folded(value: object) -> str:
     return "".join(char for char in text if unicodedata.category(char) != "Mn")
 
 
+GENERIC_LEAVES = {"so"}
+
+
 class FieldAliasRegistry:
     """Central, extendable recognition dictionary kept out of the UI."""
 
     DEFINITIONS = {
         "HOUSEHOLD_ID": {"strong": ("stt", "số tt", "số thứ tự", "mã hộ", "stt hộ", "số hộ", "mã chủ"), "weak": ("thứ tự",), "context": ("hộ", "chủ hộ", "gia đình"), "negative": ()},
-        "FULL_NAME": {"strong": ("họ tên", "họ và tên", "tên chủ hộ", "họ tên chủ hộ", "họ và tên chủ hộ", "tên người sử dụng đất", "họ tên người sử dụng đất", "chủ sử dụng", "chủ sử dụng đất", "người đứng tên", "người sử dụng đất", "tên chủ sử dụng"), "weak": ("tên",), "context": ("chủ hộ", "chủ sử dụng", "thông tin chủ hộ"), "negative": ("địa chỉ",)},
+        "FULL_NAME": {"strong": ("họ tên", "họ và tên", "tên hộ", "tên chủ hộ", "họ tên chủ hộ", "họ và tên chủ hộ", "tên người sử dụng đất", "họ tên người sử dụng đất", "chủ sử dụng", "chủ sử dụng đất", "người đứng tên", "người sử dụng đất", "tên chủ sử dụng"), "weak": ("tên",), "context": ("chủ hộ", "chủ sử dụng", "thông tin chủ hộ"), "negative": ("địa chỉ",)},
         "BIRTH_DATE": {"strong": ("ngày sinh", "n sinh", "sinh ngày", "ngày tháng năm sinh", "dob", "date of birth"), "weak": ("năm sinh", "ns"), "context": ("cá nhân", "chủ hộ"), "negative": ("ngày cấp",)},
         "IDENTITY_NUMBER": {"strong": ("cccd", "số cccd", "căn cước", "căn cước công dân", "số căn cước", "số căn cước công dân", "cmnd", "số cmnd", "cmnd cccd", "cccd cmnd", "số giấy tờ", "giấy tờ tùy thân", "định danh cá nhân", "số định danh"), "weak": (), "context": ("thông tin giấy tờ", "giấy tờ nhân thân"), "negative": ("ngày cấp", "nơi cấp")},
         "MAP_SHEET_NUMBER": {"strong": ("số tờ", "tờ", "tờ bản đồ", "số tờ bản đồ", "tờ bd", "số tờ bd", "tbd", "map sheet", "map sheet no"), "weak": (), "context": ("thửa đất", "thông tin thửa đất", "bản đồ"), "negative": ("cccd", "thửa", "hồ sơ", "số vào sổ")},
         "PARCEL_NUMBER_PRIMARY": {"strong": ("số thửa", "thửa", "thửa đất", "số hiệu thửa", "số thửa đất", "thửa số", "parcel", "parcel no", "parcel number", "số thửa mới"), "weak": (), "context": ("thửa đất", "thông tin thửa đất"), "negative": ("số tờ", "cccd", "cũ")},
         "PARCEL_NUMBER_FALLBACK": {"strong": ("số thửa cũ", "thửa cũ", "số thửa trước", "số hiệu thửa cũ", "old parcel"), "weak": (), "context": ("thửa đất", "lịch sử"), "negative": ()},
-        "AREA": {"strong": ("diện tích", "diện tích thửa", "diện tích đất", "diện tích m2", "diện tích m²", "dt thửa", "area", "dt"), "weak": (), "context": ("thửa đất", "thông tin thửa đất"), "negative": ()},
+        "AREA": {"strong": ("diện tích", "diện tích thửa", "diện tích đất", "diện tích m2", "diện tích m²", "dt thửa", "area", "dt", "diện tích giao", "diện tích giao m2", "diện tích giao m²", "diện tích theo bản đồ", "diện tích bản đồ", "dt bản đồ"), "weak": (), "context": ("thửa đất", "thông tin thửa đất"), "negative": (),
+                 # The new-map area wins over the allocated area when a sheet has both.
+                 "preferred": ("diện tích theo bản đồ", "diện tích bản đồ", "dt bản đồ")},
         "FIELD_NAME": {"strong": ("xứ đồng", "xứ", "tên xứ đồng", "địa danh", "địa điểm", "khu đồng", "tên đồng", "địa danh thửa đất"), "weak": ("vị trí", "khu vực"), "context": ("thửa đất", "địa chỉ"), "negative": ()},
     }
 
@@ -70,9 +75,14 @@ class FieldRecognitionService:
             if leaf == target or full == target:
                 score = 100.0 if leaf == target else 110.0
                 reasons = [f"exact alias '{alias}'"]
-            elif target in full or target in leaf:
+            elif target in leaf:
                 score = 90.0
                 reasons = [f"strong alias '{alias}'"]
+            elif target in full:
+                # Matched only through a group header such as "CCCD > SỐ": trust it
+                # for a generic leaf, otherwise the leaf names a different field.
+                score = 96.0 if leaf in GENERIC_LEAVES else 70.0
+                reasons = [f"group alias '{alias}'"]
             else:
                 score = ratio
                 reasons = [f"fuzzy '{alias}' ({ratio:.0f})"]
@@ -86,11 +96,18 @@ class FieldRecognitionService:
             if folded(keyword) in context or folded(keyword) in full:
                 best_score += 8
                 best_reasons.append(f"context '{keyword}'")
+        for keyword in definition.get("preferred", ()):
+            if folded(keyword) == leaf:
+                best_score += 10
+                best_reasons.append(f"preferred '{keyword}'")
         for keyword in definition.get("negative", ()):
-            if folded(keyword) in full and folded(keyword) not in leaf:
+            if folded(keyword) in leaf:
+                best_score = min(best_score, 40.0)
+                best_reasons.append(f"negative leaf '{keyword}'")
+            elif folded(keyword) in full:
                 best_score = max(0.0, best_score - 24)
                 best_reasons.append(f"negative '{keyword}'")
-        if leaf in {"so", "số"}:
+        if leaf in GENERIC_LEAVES and leaf == full:
             best_score = min(best_score, 58.0)
             best_reasons.append("từ generic 'số'")
         score = min(110.0, max(0.0, best_score))
