@@ -36,6 +36,36 @@ Run `git pull`, inspect migrations and release notes, take a verified backup, th
 
 Do not downgrade application code across an irreversible database migration without a tested database restore.
 
+### Automatic deploy from GitHub (optional)
+
+`.github/workflows/deploy-web.yml` runs the server tests on every push to `main`
+that touches `server/**`, then SSHes to the VPS and runs `server/ops/deploy.sh`
+for that exact commit: verified backup → fast-forward checkout → `docker compose
+up -d --build` → wait for the API health check and `https://PUBLIC_DOMAIN/health`.
+If the new build is unhealthy it restores the previous commit, unless the deploy
+added migrations (then it stops and leaves rollback to the manual procedure above).
+It refuses to deploy over local edits in the VPS checkout. Put `[skip deploy]`
+in a commit message to skip it; run it manually from the Actions tab.
+
+One-time setup:
+
+1. On the VPS, create a dedicated deploy user in the `docker` group that owns the
+   repository checkout, and make sure `git fetch origin main` works there
+   (for example with a read-only GitHub deploy key).
+2. On your own computer, create a key used only for deploys:
+   `ssh-keygen -t ed25519 -f hpnet-deploy -C hpnet-deploy` and append
+   `hpnet-deploy.pub` to the deploy user's `~/.ssh/authorized_keys`.
+3. Record the VPS host key: `ssh-keyscan -p 22 YOUR_VPS_HOST` (compare the
+   fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the VPS).
+4. In GitHub → Settings → Secrets and variables → Actions, add:
+   `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (contents of the private `hpnet-deploy`
+   file), `VPS_KNOWN_HOSTS` (output of step 3), `VPS_APP_DIR` (absolute path of
+   the checkout) and optionally `VPS_PORT`. Optionally add required reviewers to
+   the `production` environment to approve each deploy.
+
+Until these secrets exist the deploy job only reports that it was skipped.
+Never paste the VPS password or private key anywhere else.
+
 ### Automatic license email (optional)
 
 The public purchase form accepts an optional customer email. After a verified
