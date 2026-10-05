@@ -1,4 +1,4 @@
-; Vietnamese messages for the customer-facing setup path.
+﻿; Vietnamese messages for the customer-facing setup path.
 ; Default.isl remains the fallback for uncommon system errors.
 
 [LangOptions]

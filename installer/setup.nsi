@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 
 !ifndef APP_VERSION
   !error "APP_VERSION is required"
@@ -76,6 +76,10 @@ Function .onInit
 
   ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "UninstallString"
   ${If} $0 != ""
+    ; A previous updater can leave the uninstall registry entry behind after
+    ; the uninstaller itself has been removed. Treat that stale entry as an
+    ; already-uninstalled version so a fresh setup can repair the installation.
+    IfFileExists "$INSTDIR\Uninstall.exe" 0 stale_uninstall_entry
     DetailPrint "Đang gỡ phiên bản cũ trước khi nâng cấp..."
     ExecWait '$0 /S _?=$INSTDIR' $1
     ${If} $1 != 0
@@ -87,6 +91,11 @@ Function .onInit
     IfFileExists "$INSTDIR\*.*" 0 +3
       MessageBox MB_ICONSTOP|MB_OK "Một số tệp phiên bản cũ vẫn đang được sử dụng. Hãy đóng phần mềm rồi thử lại." /SD IDOK
       Abort
+    Goto uninstall_entry_checked
+stale_uninstall_entry:
+    DetailPrint "Không tìm thấy trình gỡ phiên bản cũ; dọn mục đăng ký còn sót..."
+    DeleteRegKey HKLM "${UNINSTALL_KEY}"
+uninstall_entry_checked:
   ${EndIf}
 FunctionEnd
 
