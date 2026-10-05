@@ -298,11 +298,68 @@ class HouseholdParser:
                     )
 
         finish(current)
+        cross_removed, cross_conflicts = self._cross_household_duplicates(households, issues, profile)
+        duplicate_count += cross_removed
         stats = {
             "households": len(households),
             "people": sum(len(household.people) for household in households),
             "parcels": sum(len(household.parcels) for household in households),
             "duplicates": duplicate_count,
+            "cross_household_conflicts": cross_conflicts,
             "summary_rows_skipped": summary_count,
         }
         return households, issues, stats
+
+    @staticmethod
+    def _cross_household_duplicates(households: list[Household], issues: list[ValidationIssue],
+                                    profile: MappingProfile) -> tuple[int, int]:
+        """Apply the TBXN rule to one tờ/thửa listed under several households.
+
+        The same owner repeating an identical parcel keeps the first row. Any other
+        repeat is a source conflict: the notice builder issues no TBXN for it, so
+        the VBDLIS row must not reference one either.
+        """
+        def owner(household: Household) -> tuple[str, str]:
+            head = next((p for p in household.people if p.is_head), household.people[0] if household.people else None)
+            return (normalize_name(head.name).casefold(), head.cccd) if head else ("", "")
+
+        occurrences: dict[tuple[str, str], list[tuple[Household, Parcel]]] = defaultdict(list)
+        for household in households:
+            for parcel in household.parcels:
+                if all(parcel.identity_key):
+                    occurrences[parcel.identity_key].append((household, parcel))
+        drop: set[int] = set()
+        removed = conflicts = 0
+        for key, found in occurrences.items():
+            if len({id(household) for household, _ in found}) < 2:
+                continue
+            rows = ", ".join(str(parcel.source_row) for _, parcel in found)
+            first_household, first_parcel = found[0]
+            same = all(parcel.duplicate_key == first_parcel.duplicate_key
+                       and parcel.certificate.signature == first_parcel.certificate.signature
+                       and owner(household) == owner(first_household)
+                       for household, parcel in found[1:])
+            if same:
+                for household, parcel in found[1:]:
+                    drop.add(id(parcel))
+                    removed += 1
+                    issues.append(ValidationIssue(
+                        Severity.WARNING, "DUPLICATE_PARCEL_ACROSS_HOUSEHOLDS",
+                        f"Cùng chủ hộ, cùng tờ/thửa đã có ở dòng {first_parcel.source_row}; chỉ giữ một dòng.",
+                        parcel.source_row, household.household_id, value=f"{key[0]}/{key[1]} (dòng {rows})"))
+                continue
+            conflicts += 1
+            skip = profile.skip_invalid_data
+            for household, parcel in found:
+                if skip:
+                    drop.add(id(parcel))
+                issues.append(ValidationIssue(
+                    Severity.WARNING if skip else Severity.ERROR, "PARCEL_CONFLICT_ACROSS_HOUSEHOLDS",
+                    f"Tờ/thửa {key[0]}/{key[1]} có ở nhiều hộ khác nhau (dòng {rows}). "
+                    + ("Đã bỏ cả nhóm, giống công cụ tạo TBXN." if skip else "Sửa số tờ/thửa trong file nguồn trước khi xuất."),
+                    parcel.source_row, household.household_id, value=f"{key[0]}/{key[1]}",
+                    source_fields=("sheet_number", "parcel_number")))
+        if drop:
+            for household in households:
+                household.parcels = [parcel for parcel in household.parcels if id(parcel) not in drop]
+        return removed, conflicts

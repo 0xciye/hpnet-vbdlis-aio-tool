@@ -401,14 +401,20 @@ def inspect_workbook(path, sheet_name, header_row, depth, mapping, *, require_id
         # Một hộ có nhiều thành viên có thể lặp lại cùng tờ/thửa trên từng dòng
         # người. Chỉ tạo một thông báo cho thửa đó khi dữ liệu thửa giống nhau;
         # cùng tờ/thửa xuất hiện ở các hộ khác nhau vẫn là xung đột phải chặn.
+        # The same owner listed again under another STT with an identical parcel is
+        # one notice too (the VBDLIS builder keeps one row for it as well).
         repeated_member_rows = set()
-        by_household = defaultdict(list)
+        by_parcel = defaultdict(list)
         for record in records:
             if record.sheet and record.parcel:
-                by_household[(record.household_number, record.sheet, record.parcel)].append(record)
-        for same_household in by_household.values():
-            if len(same_household) > 1 and len({(r.area, r.location) for r in same_household}) == 1:
-                repeated_member_rows.update(r.source_row for r in same_household[1:])
+                by_parcel[(record.sheet, record.parcel)].append(record)
+        for same_parcel in by_parcel.values():
+            if len(same_parcel) < 2 or len({(r.area, r.location) for r in same_parcel}) != 1:
+                continue
+            same_household = len({r.household_number for r in same_parcel}) == 1
+            same_owner = len({(folded(r.owner), r.identity.replace(" ", "")) for r in same_parcel}) == 1
+            if same_household or (same_owner and same_parcel[0].owner):
+                repeated_member_rows.update(r.source_row for r in same_parcel[1:])
         if repeated_member_rows:
             records = [record for record in records if record.source_row not in repeated_member_rows]
             groups = defaultdict(list)

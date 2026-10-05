@@ -102,3 +102,47 @@ def test_registration_builder_uses_allocated_area_when_no_map_area(tmp_path):
     service = RegistrationService()
     service.load_workbook(path, "Xóm 4")
     assert service.suggestions()["AREA"].column_letter == "O"
+
+
+def _cross_household_source(path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Nguồn"
+    ws.append(["STT", "Tên hộ", "CCCD", "Ngày sinh", "Tờ", "Thửa", "Diện tích", "Xứ đồng"])
+    ws.append([1, "Nguyễn Văn A", "030063000001", "1963", 53, 100, 400, "Đồng Chằm"])
+    ws.append([None, None, None, None, 53, 228, 495, "Mả Dà"])
+    ws.append([2, "Trần Văn B", "030063000002", "1964", 57, 235, 759, "Ngo Lô 4"])
+    ws.append([3, "Lê Thị C", "030163000003", "1965", 53, 228, 495, "Đồng Dộc"])
+    ws.append([4, "Trần Văn B", "030063000002", "1964", 57, 235, 759, "Ngo Lô 4"])
+    wb.save(path)
+    wb.close()
+    return path
+
+
+def test_parcel_repeated_across_households_matches_between_tbxn_and_vbdlis(tmp_path):
+    """Lê Vũ case: VBDLIS referenced TBXN files the notice builder never created."""
+    from pathlib import Path
+
+    from tools.vbdlis_excel_builder.core import BuilderService
+    from tools.vbdlis_excel_builder.models import MappingProfile
+
+    path = _cross_household_source(tmp_path / "le-vu.xlsx")
+    notices = inspect_workbook(path, "Nguồn", 1, 1, ColumnMapping(
+        owner="B", sheet="E", parcel="F", area="G", location="H", identity="C",
+        household_index="A", birth_date="D"))
+    tbxn = {(r.sheet, r.parcel) for r in notices.valid_records}
+    # Same owner listed twice keeps one notice; one parcel under two owners is blocked.
+    assert tbxn == {("53", "100"), ("57", "235")}
+
+    project = Path(__file__).resolve().parents[1] / "src" / "tools" / "vbdlis_excel_builder"
+    service = BuilderService(project / "resources" / "BieuMauThuThapThongTinGiayChungNhan.xlsx",
+                             project / "config" / "template_schema.json", diagnostics_dir=tmp_path / "logs")
+    profile = MappingProfile(commune_code="10750", address="Lê Vũ", source_mapping={
+        "household_stt": "A", "person_name": "B", "cccd": "C", "birth_date": "D",
+        "sheet_number": "E", "parcel_number": "F", "area": "G", "land_location": "H"})
+    result = service.process(path, "Nguồn", 1, profile)
+    vbdlis = {(p.sheet_number, p.parcel_number) for h in result.households for p in h.parcels}
+    assert vbdlis == tbxn
+    codes = {issue.code for issue in result.issues}
+    assert {"PARCEL_CONFLICT_ACROSS_HOUSEHOLDS", "DUPLICATE_PARCEL_ACROSS_HOUSEHOLDS"} <= codes
+    assert result.stats["cross_household_conflicts"] == 1

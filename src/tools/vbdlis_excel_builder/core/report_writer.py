@@ -28,6 +28,7 @@ STAT_LABELS = {
     "summary_rows_skipped": "Số dòng tổng hợp đã bỏ qua",
     "parcels": "Số thửa",
     "duplicates": "Số dòng thửa trùng đã loại",
+    "cross_household_conflicts": "Số tờ/thửa trùng giữa các hộ (không xuất)",
     "output_rows": "Số dòng kết quả",
     "with_gcn": "Số thửa có GCN",
     "without_gcn": "Số thửa chưa có GCN",

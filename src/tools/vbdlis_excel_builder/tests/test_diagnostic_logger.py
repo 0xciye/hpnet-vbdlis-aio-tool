@@ -194,9 +194,9 @@ class DiagnosticLoggerTests(unittest.TestCase):
     def test_automatic_exclusions_are_logged_and_remaining_people_export(self):
         self.profile.skip_invalid_data = True
         second = self.valid_row()
-        second[0], second[1] = 2, "Nguyễn Văn C"
+        second[0], second[1], second[5] = 2, "Nguyễn Văn C", 301
         third = self.valid_row()
-        third[0], third[1] = 3, "Nguyễn Văn D"
+        third[0], third[1], third[5] = 3, "Nguyễn Văn D", 302
         self.source_rows([self.valid_row(), [None, "Trần Thị B", "invalid"],
                           second, [None, "Trần Thị C"], third])
         result = self.process()
