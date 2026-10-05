@@ -17,23 +17,17 @@ from .models import License
 from .schemas import (ActivationRequest, ActivationResponse, DeactivationRequest,
                       LicenseStatusRequest)
 from .admin_routes import router as admin_router
-from .account_routes import router as account_router
-from .customer_auth import router as customer_auth_router
 from .observability import event, request_logging
 from .public_routes import router as public_router
-from .payments import router as payment_router
 from .web_routes import router as web_router
 from .update_routes import router as update_router
 
 
 app = FastAPI(title="HPNet License API", version="2.0.0", docs_url=None, redoc_url=None)
 app.include_router(admin_router)
-app.include_router(customer_auth_router)
-app.include_router(account_router)
 app.include_router(public_router)
 app.include_router(web_router)
 app.include_router(update_router)
-app.include_router(payment_router)
 app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parents[1] / "static")),
           name="static")
 app.mount("/product-assets", StaticFiles(directory=str(

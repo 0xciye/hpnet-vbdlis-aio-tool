@@ -1,0 +1,22 @@
+{% extends "admin_base.html" %}
+{% block title %}Bảng giá - HPNet{% endblock %}
+{% block page_heading %}Bảng giá{% endblock %}
+{% block content %}
+<div class="page-title"><div><h1>Bảng giá</h1><p>Giá hiển thị trên website. Khách liên hệ bạn qua thông tin ở mục Liên hệ bán hàng.</p></div><a class="admin-button secondary" href="/pricing" target="_blank" rel="noopener">Xem trang Bảng giá</a></div>
+<section class="panel"><h2>Giá các gói</h2>
+{% if can_manage %}<form method="post" action="/admin/pricing"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="form-grid">
+<div><label for="price-product">Sản phẩm</label><select id="price-product" name="product_id" required>{% for item in products %}{% set prices = plan_prices_by_product.get(item.id, {}) %}<option value="{{ item.id }}" data-product-code="{{ item.code }}" data-price-month="{{ prices.get('MONTH', '') }}" data-price-month-2="{{ prices.get('MONTH_2', '') }}" data-price-month-3="{{ prices.get('MONTH_3', '') }}">{{ item.name }}</option>{% endfor %}</select></div>
+<div data-price-wrapper="month"><label for="month-amount">Gói 1 tháng</label><input id="month-amount" name="month_amount" type="number" min="1000" step="1000" data-price-field="month"><span class="hint">Để trống để ẩn gói này.</span></div>
+<div data-price-wrapper="month-2"><label for="month-2-amount">Gói 2 tháng</label><input id="month-2-amount" name="month_2_amount" type="number" min="1000" step="1000" data-price-field="month-2"><span class="hint">Để trống để ẩn gói này.</span></div>
+<div data-price-wrapper="month-3"><label for="month-3-amount">Gói 3 tháng</label><input id="month-3-amount" name="month_3_amount" type="number" min="1000" step="1000" data-price-field="month-3"><span class="hint">Để trống để ẩn gói này.</span></div>
+</div><div class="actions"><button>Lưu bảng giá</button></div></form>
+{% else %}<p class="muted">Chỉ quản trị viên được sửa bảng giá.</p>{% endif %}
+</section>
+<section class="panel"><h2>Giá hiện tại</h2>
+<div class="table-wrap"><table><thead><tr><th>Sản phẩm</th><th>1 tháng</th><th>2 tháng</th><th>3 tháng</th></tr></thead><tbody>
+{% for item in products %}{% set prices = plan_prices_by_product.get(item.id, {}) %}{% set codes = sellable_codes.get(item.code|upper, []) %}<tr><td><strong>{{ item.name }}</strong><br><code>{{ item.code }}</code></td>{% for code in ('MONTH', 'MONTH_2', 'MONTH_3') %}<td>{% if code not in codes %}<span class="muted">—</span>{% elif prices.get(code) %}{{ "{:,}".format(prices[code]).replace(",", ".") }} đ{% else %}<span class="muted">Đang ẩn</span>{% endif %}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="4" class="muted">Chưa có sản phẩm đang bán.</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+<section class="panel"><h2>Liên hệ bán hàng</h2><p class="muted">Trang Bảng giá dùng các kênh bạn bật trong <a href="/admin/settings/support">Hỗ trợ công khai</a>.</p></section>
+{% endblock %}

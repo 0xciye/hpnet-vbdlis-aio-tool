@@ -9,9 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from .database import SessionLocal
-from .customer_auth import customer_template_context
-from .models import PaymentPlan, Product, ReleaseStatus, SupportSetting, UpdateRelease
-from .payments import is_sellable_plan
+from .catalog import public_plans
+from .models import Product, ReleaseStatus, SupportSetting, UpdateRelease
 from .pricing import build_plan_presentation, format_vnd, order_public_plans
 from .release_storage import stored_path
 
@@ -37,24 +36,34 @@ def _page_context(session, request: Request, **values):
     support = session.scalar(select(SupportSetting).where(
         SupportSetting.setting_key == "public"))
     return {"request": request, "latest": releases[0] if releases else None,
-            "support": support, **customer_template_context(session, request), **values}
+            "support": support, **values}
+
+
+def _plan_context(session) -> dict:
+    plans = order_public_plans(public_plans(session))
+    return {"plans": plans, "plan_presentation": build_plan_presentation(plans),
+            "format_vnd": format_vnd}
 
 
 @router.get("/", response_class=HTMLResponse)
 def homepage(request: Request):
     with SessionLocal() as session:
-        plans = list(session.scalars(select(PaymentPlan).join(Product).where(
-            PaymentPlan.active.is_(True), PaymentPlan.amount >= 1_000,
-            Product.active.is_(True)).options(selectinload(PaymentPlan.product))
-            .order_by(PaymentPlan.display_order, PaymentPlan.amount)))
-        plans = [plan for plan in plans
-                 if is_sellable_plan(plan.product.code, plan.code)]
-        plans = order_public_plans(plans)
         return templates.TemplateResponse(request, "public/home.html",
-                                          _page_context(
-                                              session, request, plans=plans,
-                                              plan_presentation=build_plan_presentation(plans),
-                                              format_vnd=format_vnd))
+                                          _page_context(session, request,
+                                                        **_plan_context(session)))
+
+
+@router.get("/pricing", response_class=HTMLResponse)
+def pricing_page(request: Request):
+    with SessionLocal() as session:
+        return templates.TemplateResponse(request, "public/pricing.html",
+                                          _page_context(session, request,
+                                                        **_plan_context(session)))
+
+
+@router.get("/buy")
+def legacy_buy_page():
+    return RedirectResponse("/pricing", status_code=301)
 
 
 @router.get("/download", response_class=HTMLResponse)

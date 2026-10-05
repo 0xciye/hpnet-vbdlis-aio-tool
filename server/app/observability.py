@@ -40,7 +40,7 @@ async def request_logging(request: Request, call_next):
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-            "script-src 'self'; img-src 'self' https://vietqr.app data:; "
+            "script-src 'self'; img-src 'self' data:; "
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         )
         if request.url.path.startswith("/admin"):

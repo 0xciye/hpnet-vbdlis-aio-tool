@@ -6,12 +6,11 @@ from sqlalchemy.orm import sessionmaker
 from server.app.database import Base
 from server.app.models import (AuditLog, Device, DeviceUpdateStatus, License,
                                LicenseActivation, LicenseEvent, Organization,
-                               PaymentOrder, PaymentPurpose, PaymentTransaction,
                                Product, UpdateRelease)
 from server.ops.reset_license_data import reset_license_data
 
 
-def test_reset_removes_license_state_but_preserves_financial_release_and_audit_history(tmp_path):
+def test_reset_removes_license_state_but_preserves_release_and_audit_history(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'reset.db'}")
     event.listen(engine, "connect", lambda connection, _record: connection.execute(
         "PRAGMA foreign_keys=ON"))
@@ -39,14 +38,6 @@ def test_reset_removes_license_state_but_preserves_financial_release_and_audit_h
                           sha256="b" * 64),
             AuditLog(action="LICENSE_CREATED", target_type="license", target_id=license.id),
         ])
-        order = PaymentOrder(public_token="p" * 32, order_code="HPN123456",
-                             product_id=product.id, license_id=license.id,
-                             purpose=PaymentPurpose.NEW_LICENSE, amount=1000,
-                             expires_at=now + timedelta(minutes=10))
-        session.add(order)
-        session.flush()
-        session.add(PaymentTransaction(sepay_transaction_id="tx-1", order_id=order.id,
-                                       transfer_amount=1000, status="PROCESSED"))
 
     with factory.begin() as session:
         preview = reset_license_data(session, execute=False)
@@ -57,8 +48,5 @@ def test_reset_removes_license_state_but_preserves_financial_release_and_audit_h
         result = reset_license_data(session, execute=True, backup_reference="verified.dump")
         assert result["after"]["licenses"] == 0
         assert result["after"]["devices"] == 0
-        assert result["after"]["payment_orders"] == 1
-        assert result["after"]["payment_transactions"] == 1
         assert result["after"]["update_releases"] == 1
-        assert session.scalar(select(PaymentOrder)).license_id is None
         assert session.scalar(select(func.count()).select_from(AuditLog)) == 2

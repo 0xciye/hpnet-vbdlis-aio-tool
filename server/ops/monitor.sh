@@ -35,10 +35,6 @@ else
         [ "$health" != "unhealthy" ] || add_problem "CONTAINER_UNHEALTHY:$service"
     done
 
-    recovery_output="$(compose exec -T api python -m server.manage recover-payments 2>&1)" ||
-        add_problem "PAYMENT_RECOVERY_FAILED"
-    [ -z "$recovery_output" ] || printf '%s\n' "$recovery_output" >&2
-
     backup_epoch="$(compose exec -T backup sh -c \
         'latest=$(ls -1t /backups/daily/*.dump 2>/dev/null | head -n 1); [ -n "$latest" ] && stat -c %Y "$latest"' \
         2>/dev/null || true)"

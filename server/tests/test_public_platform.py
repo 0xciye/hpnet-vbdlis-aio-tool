@@ -12,7 +12,8 @@ from sqlalchemy.orm import sessionmaker
 from server.app import public_routes, web_routes
 from server.app.database import Base, session_dependency
 from server.app.main import app
-from server.app.models import AdminRole, AdminUser, Product, SupportSetting, UpdateRelease
+from server.app.models import (AdminRole, AdminUser, PaymentPlan, Product, SupportSetting,
+                               UpdateRelease)
 from server.app.security import hash_password
 
 
@@ -42,7 +43,7 @@ def test_backup_waits_for_api_migrations_to_finish():
     assert "depends_on:\n      api:\n        condition: service_healthy" in backup
 
 
-def test_api_has_outbound_network_for_optional_smtp_without_exposing_database():
+def test_api_has_outbound_network_without_exposing_database():
     compose = (ROOT / "server" / "compose.yaml").read_text(encoding="utf-8")
     api = compose.split("  api:", 1)[1].split("  caddy:", 1)[0]
     assert "networks: [private, egress]" in api
@@ -99,7 +100,8 @@ def test_release_publish_drives_website_download_manifest_and_changelog(tmp_path
     assert client.get("/").status_code == 200
     home = client.get("/").text
     assert "Biến dữ liệu rời rạc thành hồ sơ hoàn chỉnh" in home
-    assert 'href="/buy"' in home
+    assert 'href="/pricing"' in home
+    assert "/auth/google" not in home and 'href="/buy"' not in home
     assert 'href="/download"' in home
     assert 'href="/support"' in home
     assert "/admin/login" not in home
@@ -227,4 +229,59 @@ def test_public_support_uses_configured_zalo_contact(tmp_path, monkeypatch):
     page = client.get("/support")
     assert "0901234567" in page.text
     assert "0325616882" not in page.text
+    app.dependency_overrides.clear()
+
+
+def test_pricing_page_lists_plans_and_seller_contact(tmp_path, monkeypatch):
+    client, factory = setup_platform(tmp_path, monkeypatch)
+    with factory.begin() as session:
+        product = session.scalar(select(Product).where(Product.code == "HPNET-VBDLIS"))
+        session.add(PaymentPlan(product_id=product.id, code="MONTH", name="Gói 1 tháng",
+                                amount=2_000_000, duration_days=30, active=True))
+    csrf = login(client)
+    client.post("/admin/settings/support", data={
+        "csrf": csrf, "display_name": "Người bán", "phone": "0901234567",
+        "zalo": "https://zalo.me/0901234567", "email": "", "facebook": "",
+        "support_hours": "", "preferred_channel": "zalo", "show_phone": "true",
+        "show_zalo": "true",
+    }, follow_redirects=False)
+    page = client.get("/pricing")
+    assert page.status_code == 200
+    assert "2.000.000 đ" in page.text
+    assert 'href="/pricing#contact"' in page.text
+    assert 'id="contact"' in page.text and "https://zalo.me/0901234567" in page.text
+    assert "QR" not in page.text and "Google" not in page.text
+    legacy = client.get("/buy", follow_redirects=False)
+    assert legacy.status_code == 301 and legacy.headers["location"] == "/pricing"
+    app.dependency_overrides.clear()
+
+
+def test_checkout_and_customer_account_routes_are_gone(tmp_path, monkeypatch):
+    client, _ = setup_platform(tmp_path, monkeypatch)
+    for path in ("/account", "/auth/google/start", "/pay/token", "/admin/referrals"):
+        assert client.get(path, follow_redirects=False).status_code == 404, path
+    assert client.post("/api/v1/payments/sepay/webhook", json={}).status_code == 404
+    app.dependency_overrides.clear()
+
+
+def test_admin_edits_public_prices(tmp_path, monkeypatch):
+    client, factory = setup_platform(tmp_path, monkeypatch)
+    csrf = login(client)
+    assert client.get("/admin/payments", follow_redirects=False).headers["location"] == "/admin/pricing"
+    page = client.get("/admin/pricing")
+    assert page.status_code == 200 and 'action="/admin/pricing"' in page.text
+    with factory() as session:
+        product_id = session.scalar(select(Product.id).where(Product.code == "HPNET-VBDLIS"))
+    saved = client.post("/admin/pricing", data={
+        "csrf": csrf, "product_id": product_id, "month_amount": "1800000",
+        "month_2_amount": "3400000", "month_3_amount": "",
+    }, follow_redirects=False)
+    assert saved.status_code == 303
+    with factory() as session:
+        plans = {plan.code: plan for plan in session.scalars(select(PaymentPlan))}
+    assert plans["MONTH"].amount == 1_800_000 and plans["MONTH"].active
+    assert plans["MONTH_2"].amount == 3_400_000 and plans["MONTH_2"].active
+    assert not plans["MONTH_3"].active
+    public = client.get("/pricing").text
+    assert "1.800.000 đ" in public and "3.400.000 đ" in public
     app.dependency_overrides.clear()

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import re
 
 from cryptography.fernet import Fernet
@@ -9,8 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from server.app.database import Base, session_dependency
 from server.app.main import app
 from server.app.models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
-                               License, LicenseActivation, Organization, PaymentOrder,
-                               PaymentTransaction, PaymentTransactionStatus)
+                               License, LicenseActivation, Organization)
 from server.app.licensing import decrypt_license_key
 from server.app.security import hash_password
 
@@ -245,86 +244,6 @@ def test_admin_can_hard_delete_license_and_history_is_retained(tmp_path, monkeyp
         assert session.get(License, license_id) is None
         assert session.scalar(select(AuditLog).where(
             AuditLog.target_id == license_id, AuditLog.action == "LICENSE_DELETED"))
-    app.dependency_overrides.clear()
-
-
-def test_admin_api_matches_unmatched_payment_once(tmp_path, monkeypatch):
-    client, factory = setup_admin_api(tmp_path, monkeypatch)
-    monkeypatch.setenv("SEPAY_BANK_ACCOUNT", "0123456789")
-    headers = login(client)
-    organization = client.post("/api/v1/admin/organizations", headers=headers, json={
-        "organization_code": "PAY-MATCH", "organization_name": "Payment match",
-    }).json()
-    product = client.post("/api/v1/admin/products", headers=headers, json={
-        "code": "PAY-MATCH", "name": "Payment match",
-    }).json()
-    starts_at = datetime.now(timezone.utc)
-    created = client.post("/api/v1/admin/licenses", headers=headers, json={
-        "organization_id": organization["id"], "product_id": product["id"],
-        "starts_at": starts_at.isoformat(), "duration_days": 30,
-        "custom_key": "PAY-MATCH-KEY",
-    }).json()
-    with factory.begin() as session:
-        order = PaymentOrder(
-            public_token="payment-match-token", order_code="HPNMATCHORDER1",
-            organization_id=organization["id"], product_id=product["id"],
-            license_id=created["id"], purpose="RENEWAL", amount=120_000,
-            duration_days=30, status="PENDING", expires_at=starts_at + timedelta(minutes=10),
-        )
-        session.add(order)
-        session.flush()
-        raw_payload = {
-            "id": "tx-api-unmatched", "gateway": "MBBank",
-            "transactionDate": starts_at.isoformat(), "accountNumber": "0123456789",
-            "code": "HPNWRONGCODE0", "content": "HPNWRONGCODE0",
-            "transferType": "in", "transferAmount": 120_000, "currency": "VND",
-            "referenceCode": "REF-API-MATCH",
-        }
-        transaction = PaymentTransaction(
-            sepay_transaction_id="tx-api-unmatched", payment_code="HPNWRONGCODE0",
-            account_number="0123456789", transfer_amount=120_000,
-            raw_payload=raw_payload, status=PaymentTransactionStatus.UNMATCHED,
-            rejection_reason="PAYMENT_ORDER_NOT_FOUND",
-        )
-        session.add(transaction)
-        session.flush()
-        order_id, transaction_id = order.id, transaction.id
-    matched = client.post(
-        f"/api/v1/admin/payment-transactions/{transaction_id}/match",
-        headers=headers,
-        json={"order_id": order_id, "note": "Đã xác minh đúng khách hàng."},
-    )
-    assert matched.status_code == 200 and matched.json()["processed"] is True
-    repeated = client.post(
-        f"/api/v1/admin/payment-transactions/{transaction_id}/match",
-        headers=headers,
-        json={"order_id": order_id, "note": "Không xử lý lần hai."},
-    )
-    assert repeated.status_code == 409
-    refunded = client.post(
-        f"/api/v1/admin/payment-transactions/{transaction_id}/refund",
-        headers=headers, json={"note": "Đã hoàn tiền ngoài hệ thống."},
-    )
-    assert refunded.status_code == 200
-    assert refunded.json()["status"] == "REFUNDED"
-    assert refunded.json()["already_refunded"] is False
-    repeated_refund = client.post(
-        f"/api/v1/admin/payment-transactions/{transaction_id}/refund",
-        headers=headers, json={"note": "Không ghi nhận hoàn tiền hai lần."},
-    )
-    assert repeated_refund.status_code == 200
-    assert repeated_refund.json()["already_refunded"] is True
-    with factory() as session:
-        assert session.get(PaymentTransaction, transaction_id).status == PaymentTransactionStatus.REFUNDED
-        assert session.get(PaymentOrder, order_id).status == "REFUNDED"
-        assert session.scalar(select(AuditLog).where(
-            AuditLog.action == "PAYMENT_MATCHED_MANUALLY",
-            AuditLog.target_id == transaction_id,
-        ))
-        assert session.scalar(select(AuditLog).where(
-            AuditLog.action == "PAYMENT_REFUND_RECORDED",
-            AuditLog.target_id == transaction_id,
-        ))
     app.dependency_overrides.clear()
 
 

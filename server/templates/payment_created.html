@@ -1,8 +1,0 @@
-{% extends "admin_base.html" %}
-{% block title %}Đã tạo yêu cầu thanh toán - HPNet{% endblock %}
-{% block page_heading %}Yêu cầu thanh toán{% endblock %}
-{% block content %}
-<div class="page-title"><div><h1>Đã tạo yêu cầu thanh toán</h1><p>Mã {{ order.order_code }} · {{ '{:,.0f}'.format(order.amount) }} đ</p></div></div>
-{% if license_key %}<div class="privacy">Mã bản quyền đã được lưu an toàn trên máy chủ và sẽ hoạt động sau khi thanh toán thành công.</div><section class="panel"><label for="created-key">Mã bản quyền</label><div class="copy-row"><input id="created-key" value="{{ license_key }}" readonly><button type="button" data-copy="{{ license_key }}">Sao chép mã</button></div></section>{% endif %}
-<section class="panel"><label for="payment-url">Link thanh toán gửi khách hàng</label><div class="copy-row"><input id="payment-url" value="{{ payment_url }}" readonly><button type="button" data-copy="{{ payment_url }}">Sao chép link</button></div><div class="actions"><a class="admin-button" href="{{ payment_url }}" target="_blank">Xem trang thanh toán</a><a class="admin-button secondary" href="/admin/payments">Quay lại danh sách</a></div></section>
-{% endblock %}
