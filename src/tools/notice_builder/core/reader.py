@@ -102,17 +102,34 @@ def workbook_info(path, sheet_name=None, header_row=None, depth=2):
                     return clean(ws.cell(merged.min_row, merged.min_col).value)
             return ""
         headers = {}
+        leaves = {}
         for col in range(1, ws.max_column + 1):
             labels = list(dict.fromkeys(header_value(r, col) for r in range(header_row, header_row + depth)))
             headers[get_column_letter(col)] = " / ".join(v for v in labels if v) or "[Không có tiêu đề]"
-        def suggest(aliases):
+            # The lowest header row names the column itself; upper rows are group labels.
+            leaves[get_column_letter(col)] = header_value(header_row + depth - 1, col)
+        first_data = header_row + depth
+
+        def samples(col):
+            values = []
+            for row in range(first_data, min(ws.max_row, first_data + 40) + 1):
+                value = ws[f"{col}{row}"].value
+                if clean(value):
+                    values.append(value)
+            return values
+
+        def numeric_only(col):
+            values = samples(col)
+            return bool(values) and all(re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", clean(v)) for v in values)
+
+        def suggest(aliases, exclude=lambda col: False):
+            columns = [col for col in headers if not exclude(col)]
             for alias in aliases:
-                matches = [col for col, label in headers.items() if folded(label) == alias]
-                if len(matches) == 1:
-                    return matches[0]
-                matches = [col for col, label in headers.items() if alias in folded(label)]
-                if len(matches) == 1:
-                    return matches[0]
+                for labels, exact in ((leaves, True), (headers, True), (leaves, False), (headers, False)):
+                    matches = [col for col in columns
+                               if (folded(labels[col]) == alias if exact else alias in folded(labels[col]))]
+                    if len(matches) == 1:
+                        return matches[0]
             return ""
 
         suggestions = {}
@@ -120,11 +137,22 @@ def workbook_info(path, sheet_name=None, header_row=None, depth=2):
                                    "owner": ("ten ho", "ho va ten", "ho ten"),
                                    "sheet": ("to bd moi", "to ban do moi", "to ban do", "so to", "to bd"),
                                    "parcel": ("thua bd moi", "thua ban do moi", "so thua", "thua"),
-                                   "area": ("dt bd", "dien tich ban do", "dt", "dien tich giao", "dien tich dat"),
+                                   "area": ("dt bd", "dien tich ban do", "dien tich theo ban do", "dt",
+                                            "dien tich giao", "dien tich dat"),
                                    "location": ("xu dong", "vi tri",),
                                    "identity": ("giay to nhan than", "so dinh danh", "cccd / so", "cccd", "cmnd"),
                                    "birth_date": ("ngay sinh", "ngay thang nam sinh", "nam sinh")}.items():
-            suggestions[field_name] = suggest(aliases)
+            # A field name is text; a "Vị trí" column holding only numbers is not it.
+            suggestions[field_name] = suggest(aliases, numeric_only if field_name == "location" else lambda col: False)
+        if not suggestions["household_index"]:
+            # Some sheets leave the STT column untitled; accept a leading untitled
+            # column whose data are whole numbers.
+            for col in list(headers)[:2]:
+                values = samples(col)
+                if (headers[col] == "[Không có tiêu đề]" and values and col not in suggestions.values()
+                        and all(re.fullmatch(r"[0-9]+", clean(v)) for v in values)):
+                    suggestions["household_index"] = col
+                    break
         return {"source": str(Path(path).resolve()), "sheets": names, "sheet": ws.title, "rows": ws.max_row, "columns": ws.max_column,
                 "header_row": header_row, "depth": depth, "headers": headers, "suggestions": suggestions}
     except (OSError, ValueError) as exc:
