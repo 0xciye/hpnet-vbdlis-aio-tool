@@ -6,7 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
@@ -14,9 +14,6 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QMainWindow,
     QMessageBox,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
     QTabWidget,
 )
 
@@ -93,18 +90,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.settings_page, "3. Cấu hình VBDLIS")
         tabs.addTab(self.advanced_page, "4. Quy tắc nâng cao")
         tabs.addTab(self.export_page, "5. Kiểm tra và Xuất")
-        # The new registration builder is part of the unified Excel workflow,
-        # but remains a separate state machine so changing sheets here cannot
-        # leak stale VBDLIS mappings into DOCX generation.
-        container = QWidget()
-        container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(0, 0, 0, 0)
-        registration_button = QPushButton("Tạo Đơn đăng ký Word từ Excel…")
-        registration_button.setProperty("accent", "true")
-        registration_button.clicked.connect(self._open_registration_builder)
-        container_layout.addWidget(registration_button, 0)
-        container_layout.addWidget(tabs, 1)
-        self.setCentralWidget(container)
+        self.setCentralWidget(tabs)
         for index, hint in enumerate((
             "Bước 1: chọn Excel nguồn và kiểm tra dòng tiêu đề.",
             "Bước 2: ghép các trường cần dùng với cột trong Excel nguồn.",
@@ -124,20 +110,6 @@ class MainWindow(QMainWindow):
         self.advanced_page.rules_changed.connect(lambda: self._profile_action("save"))
         self.export_page.action_requested.connect(self._export_action)
         self._refresh_profile_combo(self.profile_store.load_last_profile())
-
-    def _open_registration_builder(self) -> None:
-        try:
-            from tools.registration_builder.ui import RegistrationWindow
-            window = RegistrationWindow()
-            window.setAttribute(Qt.WA_DeleteOnClose, True)
-            window.destroyed.connect(lambda: None)
-            self._registration_window = window
-            window.show()
-            window.raise_()
-            window.activateWindow()
-        except Exception as error:
-            logging.exception("Cannot open registration builder")
-            QMessageBox.critical(self, "Không thể mở Tạo Đơn đăng ký", str(error))
 
     def _load_profiles(self) -> dict[str, MappingProfile]:
         profiles = self.profile_store.load_all()
