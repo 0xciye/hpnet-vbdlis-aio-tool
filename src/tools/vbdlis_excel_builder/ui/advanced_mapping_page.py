@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (
     QToolButton,
     QVBoxLayout,
     QWidget,
-    QApplication,
 )
 
 
+from . import theme
 from .widgets import ComboBox as QComboBox
 
 
@@ -71,8 +71,7 @@ class AdvancedMappingPage(QWidget):
     def __init__(self, schemas):
         super().__init__()
         self.schemas = list(schemas)
-        app = QApplication.instance()
-        self._dark_mode = bool(app.property("darkMode")) if app and app.property("darkMode") is not None else False
+        self._dark_mode = theme.is_dark()
 
         warning = QLabel(
             "⚠️  Lưu ý: thay đổi Mục 49 hoặc trường bắt buộc có thể làm file không tương thích VBDLIS. "

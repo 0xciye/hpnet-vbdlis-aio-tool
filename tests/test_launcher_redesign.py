@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QComboBox
 from launcher import ToolLauncher
 from launcher_ui.help_page import guide_sources,guide_html
-from launcher_ui.theme import COLORS, RADIUS, SPACING, STYLE, TYPOGRAPHY, style_for_mode
+from launcher_ui.theme import COLORS, DARK_COLORS, LIGHT_COLORS, RADIUS, SPACING, STYLE, TYPOGRAPHY, style_for_mode
 
 
 @pytest.fixture(scope="module")
@@ -37,7 +37,8 @@ def test_user_can_choose_sang_toi_and_dark_hover_stays_dark(hub, app):
     app.processEvents()
     assert hub.dark_mode is True and app.property("darkMode") is True
     dark_style = style_for_mode(True)
-    assert "#FBFCFF" not in dark_style and "#303338" in dark_style
+    assert LIGHT_COLORS["hover_surface"] not in dark_style and DARK_COLORS["hover_surface"] in dark_style
+    assert LIGHT_COLORS["surface"] not in dark_style
     hub.launcher_view.theme_combo.setCurrentText("Sáng")
     app.processEvents()
     assert hub.dark_mode is False and app.property("darkMode") is False
@@ -196,6 +197,11 @@ def test_theme_local_and_accessible_text_contrast(hub,app):
                       ('#FFFFFF',COLORS['primary']),(COLORS['primary'],COLORS['tint'])):
         values=sorted([luminance(fore),luminance(back)])
         assert (values[1]+.05)/(values[0]+.05)>=4.5
+    dark=DARK_COLORS
+    for fore,back in ((dark['text'],dark['surface']),(dark['muted'],dark['canvas']),(dark['on_primary'],dark['primary']),
+                      (dark['primary'],dark['tint']),(dark['tooltip_text'],dark['tooltip_surface'])):
+        values=sorted([luminance(fore),luminance(back)])
+        assert (values[1]+.05)/(values[0]+.05)>=4.5, (fore,back)
     before=app.palette().color(QPalette.Base)
     hub.open_help(); assert app.palette().color(QPalette.Base)==before
 
@@ -219,6 +225,25 @@ def test_dark_theme_keeps_every_python_tool_and_dropdown_readable(hub, app):
         for combo in window.findChildren(QComboBox):
             assert combo.view().palette().color(QPalette.Base).lightness() < 100, key
     hub.set_theme_mode("light")
+
+
+def test_palettes_set_every_role_so_system_mode_cannot_leak():
+    from launcher_ui.theme import palette
+    for dark, colors in ((True, DARK_COLORS), (False, LIGHT_COLORS)):
+        result = palette(dark)
+        expected = {QPalette.Window: "canvas", QPalette.Base: "surface", QPalette.AlternateBase: "canvas",
+                    QPalette.PlaceholderText: "muted", QPalette.Mid: "muted", QPalette.Midlight: "border",
+                    QPalette.ToolTipBase: "tooltip_surface", QPalette.HighlightedText: "on_primary"}
+        for role, key in expected.items():
+            assert result.color(role).name().lower() == colors[key].lower(), (dark, role)
+
+
+def test_excel_builder_dark_stylesheet_has_no_light_tokens():
+    from tools.vbdlis_excel_builder.ui import theme as excel_theme
+    dark = excel_theme.render_style(True, {})
+    for key in ("surface", "canvas", "button", "tab", "info_surface", "warning_surface", "header"):
+        assert excel_theme.LIGHT[key] not in dark, key
+    assert "@" not in dark
 
 
 def test_help_escapes_text_not_html(tmp_path):

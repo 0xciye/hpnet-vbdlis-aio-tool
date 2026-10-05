@@ -11,6 +11,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
     QFileDialog,
+    QFormLayout,
     QInputDialog,
     QMainWindow,
     QMessageBox,
@@ -29,6 +30,7 @@ from .data_page import DataPage
 from .export_page import ExportPage
 from .mapping_page import MappingPage
 from .settings_page import SettingsPage
+from .theme import align_form_labels
 
 
 class WorkerSignals(QObject):
@@ -91,6 +93,9 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.advanced_page, "4. Quy tắc nâng cao")
         tabs.addTab(self.export_page, "5. Kiểm tra và Xuất")
         self.setCentralWidget(tabs)
+        for page in (self.data_page, self.settings_page, self.export_page):
+            for form in page.findChildren(QFormLayout):
+                align_form_labels(form)
         for index, hint in enumerate((
             "Bước 1: chọn Excel nguồn và kiểm tra dòng tiêu đề.",
             "Bước 2: ghép các trường cần dùng với cột trong Excel nguồn.",

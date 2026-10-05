@@ -136,6 +136,14 @@ def test_excel_direct_from_launcher_has_light_theme_without_changing_app(hub, ap
     assert window.tabs.count() == 5
     for combo in window.findChildren(QComboBox):
         assert combo.view().palette().color(QPalette.Base).lightness() > 200
+    # The fixture's dark system palette must not leak into the light builder
+    # (regression: dark settings page behind white inputs and unreadable labels).
+    window.resize(1200, 800)
+    window.tabs.setCurrentWidget(window.settings_page)
+    app.processEvents()
+    image = window.settings_page.grab().toImage()
+    assert image.pixelColor(4, image.height() // 2).lightness() > 200
+    assert window.palette().color(QPalette.Mid).lightness() > 60
     assert (Path(os.environ["APPDATA"]) / "VBDLIS Excel Builder/logs/app.log").exists()
 
 

@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QIcon, QIntValidator, QPalet
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QStackedWidget, QLineEdit, QComboBox, QSpinBox, QFormLayout, QFileDialog, QMessageBox,
     QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar, QCheckBox, QPlainTextEdit,
-    QAbstractItemView, QDateEdit, QDialog, QDialogButtonBox)
+    QAbstractItemView, QDateEdit, QDialog, QDialogButtonBox, QApplication)
 from .paths import resource, data_dir, default_template_path, saved_template_path
 from .core import BatchConfig, ColumnMapping, NoticeService, UserError, inspect_workbook, workbook_info
 from .core.fields import REQUIRED_COMMON, OPTIONAL_COMMON
@@ -423,11 +423,13 @@ class MainWindow(QMainWindow):
         self.summary.setText(f"Tổng dòng Excel: {result.total_rows}{selected} | Dòng thửa: {len(result.records)} | Có thể tạo: {len(result.valid_records)} | Trùng: {duplicates} | Thiếu/sai dữ liệu: {invalid}\n"
                              f"Bỏ qua: {len(result.summary_rows)} dòng tổng/cộng dồn, {len(result.blank_rows)} dòng trống, {len(result.name_only_rows)} dòng không đủ tờ và thửa. Nhấp đúp dòng để xem chi tiết.")
         self.table.setRowCount(len(result.records)); self.preview_choice.clear()
+        app=QApplication.instance(); dark=bool(app.property("darkMode")) if app else False
+        invalid_bg,invalid_fg=(QColor("#40331C"),QColor("#FFD58A")) if dark else (QColor("#fff3df"),QColor("#783e13"))
         for index,r in enumerate(result.records):
             detail=" ".join(r.errors) or ("Trùng các dòng: "+", ".join(map(str,r.duplicate_rows)) if r.duplicate_rows else "Đủ dữ liệu; chưa cấp số")
             for col,value in enumerate([r.source_row,r.household_number,r.owner,r.sheet,r.parcel,r.area,r.owner_row or "",r.status,r.identity,detail]):
                 item=QTableWidgetItem(str(value)); item.setToolTip(str(value))
-                if not r.valid: item.setBackground(QColor("#fff3df")); item.setForeground(QColor("#783e13"))
+                if not r.valid: item.setBackground(invalid_bg); item.setForeground(invalid_fg)
                 self.table.setItem(index,col,item)
             if r.valid: self.preview_choice.addItem(f"Dòng {r.source_row}: {r.owner} — Tờ {r.sheet}, thửa {r.parcel}")
         self.steps.setCurrentRow(4)

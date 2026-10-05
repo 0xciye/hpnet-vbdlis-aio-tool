@@ -65,7 +65,7 @@ class LicenseDialog(QDialog):
         layout.addLayout(self.form)
         self.error = QLabel(error)
         self.error.setWordWrap(True)
-        self.error.setStyleSheet("color:#C53D45")
+        self.error.setObjectName("errorText")
         layout.addWidget(self.error)
         row = QHBoxLayout()
         self.key = QLineEdit()

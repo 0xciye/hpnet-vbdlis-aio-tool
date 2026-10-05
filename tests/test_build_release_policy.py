@@ -29,6 +29,10 @@ def test_packaged_launcher_contains_build_metadata_and_updater():
     build_script = (root / "build_release.ps1").read_text(encoding="utf-8-sig")
     assert "'auto_update'" in spec and "SUITE_BUILD_INFO" in spec
     assert "tools/registration_builder/template" in spec
+    assert "'launcher_ui/assets'" in spec
+    for name in ("check", "chevron_down", "chevron_up"):
+        for suffix in ("", "_dark"):
+            assert (root / f"src/launcher_ui/assets/{name}{suffix}.svg").is_file()
     assert (root / "src/tools/registration_builder/template/Mau_so_21.docx").is_file()
     assert "workflow_dispatch:" in workflow
     assert "  push:" in workflow and "branches: [main]" in workflow

@@ -29,6 +29,7 @@ datas = [
     ('tools/hpnet_file_generator/assets', 'tools/hpnet_file_generator/assets'),
     ('tools/duplicate_parcel/assets', 'tools/duplicate_parcel/assets'),
     ('tools/vbdlis_validation/assets', 'tools/vbdlis_validation/assets'),
+    ('launcher_ui/assets', 'launcher_ui/assets'),
     ('license_config.json', '.'),
     ('update_config.json', '.'),
 ]
