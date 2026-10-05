@@ -33,7 +33,9 @@ foreach ($required in @(
     'HƯỚNG DẪN ĐỌC BÁO CÁO.txt',
     '_internal/resources/BieuMauThuThapThongTinGiayChungNhan.xlsx',
     '_internal/resources/app_icon.ico', '_internal/resources/chevron_down.svg',
-    '_internal/resources/check.svg', '_internal/config/profiles.json',
+    '_internal/resources/check.svg', '_internal/resources/chevron_down_dark.svg',
+    '_internal/resources/check_dark.svg', '_internal/resources/chevron_up.svg',
+    '_internal/resources/chevron_up_dark.svg', '_internal/config/profiles.json',
     '_internal/config/template_schema.json'
 )) {
     if (-not (Test-Path -LiteralPath (Join-Path $stagedApp $required) -PathType Leaf)) {

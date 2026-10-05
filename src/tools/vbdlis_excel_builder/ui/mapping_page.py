@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 
+from . import theme
 from .widgets import ComboBox as QComboBox
 
 
@@ -38,8 +39,6 @@ SOURCE_FIELDS = [
     ("gcn_authority", "Cơ quan cấp GCN", False),
 ]
 
-_REQUIRED_BG = QColor("#eff6ff")
-_REQUIRED_FG = QColor("#1e3a5f")
 
 
 class MappingPage(QWidget):
@@ -76,9 +75,6 @@ class MappingPage(QWidget):
             req_item = QTableWidgetItem("✔  Có" if required else "—")
             req_item.setTextAlignment(Qt.AlignCenter)
             if required:
-                for item in (label_item, req_item):
-                    item.setBackground(_REQUIRED_BG)
-                    item.setForeground(_REQUIRED_FG)
                 label_item.setFont(bold)
             self.table.setItem(row, 0, label_item)
             self.table.setItem(row, 1, req_item)
@@ -89,6 +85,7 @@ class MappingPage(QWidget):
                 combo.setEnabled(False)
             self.table.setCellWidget(row, 2, combo)
 
+        self.apply_theme(theme.is_dark())
         self.table.setColumnWidth(0, 200)
         self.table.setColumnWidth(1, 90)
 
@@ -108,6 +105,20 @@ class MappingPage(QWidget):
         layout.addWidget(info)
         layout.addLayout(buttons)
         layout.addWidget(self.table)
+
+    def apply_theme(self, dark: bool) -> None:
+        """Highlight required fields with colours that belong to the mode."""
+        for row, (_key, _label, required) in enumerate(SOURCE_FIELDS):
+            for column in (0, 1):
+                item = self.table.item(row, column)
+                if item is None:
+                    continue
+                if required:
+                    item.setBackground(theme.color("required_surface", dark))
+                    item.setForeground(theme.color("required_text", dark))
+                else:
+                    item.setData(Qt.BackgroundRole, None)
+                    item.setData(Qt.ForegroundRole, None)
 
     def set_columns(self, columns) -> None:
         current = self.mapping()

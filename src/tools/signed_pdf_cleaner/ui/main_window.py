@@ -157,7 +157,7 @@ class MainWindow(QMainWindow):
 
         self.suffix_hint = QLabel()
         self.suffix_hint.setWordWrap(True)
-        self.suffix_hint.setStyleSheet("color: #64748b; font-size: 11px;")
+        self.suffix_hint.setObjectName("hintText")
         main_layout.addWidget(self.suffix_hint)
 
         # 3. Stats

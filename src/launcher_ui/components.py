@@ -6,7 +6,7 @@ left untouched so a tool can adopt the visual system incrementally.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QAbstractItemView, QLineEdit, QPushButton, QTableWidget
+from PySide6.QtWidgets import QAbstractItemView, QAbstractSpinBox, QComboBox, QLineEdit, QPushButton, QTableWidget
 
 
 _PRIMARY_WORDS = ("quét", "kiểm tra", "tạo", "chạy", "đọc dữ liệu", "áp dụng", "xuất", "lưu")
@@ -29,7 +29,10 @@ def polish_window(window):
         button.style().polish(button)
     for field in window.findChildren(QLineEdit):
         field.setMinimumWidth(0)
-        field.setClearButtonEnabled(True)
+        # Spin boxes and editable combos own an inner QLineEdit; a clear button
+        # there collides with the step arrows / drop-down.
+        if not isinstance(field.parentWidget(), (QAbstractSpinBox, QComboBox)):
+            field.setClearButtonEnabled(True)
     for table in window.findChildren(QTableWidget):
         table.setAlternatingRowColors(True)
         table.setWordWrap(True)

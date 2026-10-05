@@ -23,17 +23,14 @@ from .widgets import ComboBox as QComboBox
 
 def _section_label(text: str) -> QLabel:
     lbl = QLabel(text)
-    lbl.setStyleSheet(
-        "font-weight: 600; font-size: 9pt; color: palette(mid);"
-        "border-bottom: 1px solid palette(midlight); padding-bottom: 4px; margin-top: 8px;"
-    )
+    lbl.setProperty("sectionTitle", True)
     return lbl
 
 
 def _hline() -> QFrame:
     line = QFrame()
-    line.setFrameShape(QFrame.HLine)
-    line.setStyleSheet("color: palette(midlight);")
+    line.setFrameShape(QFrame.NoFrame)
+    line.setProperty("separator", True)
     return line
 
 
@@ -223,11 +220,9 @@ class SettingsPage(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setStyleSheet("QScrollArea { background: transparent; }")
 
         container = QWidget()
         container.setObjectName("settingsContent")
-        container.setStyleSheet("QWidget#settingsContent { background: palette(window); }")
         main_form = QVBoxLayout(container)
         main_form.setContentsMargins(20, 16, 20, 16)
         main_form.setSpacing(4)
@@ -335,7 +330,7 @@ class SettingsPage(QWidget):
         form2.addRow("Kết quả Mục 2", self.item2_preview)
         main_form.addLayout(form2)
         self.document_editor = DocumentPatternEditor()
-        main_form.addWidget(QLabel("Mục 49 — CÁCH ĐẶT TÊN FILE"))
+        main_form.addWidget(_section_label("MỤC 49 — CÁCH ĐẶT TÊN FILE"))
         main_form.addWidget(self.document_editor)
         main_form.addWidget(_hline())
 

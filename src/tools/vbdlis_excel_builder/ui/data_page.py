@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -62,23 +62,35 @@ class DataPage(QWidget):
         self.two_level.toggled.connect(self.header_spin_2.setEnabled)
 
         form = QFormLayout()
-        form.setVerticalSpacing(8)
+        form.setVerticalSpacing(10)
         form.setHorizontalSpacing(16)
+        form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         form.addRow("File dữ liệu", file_row)
         form.addRow("Trang tính", self.sheet_combo)
         header_row = QHBoxLayout()
+        header_row.setSpacing(12)
         header_row.addWidget(self.header_spin)
         hint = QLabel("Dòng chứa tên cột trong Excel. Ví dụ: tên cột ở dòng 6 → nhập 6.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: palette(mid);")
+        hint.setProperty("hint", True)
         header_row.addWidget(hint, 1)
         form.addRow("Dòng tiêu đề", header_row)
         second_header_row = QHBoxLayout()
+        second_header_row.setSpacing(8)
         second_header_row.addWidget(self.two_level)
-        second_header_row.addWidget(QLabel("Dòng dưới"))
+        second_header_row.addSpacing(16)
+        second_label = QLabel("Dòng dưới")
+        second_label.setBuddy(self.header_spin_2)
+        self.two_level.toggled.connect(second_label.setEnabled)
+        second_label.setEnabled(False)
+        second_header_row.addWidget(second_label)
         second_header_row.addWidget(self.header_spin_2)
-        second_header_row.addWidget(QLabel("Ghép tiêu đề trên + dưới để nhận diện cột."))
-        second_header_row.addStretch(1)
+        second_header_row.addSpacing(4)
+        two_level_hint = QLabel("Ghép tiêu đề trên + dưới để nhận diện cột.")
+        two_level_hint.setWordWrap(True)
+        two_level_hint.setProperty("hint", True)
+        second_header_row.addWidget(two_level_hint, 1)
         form.addRow("Kiểu tiêu đề", second_header_row)
 
         read = QPushButton("▶  Đọc dữ liệu")
@@ -100,7 +112,7 @@ class DataPage(QWidget):
         self.table.horizontalHeader().setStretchLastSection(False)
         self.preview_status = QLabel("Chưa có dữ liệu xem trước. Chọn file Excel, kiểm tra trang tính rồi bấm Đọc dữ liệu.")
         self.preview_status.setWordWrap(True)
-        self.preview_status.setStyleSheet("color: palette(mid); padding: 4px 0;")
+        self.preview_status.setProperty("hint", True)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)

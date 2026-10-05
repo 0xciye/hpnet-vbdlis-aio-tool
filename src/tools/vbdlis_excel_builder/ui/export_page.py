@@ -20,6 +20,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import theme
+
+_SEVERITY_ROLE = Qt.UserRole + 1
 
 PREVIEW_COLUMNS = [
     ("A", "STT"), ("H", "Họ tên"), ("I", "CCCD"), ("J", "Ngày sinh"),
@@ -27,11 +30,17 @@ PREVIEW_COLUMNS = [
     ("X", "Xứ đồng"), ("C", "Mục 2"), ("AX", "Mục 49"),
 ]
 
-_SEV_COLORS = {
-    "ERROR":   (QColor("#fef2f2"), QColor("#b91c1c")),
-    "WARNING": (QColor("#fffbeb"), QColor("#92400e")),
-    "INFO":    (QColor("#eff6ff"), QColor("#1e40af")),
+# (background token, foreground token) per severity; resolved for the active mode.
+_SEV_TOKENS = {
+    "ERROR":   ("error_surface", "error_text"),
+    "WARNING": ("warning_surface", "warning_text"),
+    "INFO":    ("info_surface", "info_text"),
 }
+
+
+def _severity_colors(severity: str, dark: bool | None = None) -> tuple[QColor, QColor]:
+    background, foreground = _SEV_TOKENS.get(severity, ("surface", "text"))
+    return theme.color(background, dark), theme.color(foreground, dark)
 
 _SEV_LABELS = {
     "ERROR":   "LỖI",
@@ -115,15 +124,13 @@ class ExportPage(QWidget):
 
         self.stats = QLabel("Chưa kiểm tra dữ liệu.")
         self.stats.setWordWrap(True)
-        self.stats.setStyleSheet(
-            "background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px;"
-            "padding: 8px 12px; color: #374151; font-size: 9pt;"
-        )
+        self.stats.setProperty("stats", True)
+        self.stats.setProperty("state", "neutral")
 
         # Đường kẻ phân cách
         sep = QFrame()
-        sep.setFrameShape(QFrame.HLine)
-        sep.setStyleSheet("color: palette(midlight);")
+        sep.setFrameShape(QFrame.NoFrame)
+        sep.setProperty("separator", True)
 
         # Bảng xem trước kết quả
         self.preview_table = QTableWidget()
@@ -133,7 +140,7 @@ class ExportPage(QWidget):
         self.preview_table.verticalHeader().setDefaultSectionSize(26)
 
         preview_label = QLabel("Xem trước dữ liệu sau xử lý")
-        preview_label.setStyleSheet("font-weight: 600; color: palette(text); padding-bottom: 4px;")
+        preview_label.setProperty("panelTitle", True)
         preview_box = QWidget()
         pv_layout = QVBoxLayout(preview_box)
         pv_layout.setContentsMargins(0, 0, 0, 0)
@@ -148,7 +155,7 @@ class ExportPage(QWidget):
         self.issues_table.verticalHeader().setDefaultSectionSize(26)
 
         issues_label = QLabel("Lỗi / Cảnh báo / Thông tin")
-        issues_label.setStyleSheet("font-weight: 600; color: palette(text); padding-bottom: 4px;")
+        issues_label.setProperty("panelTitle", True)
         issue_box = QWidget()
         iss_layout = QVBoxLayout(issue_box)
         iss_layout.setContentsMargins(0, 0, 0, 0)
@@ -173,6 +180,22 @@ class ExportPage(QWidget):
         layout.addLayout(log_row)
         layout.addWidget(sep)
         layout.addWidget(splitter, 1)
+
+    @staticmethod
+    def _set_state(label: QLabel, state: str) -> None:
+        label.setProperty("state", state)
+        theme.repolish(label)
+
+    def apply_theme(self, dark: bool) -> None:
+        """Recolour severity rows already in the table for the new mode."""
+        for row in range(self.issues_table.rowCount()):
+            for col in range(self.issues_table.columnCount()):
+                item = self.issues_table.item(row, col)
+                if item is None:
+                    continue
+                bg, fg = _severity_colors(str(item.data(_SEVERITY_ROLE) or ""), dark)
+                item.setBackground(bg)
+                item.setForeground(fg)
 
     def _choose_folder(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "Chọn thư mục xuất")
@@ -211,13 +234,13 @@ class ExportPage(QWidget):
         self.open_log_folder.setEnabled(bool(self.log_paths))
         if files.error:
             self.log_status.setText(files.error + (" Bản chữ đã lưu; dùng nút Mở báo cáo." if self.log_paths else ""))
-            self.log_status.setStyleSheet("color: #b91c1c;")
+            self._set_state(self.log_status, "errorText")
         elif self.log_paths:
             self.log_status.setText("Đã lưu báo cáo chi tiết. Bấm Mở báo cáo lỗi để tìm ô cần sửa và cách xử lý.")
-            self.log_status.setStyleSheet("color: #166534;")
+            self._set_state(self.log_status, "okText")
         else:
             self.log_status.setText("Chưa có báo cáo của lần chạy này.")
-            self.log_status.setStyleSheet("")
+            self._set_state(self.log_status, "")
         self.log_status.setToolTip("\n".join(str(p) for p in self.log_paths))
 
     def show_result(self, result, preview_limit: int = 100) -> None:
@@ -255,12 +278,7 @@ class ExportPage(QWidget):
         if stats.get("households_skipped", 0) or stats.get("people_skipped", 0):
             parts.append(f"Đã bỏ: {stats.get('households_skipped', 0)} hộ / {stats.get('people_skipped', 0)} người / {stats.get('parcels_skipped', 0)} thửa")
         self.stats.setText(f"{status_icon}  {status_text}\n{' | '.join(parts)}")
-        color = "#f0fdf4" if result.can_export else "#fef2f2"
-        border = "#86efac" if result.can_export else "#fca5a5"
-        self.stats.setStyleSheet(
-            f"background: {color}; border: 1px solid {border}; border-radius: 4px;"
-            "padding: 8px 12px; color: #1f2937; font-size: 9pt;"
-        )
+        self._set_state(self.stats, "ok" if result.can_export else "error")
 
         # Bảng xem trước
         rows = result.rows[:preview_limit]
@@ -289,9 +307,10 @@ class ExportPage(QWidget):
             sev_display = _SEV_LABELS.get(sev, sev)
             values = [sev_display, issue.code, issue.source_row, issue.household,
                       issue.person, issue.message, issue.value]
-            bg, fg = _SEV_COLORS.get(sev, (QColor("#ffffff"), QColor("#1f2937")))
+            bg, fg = _severity_colors(sev)
             for col_idx, value in enumerate(values):
                 item = QTableWidgetItem("" if value is None else str(value))
+                item.setData(_SEVERITY_ROLE, sev)
                 item.setBackground(bg)
                 item.setForeground(fg)
                 if col_idx == 0:

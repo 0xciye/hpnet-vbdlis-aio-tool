@@ -30,7 +30,7 @@ def resource_path(relative_path):
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
     return str(base / relative_path)
 
-from launcher_ui.theme import style_for_mode, palette as launcher_palette
+from launcher_ui.theme import apply_app_theme, style_for_mode, palette as launcher_palette
 from launcher_ui.view import LauncherView, license_remaining_text
 
 class ToolLauncher(QMainWindow):
@@ -44,7 +44,9 @@ class ToolLauncher(QMainWindow):
         # Use a predictable light default; the user controls the mode explicitly.
         self.dark_mode = saved_theme == "dark" if saved_theme in {"dark", "light"} else False
         os.environ["HPNET_THEME"] = "dark" if self.dark_mode else "light"
-        QApplication.instance().setProperty("darkMode", self.dark_mode)
+        # The chosen mode owns the whole app; otherwise a dark Windows palette
+        # leaks into light tool windows (and vice versa).
+        apply_app_theme(QApplication.instance(), self.dark_mode)
         self.setStyleSheet(style_for_mode(self.dark_mode))
         self.setPalette(launcher_palette(self.dark_mode))
         self.setWindowIcon(QIcon(resource_path("tools/vbdlis_excel_builder/resources/app_icon.ico")))
@@ -93,8 +95,8 @@ class ToolLauncher(QMainWindow):
         self.settings.setValue("theme", "dark" if self.dark_mode else "light")
         os.environ["HPNET_THEME"] = "dark" if self.dark_mode else "light"
         app = QApplication.instance()
-        app.setProperty("darkMode", self.dark_mode)
-        app.setPalette(launcher_palette(self.dark_mode))
+        apply_app_theme(app, self.dark_mode)
+        self.setPalette(launcher_palette(self.dark_mode))
         self.setStyleSheet(style_for_mode(self.dark_mode))
         if hasattr(self, "launcher_view") and hasattr(self.launcher_view, "help_page"):
             self.launcher_view.help_page.apply_theme(self.dark_mode)
