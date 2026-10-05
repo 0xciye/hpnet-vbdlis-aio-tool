@@ -12,7 +12,7 @@ from .licensing import (default_license_prefix, encrypt_license_key,
                         generate_product_license_key, license_duration_days,
                         license_key_hash, mask_license_key)
 from .models import (AuditLog, Device, DevicePolicy, DeviceStatus, License, LicenseActivation, LicenseEvent,
-                     LicenseStatus, LicenseType, Organization, PaymentOrder, Product)
+                     LicenseStatus, LicenseType, Organization, Product)
 
 
 def audit(session: Session, *, actor_id: str | None, action: str, target_type: str,
@@ -51,7 +51,6 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
                    custom_key: str | None = None, offline_grace_seconds: int = 259200,
                    key_prefix: str | None = None, device_policy: str | None = None,
                    notes: str = "", ip: str = "", duration_days: int | None = None,
-                   owner_user_id: str | None = None, payment_order_id: str | None = None,
                    ) -> tuple[License, str]:
     if not 1 <= seats <= 10_000:
         raise ValueError("Số seat phải từ 1 đến 10.000.")
@@ -102,7 +101,6 @@ def create_license(session: Session, *, actor_id: str | None, organization_id: s
         expires_at=None if perpetual else expires_at, seat_limit=seats,
         device_policy=policy,
         offline_grace_seconds=offline_grace_seconds, notes=notes, created_by=actor_id,
-        owner_user_id=owner_user_id, payment_order_id=payment_order_id,
     )
     session.add(license)
     try:
@@ -198,12 +196,10 @@ def set_license_device_policy(session: Session, license: License, policy: str,
 
 
 def delete_license(session: Session, license: License, *, actor_id: str, ip: str = "") -> None:
-    """Physically delete a key while keeping payment and admin audit history."""
+    """Physically delete a key while keeping the admin audit history."""
     license_id = license.id
     old = {"status": license.status, "key_hint": license.license_key_hint,
            "product_id": license.product_id}
-    session.execute(update(PaymentOrder).where(PaymentOrder.license_id == license_id).values(
-        license_id=None))
     audit(session, actor_id=actor_id, action="LICENSE_DELETED",
           target_type="license", target_id=license_id, old=old,
           new={"deleted": True}, ip=ip)

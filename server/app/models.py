@@ -63,97 +63,6 @@ class ReleaseStatus(StrEnum):
     DISABLED = "DISABLED"
 
 
-class PaymentPurpose(StrEnum):
-    NEW_LICENSE = "NEW_LICENSE"
-    RENEWAL = "RENEWAL"
-
-
-class PaymentOrderStatus(StrEnum):
-    PENDING = "PENDING"
-    PROCESSING = "PROCESSING"
-    PAID = "PAID"
-    MANUAL_REVIEW = "MANUAL_REVIEW"
-    EXPIRED = "EXPIRED"
-    CANCELLED = "CANCELLED"
-    FAILED = "FAILED"
-    REFUNDED = "REFUNDED"
-
-
-class PaymentTransactionStatus(StrEnum):
-    PROCESSING = "PROCESSING"
-    PROCESSED = "PROCESSED"
-    MANUAL_REVIEW = "MANUAL_REVIEW"
-    UNDERPAID = "UNDERPAID"
-    OVERPAID = "OVERPAID"
-    UNMATCHED = "UNMATCHED"
-    REJECTED = "REJECTED"
-    REFUNDED = "REFUNDED"
-
-
-class CustomerStatus(StrEnum):
-    ACTIVE = "ACTIVE"
-    DISABLED = "DISABLED"
-
-
-class CustomerUser(Base):
-    __tablename__ = "customer_users"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
-    google_sub: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    email: Mapped[str] = mapped_column(String(255), index=True)
-    email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
-    display_name: Mapped[str] = mapped_column(String(255), default="")
-    avatar_url: Mapped[str] = mapped_column(Text, default="")
-    status: Mapped[str] = mapped_column(String(20), default=CustomerStatus.ACTIVE, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
-                                                  onupdate=utcnow)
-    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    sessions: Mapped[list["CustomerSession"]] = relationship(back_populates="user")
-    referral_codes: Mapped[list["ReferralCode"]] = relationship(back_populates="owner")
-
-
-class CustomerSession(Base):
-    __tablename__ = "customer_sessions"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
-    user_id: Mapped[str] = mapped_column(ForeignKey("customer_users.id", ondelete="CASCADE"),
-                                         index=True)
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    ip: Mapped[str] = mapped_column(String(64), default="")
-    user_agent: Mapped[str] = mapped_column(String(255), default="")
-    referral_window_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    referral_validation_count: Mapped[int] = mapped_column(Integer, default=0)
-    user: Mapped[CustomerUser] = relationship(back_populates="sessions")
-
-
-class OAuthLoginAttempt(Base):
-    __tablename__ = "oauth_login_attempts"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
-    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    nonce: Mapped[str] = mapped_column(String(128))
-    code_verifier: Mapped[str] = mapped_column(String(128))
-    return_to: Mapped[str] = mapped_column(Text, default="/account")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
-
-
-class ReferralCode(Base):
-    __tablename__ = "referral_codes"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
-    owner_user_id: Mapped[str] = mapped_column(
-        ForeignKey("customer_users.id", ondelete="CASCADE"), index=True)
-    code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
-    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
-                                                  onupdate=utcnow)
-    owner: Mapped[CustomerUser] = relationship(back_populates="referral_codes")
-
-
 class Organization(Base):
     __tablename__ = "organizations"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
@@ -211,19 +120,12 @@ class License(Base):
     offline_grace_seconds: Mapped[int] = mapped_column(Integer, default=259200)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"))
-    owner_user_id: Mapped[str | None] = mapped_column(
-        ForeignKey("customer_users.id", ondelete="SET NULL"), index=True)
-    payment_order_id: Mapped[str | None] = mapped_column(
-        ForeignKey("payment_orders.id", ondelete="SET NULL", use_alter=True), index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     last_validation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     organization: Mapped[Organization] = relationship(back_populates="licenses")
     product: Mapped[Product] = relationship()
     activations: Mapped[list["LicenseActivation"]] = relationship(back_populates="license")
-    owner: Mapped[CustomerUser | None] = relationship(foreign_keys=[owner_user_id])
-    payment_order: Mapped["PaymentOrder | None"] = relationship(
-        foreign_keys=[payment_order_id], back_populates="issued_licenses")
 
 
 class Device(Base):
@@ -386,103 +288,6 @@ class PaymentPlan(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     display_order: Mapped[int] = mapped_column(Integer, default=0)
     product: Mapped[Product] = relationship()
-
-
-class PaymentOrder(Base):
-    __tablename__ = "payment_orders"
-    __table_args__ = (
-        Index("ix_payment_orders_status_created", "status", "created_at"),
-        CheckConstraint("amount >= 1000", name="ck_payment_orders_amount_minimum"),
-        CheckConstraint("duration_days >= 0", name="ck_payment_orders_duration_nonnegative"),
-    )
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
-    public_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    order_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
-    organization_id: Mapped[str | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="RESTRICT"), index=True)
-    product_id: Mapped[str] = mapped_column(
-        ForeignKey("products.id", ondelete="RESTRICT"), index=True)
-    license_id: Mapped[str | None] = mapped_column(
-        ForeignKey("licenses.id", ondelete="RESTRICT"), index=True)
-    plan_id: Mapped[str | None] = mapped_column(
-        ForeignKey("payment_plans.id", ondelete="SET NULL"), index=True)
-    purpose: Mapped[str] = mapped_column(String(24), index=True)
-    amount: Mapped[int] = mapped_column(BigInteger)
-    quantity: Mapped[int] = mapped_column(Integer, default=1)
-    support_addon_amount: Mapped[int] = mapped_column(Integer, default=0)
-    duration_days: Mapped[int] = mapped_column(Integer, default=0)
-    perpetual: Mapped[bool] = mapped_column(Boolean, default=False)
-    customer_organization_name: Mapped[str] = mapped_column(String(255), default="")
-    customer_name: Mapped[str] = mapped_column(String(160), default="")
-    customer_phone: Mapped[str] = mapped_column(String(40), default="")
-    customer_email: Mapped[str] = mapped_column(String(255), default="")
-    encrypted_license_key: Mapped[str] = mapped_column(Text, default="")
-    license_ids: Mapped[str] = mapped_column(Text, default="")
-    device_policy: Mapped[str] = mapped_column(String(20), default=DevicePolicy.DEVICE_LOCKED)
-    request_ip_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
-    status: Mapped[str] = mapped_column(
-        String(20), default=PaymentOrderStatus.PENDING, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Delivery is deliberately tracked separately from payment status: a paid
-    # order must remain paid even when an SMTP provider is temporarily down.
-    license_email_status: Mapped[str] = mapped_column(String(20), default="NOT_REQUESTED", index=True)
-    license_email_attempts: Mapped[int] = mapped_column(Integer, default=0)
-    license_email_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    license_email_last_error: Mapped[str] = mapped_column(String(500), default="")
-    created_by: Mapped[str | None] = mapped_column(
-        ForeignKey("admin_users.id", ondelete="SET NULL"))
-    user_id: Mapped[str | None] = mapped_column(
-        ForeignKey("customer_users.id", ondelete="SET NULL"), index=True)
-    referral_code_id: Mapped[str | None] = mapped_column(
-        ForeignKey("referral_codes.id", ondelete="SET NULL"), index=True)
-    referrer_user_id: Mapped[str | None] = mapped_column(
-        ForeignKey("customer_users.id", ondelete="SET NULL"), index=True)
-    referral_code_snapshot: Mapped[str] = mapped_column(String(32), default="")
-    organization: Mapped[Organization | None] = relationship()
-    product: Mapped[Product] = relationship()
-    license: Mapped[License | None] = relationship(foreign_keys=[license_id])
-    plan: Mapped[PaymentPlan | None] = relationship()
-    user: Mapped[CustomerUser | None] = relationship(foreign_keys=[user_id])
-    referral_code: Mapped[ReferralCode | None] = relationship(foreign_keys=[referral_code_id])
-    referrer: Mapped[CustomerUser | None] = relationship(foreign_keys=[referrer_user_id])
-    issued_licenses: Mapped[list[License]] = relationship(
-        foreign_keys=[License.payment_order_id], back_populates="payment_order", overlaps="license")
-
-
-class PaymentTransaction(Base):
-    __tablename__ = "payment_transactions"
-    __table_args__ = (
-        CheckConstraint("transfer_amount >= 0", name="ck_payment_transactions_amount_nonnegative"),
-        CheckConstraint("processing_attempts >= 0", name="ck_payment_transactions_attempts_nonnegative"),
-        CheckConstraint(
-            "(status = 'REFUNDED' AND refunded_at IS NOT NULL) OR "
-            "(status <> 'REFUNDED' AND refunded_at IS NULL)",
-            name="ck_payment_transactions_refund_state",
-        ),
-    )
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
-    sepay_transaction_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
-    order_id: Mapped[str | None] = mapped_column(
-        ForeignKey("payment_orders.id", ondelete="SET NULL"), index=True)
-    reference_code: Mapped[str] = mapped_column(String(255), default="", index=True)
-    gateway: Mapped[str] = mapped_column(String(80), default="")
-    account_number: Mapped[str] = mapped_column(String(80), default="")
-    payment_code: Mapped[str] = mapped_column(String(80), default="", index=True)
-    transfer_amount: Mapped[int] = mapped_column(BigInteger, default=0)
-    transaction_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    content: Mapped[str] = mapped_column(Text, default="")
-    raw_payload: Mapped[dict] = mapped_column(JSON, default=dict)
-    status: Mapped[str] = mapped_column(String(20), index=True)
-    rejection_reason: Mapped[str] = mapped_column(String(120), default="")
-    processing_attempts: Mapped[int] = mapped_column(Integer, default=0)
-    last_error: Mapped[str] = mapped_column(String(500), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    order: Mapped[PaymentOrder | None] = relationship()
 
 
 class DeviceUpdateStatus(Base):

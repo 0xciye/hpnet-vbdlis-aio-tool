@@ -18,15 +18,16 @@ Target: Ubuntu LTS with Docker Engine, Docker Compose v2, DNS pointing the publi
 
 PostgreSQL is attached only to the private Compose network and has no host port. Caddy obtains and renews HTTPS certificates. The API container applies Alembic migrations before starting.
 
-### Google customer login
+### Sales model
 
-Create a Google Cloud OAuth 2.0 **Web application** credential and configure the consent screen. Add `https://license.ciyetools.me` as an authorized JavaScript origin and `https://license.ciyetools.me/auth/google/callback` as an authorized redirect URI. For local development, add the exact local origin and callback in use (for example `http://localhost:8000` and `http://localhost:8000/auth/google/callback`) and set `COOKIE_SECURE=false` only in that local environment.
+The website only shows the price list (`/pricing`) and the seller contact
+channels configured in **Admin → Hỗ trợ công khai**. Customers contact the
+seller directly; licenses are created by hand in **Admin → Tổng quan**. Prices
+are edited in **Admin → Bảng giá**. There is no customer login or online payment.
 
-Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the VPS secret environment. The backend uses Authorization Code + OpenID Connect + PKCE, validates state, nonce, issuer, audience, expiry, signature and verified email, and stores neither Google access tokens nor refresh tokens.
-
-Before deploying the account migration, run `server/ops/backup.sh` and verify the dump with `pg_restore --list`. The migration only creates account/session/referral tables and nullable foreign keys on existing orders and licenses; it does not claim or rewrite legacy records. Deploy, run `alembic upgrade head` through the normal entrypoint, then smoke-test Google login, checkout, webhook fulfillment, `/account/licenses`, admin referral visibility, one old license activation, and the signed update manifest.
-
-Rollback application code only after `alembic downgrade k6a7b8c9d0e1` has succeeded in a maintenance window. That downgrade removes account ownership/referral metadata, so take and retain a verified backup first. If production writes have occurred, restoring the pre-deployment dump is the safest complete rollback. Existing license, payment and updater protocol tables are otherwise unchanged.
+Migration `n8c9d0e1f2a3` drops the old online-checkout, customer-account and
+referral tables. Take a verified backup first if an older database still holds
+that data; the migration cannot be downgraded.
 
 ## Updates
 
@@ -65,36 +66,6 @@ One-time setup:
 
 Until these secrets exist the deploy job only reports that it was skipped.
 Never paste the VPS password or private key anywhere else.
-
-### Automatic license email (optional)
-
-The public purchase form accepts an optional customer email. After a verified
-SePay payment is committed, the API sends a Vietnamese HTML email containing
-the full license key, order, package and expiry details, plus a plain-text
-fallback. Email delivery is tracked separately from payment, so an SMTP outage
-never cancels or rolls back a paid order. Failed delivery is retried by the
-`recover-payments` monitor command.
-
-To enable Gmail, put these values in the VPS `.env` (use a Gmail App Password,
-not the normal account password), then rebuild the API:
-
-```text
-LICENSE_EMAIL_ENABLED=true
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USERNAME=your-address@gmail.com
-SMTP_PASSWORD=the-16-character-app-password
-SMTP_FROM=your-address@gmail.com
-SMTP_TIMEOUT_SECONDS=30
-```
-
-`SMTP_USERNAME` must be the same Gmail account that created the App Password.
-Use that same address in `SMTP_FROM` (or a sender alias already authorized in
-that account); otherwise Gmail can reject or rewrite the sender.
-
-Keep `LICENSE_EMAIL_ENABLED=false` until SMTP has been tested. Never commit the
-App Password or any other SMTP credential to Git. The admin payment screen
-shows whether delivery is pending, sent, failed, or not configured.
 
 ## Backups
 

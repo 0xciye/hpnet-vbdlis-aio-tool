@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 from .admin_schemas import (AdminPasswordReset, AdminUserCreate, DeviceStatusRequest,
                             LicenseCreate, LoginRequest,
                             OrganizationCreate, OrganizationUpdate, ProductCreate,
-                            PaymentMatchRequest, PaymentReconcileRequest, PaymentRefundRequest,
                             RenewalRequest, SeatRequest,
                             StatusRequest, UpdateReleaseCreate)
 from .admin_service import (audit, change_seats, create_license, create_organization, delete_license,
@@ -22,7 +21,7 @@ from .licensing import decrypt_license_key
 from .database import session_dependency
 from .models import (AdminRole, AdminSession, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
-                     Organization, PaymentTransaction, PaymentTransactionStatus,
+                     Organization,
                      Product, UpdateRelease)
 from .update_routes import store_update_release
 from .security import (create_admin_session, hash_password, has_role, require_role,
@@ -268,7 +267,7 @@ def licenses(session: DatabaseSession, admin: Admin, q: str = "", status_filter:
 
 @router.post("/licenses/{license_id}/delete")
 def license_delete(license_id: str, request: Request, session: DatabaseSession, admin: Admin):
-    """Physically delete a key while preserving payment and admin audit history."""
+    """Physically delete a key while preserving the admin audit history."""
     authorize(admin, AdminRole.ADMIN)
     item = session.scalar(select(License).where(
         License.id == license_id, License.deleted_at.is_(None)).with_for_update())
@@ -278,104 +277,6 @@ def license_delete(license_id: str, request: Request, session: DatabaseSession, 
     delete_license(session, item, actor_id=admin.id, ip=client_ip(request))
     session.commit()
     return {"id": license_id, "status": "DELETED", "deleted": True}
-
-
-@router.post("/payment-transactions/{transaction_id}/retry")
-def payment_transaction_retry(transaction_id: str, request: Request,
-                              session: DatabaseSession, admin: Admin):
-    """Retry only a payment whose license effect was durably marked for review."""
-    authorize(admin, AdminRole.ADMIN)
-    item = session.scalar(select(PaymentTransaction).where(
-        PaymentTransaction.id == transaction_id).with_for_update())
-    if not item:
-        raise HTTPException(status.HTTP_404_NOT_FOUND,
-                            detail={"code": "PAYMENT_TRANSACTION_NOT_FOUND"})
-    if item.status != PaymentTransactionStatus.MANUAL_REVIEW:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            detail={"code": "PAYMENT_RETRY_NOT_ALLOWED",
-                                    "message": "Chỉ giao dịch cần kiểm tra mới được thử lại."})
-    from .payments import process_sepay_transaction
-    result = process_sepay_transaction(session, item.raw_payload, retry=True)
-    audit(session, actor_id=admin.id, action="PAYMENT_RETRY",
-          target_type="payment_transaction", target_id=item.id,
-          new={"result": result.get("reason", "PROCESSED")}, ip=client_ip(request))
-    session.commit()
-    return result
-
-
-@router.post("/payment-transactions/{transaction_id}/reconcile")
-def payment_transaction_reconcile(transaction_id: str, payload: PaymentReconcileRequest,
-                                  request: Request, session: DatabaseSession, admin: Admin):
-    """Explicitly approve an amount mismatch or a verified late payment."""
-    authorize(admin, AdminRole.ADMIN)
-    item = session.scalar(select(PaymentTransaction).where(
-        PaymentTransaction.id == transaction_id).with_for_update())
-    if not item:
-        raise HTTPException(status.HTTP_404_NOT_FOUND,
-                            detail={"code": "PAYMENT_TRANSACTION_NOT_FOUND"})
-    amount_mismatch = item.status in {PaymentTransactionStatus.UNDERPAID,
-                                      PaymentTransactionStatus.OVERPAID}
-    late_payment = (item.status == PaymentTransactionStatus.MANUAL_REVIEW and
-                    item.rejection_reason == "PAYMENT_ORDER_EXPIRED")
-    if not (amount_mismatch or late_payment) or not item.order_id:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            detail={"code": "PAYMENT_RECONCILE_NOT_ALLOWED",
-                                    "message": "Chỉ giao dịch thiếu/thừa tiền hoặc thanh toán trễ đã khớp đơn mới được duyệt."})
-    from .payments import process_sepay_transaction
-    result = process_sepay_transaction(
-        session, item.raw_payload, retry=True,
-        allow_amount_mismatch=amount_mismatch, allow_expired_order=late_payment,
-    )
-    audit(session, actor_id=admin.id, action="PAYMENT_RECONCILED",
-          target_type="payment_transaction", target_id=item.id,
-          new={"result": result.get("reason", "PROCESSED"), "note": payload.note},
-          ip=client_ip(request), notes=payload.note)
-    session.commit()
-    return result
-
-
-@router.post("/payment-transactions/{transaction_id}/match")
-def payment_transaction_match(transaction_id: str, payload: PaymentMatchRequest,
-                              request: Request, session: DatabaseSession, admin: Admin):
-    """Explicitly attach an unmatched bank event to the selected order."""
-    authorize(admin, AdminRole.ADMIN)
-    from .payments import match_payment_transaction
-    try:
-        item, result = match_payment_transaction(
-            session, transaction_id=transaction_id, order_id=payload.order_id)
-    except ValueError as error:
-        session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            detail={"code": str(error)}) from error
-    audit(session, actor_id=admin.id, action="PAYMENT_MATCHED_MANUALLY",
-          target_type="payment_transaction", target_id=item.id,
-          new={"order_id": payload.order_id, "result": result.get("reason", "PROCESSED")},
-          ip=client_ip(request), notes=payload.note)
-    session.commit()
-    return result
-
-
-@router.post("/payment-transactions/{transaction_id}/refund")
-def payment_transaction_refund(transaction_id: str, payload: PaymentRefundRequest,
-                               request: Request, session: DatabaseSession, admin: Admin):
-    """Record a refund completed outside this application; never transfers funds."""
-    authorize(admin, AdminRole.ADMIN)
-    item = session.scalar(select(PaymentTransaction).where(
-        PaymentTransaction.id == transaction_id).with_for_update())
-    if not item:
-        raise HTTPException(status.HTTP_404_NOT_FOUND,
-                            detail={"code": "PAYMENT_TRANSACTION_NOT_FOUND"})
-    from .payments import record_payment_refund
-    try:
-        changed = record_payment_refund(
-            session, item, actor_id=admin.id, note=payload.note, ip=client_ip(request))
-    except ValueError as error:
-        session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            detail={"code": "PAYMENT_REFUND_NOT_ALLOWED",
-                                    "message": str(error)}) from error
-    session.commit()
-    return {"id": item.id, "status": item.status, "already_refunded": not changed}
 
 
 def locked_license(session: Session, license_id: str) -> License:

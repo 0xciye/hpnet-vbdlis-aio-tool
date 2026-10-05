@@ -21,17 +21,15 @@ from sqlalchemy.orm import selectinload
 from .admin_service import (audit, change_seats, create_license, create_organization, delete_license,
                             renew_license, reset_device, set_device_status,
                             set_license_device_policy, set_license_status, update_organization)
-from .licensing import decrypt_license_key, license_key_hash
+from .licensing import decrypt_license_key
 from .database import SessionLocal
-from .models import (AdminRole, AdminUser, AuditLog, CustomerUser, Device, DeviceStatus,
+from .catalog import SELLABLE_PLAN_CODES, ensure_standard_plans, is_sellable_plan
+from .models import (AdminRole, AdminUser, AuditLog, Device, DeviceStatus,
                      DeviceUpdateStatus, License, LicenseActivation, LicenseStatus,
                      LicenseType,
-                     Organization, OrganizationStatus, PaymentOrder, PaymentOrderStatus,
-                     PaymentPlan, PaymentPurpose, PaymentTransaction,
-                     PaymentTransactionStatus, Product, ReferralCode, ReleaseStatus, SupportSetting,
+                     Organization, OrganizationStatus,
+                     PaymentPlan, Product, ReleaseStatus, SupportSetting,
                      UpdateRelease)
-from .payments import (create_payment_order, decrypt_license_keys,
-                       is_sellable_plan, sepay_enabled)
 from .release_storage import delete_release_files, save_upload
 from .security import (DUMMY_PASSWORD_HASH, check_login_rate_limit, clear_login_failures,
                        create_admin_session, csrf_for_token, login_identity,
@@ -87,27 +85,6 @@ def authorize_web(user: AdminUser, minimum: AdminRole) -> None:
 def public_url(request: Request, path: str) -> str:
     base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
     return f"{base}/{path.lstrip('/')}"
-
-
-def _ensure_standard_payment_plans(session: Session) -> None:
-    """Backfill the two standard term plans from the configured monthly price."""
-    monthly_plans = list(session.scalars(select(PaymentPlan).join(Product).where(
-        PaymentPlan.code == "MONTH", PaymentPlan.active.is_(True),
-        Product.code == "HPNET-VBDLIS")))
-    for monthly in monthly_plans:
-        for code, name, days, amount, display_order in (
-            ("MONTH_2", "Gói 2 tháng", 60, 3_500_000, 15),
-            ("MONTH_3", "Gói 3 tháng", 90, 5_000_000, 18),
-        ):
-            exists = session.scalar(select(PaymentPlan.id).where(
-                PaymentPlan.product_id == monthly.product_id,
-                PaymentPlan.code == code))
-            if not exists:
-                session.add(PaymentPlan(
-                    product_id=monthly.product_id, code=code, name=name,
-                    amount=amount, duration_days=days,
-                    perpetual=False, active=True, display_order=display_order,
-                ))
 
 
 @router.get("/admin/login", response_class=HTMLResponse)
@@ -177,8 +154,7 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         page = min(page, license_page_count)
         licenses = (select(License).join(Organization)
                     .options(selectinload(License.organization),
-                             selectinload(License.product), selectinload(License.owner),
-                             selectinload(License.payment_order).selectinload(PaymentOrder.referrer),
+                             selectinload(License.product),
                              selectinload(License.activations).selectinload(LicenseActivation.device))
                     .where(*license_filters)
                     .order_by(License.created_at.desc())
@@ -300,129 +276,40 @@ def dashboard(request: Request, q: str = "", status_filter: str = "",
         return templates.TemplateResponse(request, "dashboard.html", context)
 
 
-@router.get("/admin/payments", response_class=HTMLResponse)
-def payments_page(request: Request, message: str = "", q: str = "",
-                  status_filter: str = ""):
+@router.get("/admin/payments")
+def legacy_payments_page():
+    return redirect("/admin/pricing")
+
+
+@router.get("/admin/pricing", response_class=HTMLResponse)
+def pricing_page(request: Request, message: str = ""):
     with SessionLocal() as session:
         try:
             user, token = web_session(request, session)
         except HTTPException:
             return redirect("/admin/login")
-        _ensure_standard_payment_plans(session)
+        ensure_standard_plans(session)
         session.commit()
-        query = q.strip()
-        selected_status = status_filter.strip().upper()
-        pattern = f"%{query}%"
-        order_query = (select(PaymentOrder)
-                       .outerjoin(PaymentOrder.organization)
-                       .outerjoin(PaymentOrder.license)
-                       .options(selectinload(PaymentOrder.organization),
-                                selectinload(PaymentOrder.product),
-                                selectinload(PaymentOrder.license),
-                                selectinload(PaymentOrder.user),
-                                selectinload(PaymentOrder.referrer),
-                                selectinload(PaymentOrder.referral_code)))
-        transaction_query = (select(PaymentTransaction)
-                             .outerjoin(PaymentTransaction.order)
-                             .outerjoin(PaymentOrder.organization)
-                             .outerjoin(PaymentOrder.license)
-                             .options(selectinload(PaymentTransaction.order)))
-        if query:
-            order_query = order_query.where(or_(
-                PaymentOrder.order_code.ilike(pattern),
-                PaymentOrder.customer_name.ilike(pattern),
-                PaymentOrder.customer_phone.ilike(pattern),
-                PaymentOrder.customer_email.ilike(pattern),
-                License.license_key_hint.ilike(pattern),
-                License.license_key_hash == license_key_hash(query),
-            ))
-            transaction_query = transaction_query.where(or_(
-                PaymentTransaction.sepay_transaction_id.ilike(pattern),
-                PaymentTransaction.reference_code.ilike(pattern),
-                PaymentTransaction.payment_code.ilike(pattern),
-                PaymentTransaction.content.ilike(pattern),
-                PaymentOrder.order_code.ilike(pattern),
-                PaymentOrder.customer_name.ilike(pattern),
-                PaymentOrder.customer_phone.ilike(pattern),
-                License.license_key_hint.ilike(pattern),
-                License.license_key_hash == license_key_hash(query),
-            ))
-        if selected_status:
-            order_query = order_query.where(PaymentOrder.status == selected_status)
-            transaction_query = transaction_query.where(
-                PaymentTransaction.status == selected_status)
-        orders = list(session.scalars(
-            order_query.order_by(PaymentOrder.created_at.desc()).limit(100)))
-        transactions = list(session.scalars(
-            transaction_query.order_by(PaymentTransaction.created_at.desc()).limit(100)))
-        matchable_orders = list(session.scalars(
-            select(PaymentOrder).where(PaymentOrder.status.in_({
-                PaymentOrderStatus.PENDING, PaymentOrderStatus.EXPIRED,
-            })).options(selectinload(PaymentOrder.organization))
-            .order_by(PaymentOrder.created_at.desc()).limit(200)))
-        licenses = list(session.scalars(
-            select(License).options(selectinload(License.organization), selectinload(License.product))
-            .where(License.status != LicenseStatus.PENDING, License.deleted_at.is_(None))
-            .order_by(License.created_at.desc()).limit(200)
-        ))
-        # Keys are decrypted only for the authenticated admin payment view and
-        # only after payment has completed. One order may contain many keys.
-        order_keys = {
-            order.id: decrypt_license_keys(order.encrypted_license_key)
-            if order.status == PaymentOrderStatus.PAID else []
-            for order in orders
-        }
-        products = list(session.scalars(select(Product).where(
-            Product.active.is_(True)).order_by(Product.name)))
+        products = [product for product in session.scalars(select(Product).where(
+            Product.active.is_(True)).order_by(Product.name))
+            if product.code.upper() in SELLABLE_PLAN_CODES]
         product_plan_prices = {
             product.id: {item.code: item.amount for item in session.scalars(
                 select(PaymentPlan).where(PaymentPlan.product_id == product.id,
                                            PaymentPlan.active.is_(True)))}
             for product in products
         }
-        return templates.TemplateResponse(request, "payments.html", {
+        return templates.TemplateResponse(request, "pricing.html", {
             "user": user, "csrf": csrf_for_token(token), "message": message,
-            "orders": orders, "licenses": licenses,
-            "order_keys": order_keys,
-            "transactions": transactions, "matchable_orders": matchable_orders,
-            "q": query, "status_filter": selected_status,
-            "payment_status_labels": {
-                "PENDING": "Chờ thanh toán", "PROCESSING": "Đang xử lý",
-                "PAID": "Đã thanh toán", "MANUAL_REVIEW": "Cần kiểm tra",
-                "EXPIRED": "Đã hết hạn", "CANCELLED": "Đã hủy",
-                "PROCESSED": "Đã ghi nhận", "REJECTED": "Từ chối",
-                "UNDERPAID": "Thiếu tiền", "OVERPAID": "Thừa tiền",
-                "UNMATCHED": "Không khớp đơn", "REFUNDED": "Đã hoàn tiền",
-            },
-            "payment_reason_labels": {
-                "PAYMENT_ORDER_NOT_FOUND": "Không tìm thấy mã đơn trong nội dung chuyển khoản",
-                "PAYMENT_ORDER_EXPIRED": "Tiền đến sau khi yêu cầu hết hạn",
-                "PAYMENT_UNDERPAID": "Số tiền nhận được thấp hơn số tiền cần thanh toán",
-                "PAYMENT_OVERPAID": "Số tiền nhận được cao hơn số tiền cần thanh toán",
-                "INVALID_AMOUNT": "Số tiền ngân hàng gửi về không hợp lệ",
-                "BANK_ACCOUNT_MISMATCH": "Giao dịch không vào đúng tài khoản nhận",
-                "CURRENCY_UNSUPPORTED": "Loại tiền tệ không được hỗ trợ",
-                "TRANSFER_NOT_INCOMING": "Giao dịch không phải tiền chuyển vào",
-                "LICENSE_PROCESSING_FAILED": "Đã nhận tiền nhưng chưa thể cập nhật license",
-                "PAYMENT_RECOVERY_FAILED": "Không thể tự khôi phục; cần kiểm tra thủ công",
-            },
-            "license_email_status_labels": {
-                "NOT_REQUESTED": "Không yêu cầu",
-                "PENDING": "Đang gửi",
-                "SENT": "Đã gửi email",
-                "FAILED": "Gửi lỗi · sẽ thử lại",
-                "NOT_CONFIGURED": "Chưa cấu hình email",
-            },
             "products": products,
             "plan_prices_by_product": product_plan_prices,
+            "sellable_codes": SELLABLE_PLAN_CODES,
             "can_manage": user.role in (AdminRole.ADMIN, AdminRole.SUPER_ADMIN),
-            "sepay_configured": sepay_enabled() and all(os.environ.get(name) for name in (
-                "SEPAY_WEBHOOK_SECRET", "SEPAY_BANK_ACCOUNT", "SEPAY_BANK_CODE")),
         })
 
 
-@router.post("/admin/payments/plans")
-def payment_plans_update_web(
+@router.post("/admin/pricing")
+def pricing_update_web(
     request: Request, csrf: str = Form(...), product_id: str = Form(...),
     month_amount: int | None = Form(None), month_2_amount: int | None = Form(None),
     month_3_amount: int | None = Form(None),
@@ -434,7 +321,7 @@ def payment_plans_update_web(
     )
     entered_amounts = [amount for *_, amount, _ in definitions if amount is not None]
     if any(amount < 0 or amount > 10_000_000_000 for amount in entered_amounts):
-        return redirect("/admin/payments", "Mỗi mức giá phải từ 1.000 đến 10 tỷ đồng.")
+        return redirect("/admin/pricing", "Mỗi mức giá phải từ 1.000 đến 10 tỷ đồng.")
     with SessionLocal.begin() as session:
         user = mutation_session(request, session, csrf)
         authorize_web(user, AdminRole.ADMIN)
@@ -464,7 +351,7 @@ def payment_plans_update_web(
                 plan.display_order = display_order
                 continue
             if amount < 1_000:
-                return redirect("/admin/payments", "Mỗi gói đang bật phải từ 1.000 đồng.")
+                return redirect("/admin/pricing", "Mỗi gói đang bật phải từ 1.000 đồng.")
             if not plan:
                 plan = PaymentPlan(product_id=product_id, code=code, name=name)
                 session.add(plan)
@@ -477,326 +364,7 @@ def payment_plans_update_web(
               target_type="product", target_id=product_id,
               new={code: amount for code, _, _, _, amount, _ in definitions},
               ip=request.client.host if request.client else "")
-    return redirect("/admin/payments", "Đã cập nhật bảng giá công khai.")
-
-
-@router.get("/admin/referrals", response_class=HTMLResponse)
-def referrals_page(request: Request, q: str = "", status_filter: str = "", message: str = ""):
-    with SessionLocal() as session:
-        try:
-            user, token = web_session(request, session)
-        except HTTPException:
-            return redirect("/admin/login")
-        query = select(ReferralCode).options(selectinload(ReferralCode.owner))
-        if q.strip():
-            pattern = f"%{q.strip()}%"
-            query = query.join(ReferralCode.owner).where(or_(
-                ReferralCode.code.ilike(pattern), CustomerUser.email.ilike(pattern),
-                CustomerUser.display_name.ilike(pattern)))
-        if status_filter == "active":
-            query = query.where(ReferralCode.active.is_(True))
-        elif status_filter == "disabled":
-            query = query.where(ReferralCode.active.is_(False))
-        codes = list(session.scalars(query.order_by(ReferralCode.created_at.desc()).limit(250)))
-        code_ids = [item.id for item in codes]
-        usage_rows = session.execute(select(
-            PaymentOrder.referral_code_id, func.count(PaymentOrder.id),
-            func.max(PaymentOrder.paid_at), func.sum(PaymentOrder.amount),
-            func.sum(PaymentOrder.quantity)
-        ).where(PaymentOrder.referral_code_id.in_(code_ids),
-                PaymentOrder.status == PaymentOrderStatus.PAID)
-          .group_by(PaymentOrder.referral_code_id)).all() if code_ids else []
-        usage = {row[0]: {
-            "count": row[1], "last_used": row[2], "value": row[3] or 0,
-            "keys": row[4] or 0,
-        } for row in usage_rows}
-        referred_orders = list(session.scalars(
-            select(PaymentOrder).where(
-                PaymentOrder.referral_code_id.in_(code_ids),
-                PaymentOrder.status == PaymentOrderStatus.PAID,
-            ).options(
-                selectinload(PaymentOrder.product),
-                selectinload(PaymentOrder.plan),
-                selectinload(PaymentOrder.user),
-                selectinload(PaymentOrder.referral_code),
-                selectinload(PaymentOrder.issued_licenses),
-            ).order_by(PaymentOrder.paid_at.desc()).limit(500)
-        )) if code_ids else []
-        order_keys = {}
-        key_storage_error = False
-        for order in referred_orders:
-            try:
-                order_keys[order.id] = decrypt_license_keys(order.encrypted_license_key)
-            except RuntimeError:
-                key_storage_error = True
-                order_keys[order.id] = [item.license_key_hint for item in order.issued_licenses]
-        paid_summary = session.execute(select(
-            func.count(PaymentOrder.id), func.coalesce(func.sum(PaymentOrder.amount), 0),
-            func.coalesce(func.sum(PaymentOrder.quantity), 0),
-        ).where(
-            PaymentOrder.status == PaymentOrderStatus.PAID,
-            PaymentOrder.referrer_user_id.is_not(None),
-        )).one()
-        return templates.TemplateResponse(request, "referrals.html", {
-            "user": user, "csrf": csrf_for_token(token), "message": message,
-            "codes": codes, "usage": usage, "q": q, "status_filter": status_filter,
-            "can_manage": has_role(user, AdminRole.ADMIN),
-            "referred_orders": referred_orders, "order_keys": order_keys,
-            "key_storage_error": key_storage_error,
-            "paid_referred_orders": paid_summary[0] or 0,
-            "paid_referred_value": paid_summary[1] or 0,
-            "referred_key_count": paid_summary[2] or 0,
-        })
-
-
-@router.post("/admin/referrals/{code_id}/status")
-def referral_status_web(code_id: str, request: Request, csrf: str = Form(...),
-                        active: bool = Form(False)):
-    with SessionLocal.begin() as session:
-        user = mutation_session(request, session, csrf)
-        authorize_web(user, AdminRole.ADMIN)
-        code = session.scalar(select(ReferralCode).where(
-            ReferralCode.id == code_id).with_for_update())
-        if not code:
-            raise HTTPException(status.HTTP_404_NOT_FOUND)
-        old = code.active
-        code.active = active
-        audit(session, actor_id=user.id, action="REFERRAL_CODE_STATUS_CHANGED",
-              target_type="referral_code", target_id=code.id,
-              old={"active": old}, new={"active": active},
-              ip=request.client.host if request.client else "")
-    return redirect("/admin/referrals", "Đã cập nhật trạng thái mã giới thiệu.")
-
-
-@router.get("/admin/customers/{customer_id}", response_class=HTMLResponse)
-def customer_detail_page(customer_id: str, request: Request):
-    with SessionLocal() as session:
-        try:
-            admin, token = web_session(request, session)
-        except HTTPException:
-            return redirect("/admin/login")
-        customer = session.get(CustomerUser, customer_id)
-        if not customer:
-            raise HTTPException(status.HTTP_404_NOT_FOUND)
-        licenses = list(session.scalars(select(License).where(
-            License.owner_user_id == customer.id, License.deleted_at.is_(None)).options(
-                selectinload(License.product),
-                selectinload(License.activations).selectinload(LicenseActivation.device))
-            .order_by(License.created_at.desc())))
-        orders = list(session.scalars(select(PaymentOrder).where(
-            PaymentOrder.user_id == customer.id).options(
-                selectinload(PaymentOrder.product), selectinload(PaymentOrder.referrer),
-                selectinload(PaymentOrder.referral_code))
-            .order_by(PaymentOrder.created_at.desc())))
-        referral = session.scalar(select(ReferralCode).where(
-            ReferralCode.owner_user_id == customer.id).order_by(ReferralCode.created_at))
-        referred_orders = list(session.scalars(select(PaymentOrder).where(
-            PaymentOrder.referrer_user_id == customer.id).options(
-                selectinload(PaymentOrder.user), selectinload(PaymentOrder.product))
-            .order_by(PaymentOrder.created_at.desc()).limit(100)))
-        return templates.TemplateResponse(request, "customer_detail.html", {
-            "user": admin, "csrf": csrf_for_token(token), "customer": customer,
-            "licenses": licenses, "orders": orders, "referral": referral,
-            "referred_orders": referred_orders, "message": "",
-        })
-
-
-@router.post("/admin/payments/new-license")
-def payment_new_license_web(
-    request: Request, csrf: str = Form(...), organization_id: str = Form(""),
-    product_id: str = Form(...), amount: int = Form(...), duration_days: int = Form(365),
-    custom_key: str = Form(""), key_prefix: str = Form(""),
-    device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
-    perpetual: bool = Form(False),
-):
-    try:
-        with SessionLocal.begin() as session:
-            user = mutation_session(request, session, csrf)
-            authorize_web(user, AdminRole.ADMIN)
-            order, key = create_payment_order(
-                session, actor_id=user.id, organization_id="",
-                product_id=product_id, amount=amount, duration_days=duration_days,
-                purpose=PaymentPurpose.NEW_LICENSE, perpetual=perpetual,
-                custom_key=custom_key or None, key_prefix=None if custom_key else key_prefix,
-                device_policy="DEVICE_LOCKED",
-                ip=request.client.host if request.client else "",
-            )
-    except (ValueError, RuntimeError) as error:
-        return redirect("/admin/payments", f"Không thể tạo yêu cầu thanh toán: {error}")
-    return templates.TemplateResponse(request, "payment_created.html", {
-        "license_key": key, "order": order,
-        "payment_url": public_url(request, f"pay/{order.public_token}"),
-    })
-
-
-@router.post("/admin/payments/renewal")
-def payment_renewal_web(
-    request: Request, csrf: str = Form(...), license_id: str = Form(...),
-    amount: int = Form(...), duration_days: int = Form(365),
-    perpetual: bool = Form(False),
-):
-    try:
-        with SessionLocal.begin() as session:
-            user = mutation_session(request, session, csrf)
-            authorize_web(user, AdminRole.ADMIN)
-            license = session.scalar(select(License).where(
-                License.id == license_id, License.deleted_at.is_(None)).with_for_update())
-            if not license:
-                raise ValueError("License không tồn tại.")
-            order, _ = create_payment_order(
-                session, actor_id=user.id, organization_id=license.organization_id,
-                product_id=license.product_id, license_id=license.id, amount=amount,
-                duration_days=duration_days, purpose=PaymentPurpose.RENEWAL,
-                perpetual=perpetual,
-                ip=request.client.host if request.client else "",
-            )
-    except (ValueError, RuntimeError) as error:
-        return redirect("/admin/payments", f"Không thể tạo yêu cầu gia hạn: {error}")
-    return templates.TemplateResponse(request, "payment_created.html", {
-        "license_key": None, "order": order,
-        "payment_url": public_url(request, f"pay/{order.public_token}"),
-    })
-
-
-@router.post("/admin/payments/{order_id}/cancel")
-def payment_cancel_web(order_id: str, request: Request, csrf: str = Form(...)):
-    with SessionLocal.begin() as session:
-        user = mutation_session(request, session, csrf)
-        authorize_web(user, AdminRole.ADMIN)
-        order = session.scalar(select(PaymentOrder).where(
-            PaymentOrder.id == order_id).with_for_update())
-        if not order:
-            raise HTTPException(404)
-        if order.status != PaymentOrderStatus.PENDING:
-            return redirect("/admin/payments", "Chỉ có thể hủy đơn đang chờ thanh toán.")
-        order.status = PaymentOrderStatus.CANCELLED
-        if order.purpose == PaymentPurpose.NEW_LICENSE:
-            license = session.get(License, order.license_id)
-            if license and license.status == LicenseStatus.PENDING:
-                license.status = LicenseStatus.REVOKED
-        audit(session, actor_id=user.id, action="PAYMENT_ORDER_CANCELLED",
-              target_type="payment_order", target_id=order.id,
-              old={"status": PaymentOrderStatus.PENDING},
-              new={"status": PaymentOrderStatus.CANCELLED},
-              ip=request.client.host if request.client else "")
-    return redirect("/admin/payments", "Đã hủy yêu cầu thanh toán.")
-
-
-@router.post("/admin/payments/transactions/{transaction_id}/retry")
-def payment_transaction_retry_web(transaction_id: str, request: Request, csrf: str = Form(...)):
-    with SessionLocal.begin() as session:
-        user = mutation_session(request, session, csrf)
-        authorize_web(user, AdminRole.ADMIN)
-        transaction = session.scalar(select(PaymentTransaction).where(
-            PaymentTransaction.id == transaction_id).with_for_update())
-        if not transaction:
-            raise HTTPException(404)
-        if transaction.status != PaymentTransactionStatus.MANUAL_REVIEW:
-            return redirect("/admin/payments", "Chỉ giao dịch cần kiểm tra mới được thử lại.")
-        from .payments import process_sepay_transaction
-        result = process_sepay_transaction(session, transaction.raw_payload, retry=True)
-        audit(session, actor_id=user.id, action="PAYMENT_RETRY",
-              target_type="payment_transaction", target_id=transaction.id,
-              new={"result": result.get("reason", "PROCESSED")},
-              ip=request.client.host if request.client else "")
-    message = "Đã thử xử lý lại giao dịch." if result.get("processed") else (
-        "Giao dịch vẫn cần kiểm tra." if result.get("manual_review") else
-        f"Giao dịch chưa được ghi nhận: {result.get('reason', 'UNKNOWN')}")
-    return redirect("/admin/payments", message)
-
-
-@router.post("/admin/payments/transactions/{transaction_id}/reconcile")
-def payment_transaction_reconcile_web(transaction_id: str, request: Request,
-                                       csrf: str = Form(...), note: str = Form(...)):
-    with SessionLocal.begin() as session:
-        user = mutation_session(request, session, csrf)
-        authorize_web(user, AdminRole.ADMIN)
-        transaction = session.scalar(select(PaymentTransaction).where(
-            PaymentTransaction.id == transaction_id).with_for_update())
-        if not transaction:
-            raise HTTPException(404)
-        amount_mismatch = transaction.status in {PaymentTransactionStatus.UNDERPAID,
-                                                  PaymentTransactionStatus.OVERPAID}
-        late_payment = (transaction.status == PaymentTransactionStatus.MANUAL_REVIEW and
-                        transaction.rejection_reason == "PAYMENT_ORDER_EXPIRED")
-        if not (amount_mismatch or late_payment) or not transaction.order_id:
-            return redirect("/admin/payments", "Giao dịch này không đủ điều kiện đối soát thủ công.")
-        note = note.strip()
-        if len(note) < 5:
-            return redirect("/admin/payments", "Cần nhập lý do đối soát tối thiểu 5 ký tự.")
-        from .payments import process_sepay_transaction
-        result = process_sepay_transaction(
-            session, transaction.raw_payload, retry=True,
-            allow_amount_mismatch=amount_mismatch, allow_expired_order=late_payment,
-        )
-        audit(session, actor_id=user.id, action="PAYMENT_RECONCILED",
-              target_type="payment_transaction", target_id=transaction.id,
-              new={"result": result.get("reason", "PROCESSED"), "note": note},
-              ip=request.client.host if request.client else "", notes=note)
-    message = "Đã đối soát và kích hoạt license." if result.get("processed") else (
-        "Giao dịch vẫn cần kiểm tra." if result.get("manual_review") else
-        f"Đối soát chưa hoàn tất: {result.get('reason', 'UNKNOWN')}")
-    return redirect("/admin/payments", message)
-
-
-@router.post("/admin/payments/transactions/{transaction_id}/match")
-def payment_transaction_match_web(transaction_id: str, request: Request,
-                                  csrf: str = Form(...), order_id: str = Form(...),
-                                  note: str = Form(...)):
-    note = note.strip()
-    if len(note) < 5:
-        return redirect("/admin/payments", "Cần nhập lý do đối soát tối thiểu 5 ký tự.")
-    with SessionLocal.begin() as session:
-        user = mutation_session(request, session, csrf)
-        authorize_web(user, AdminRole.ADMIN)
-        from .payments import match_payment_transaction
-        try:
-            transaction, result = match_payment_transaction(
-                session, transaction_id=transaction_id, order_id=order_id)
-        except ValueError as error:
-            session.rollback()
-            message = {
-                "PAYMENT_TRANSACTION_NOT_FOUND": "Không tìm thấy giao dịch ngân hàng.",
-                "PAYMENT_MATCH_NOT_ALLOWED": "Giao dịch này đã được xử lý hoặc không thể ghép lại.",
-                "PAYMENT_ORDER_NOT_AVAILABLE": "Đơn đã chọn không còn chờ thanh toán.",
-                "PAYMENT_ORDER_ALREADY_HAS_TRANSACTION": (
-                    "Đơn đã chọn đã có một giao dịch ngân hàng khác."
-                ),
-            }.get(str(error), "Không thể ghép giao dịch vào đơn đã chọn.")
-            return redirect("/admin/payments", message)
-        audit(session, actor_id=user.id, action="PAYMENT_MATCHED_MANUALLY",
-              target_type="payment_transaction", target_id=transaction.id,
-              new={"order_id": order_id, "result": result.get("reason", "PROCESSED")},
-              ip=request.client.host if request.client else "", notes=note)
-    message = "Đã ghép giao dịch và cập nhật license." if result.get("processed") else (
-        "Đã ghép giao dịch; cần kiểm tra thêm trước khi cập nhật license."
-    )
-    return redirect("/admin/payments", message)
-
-
-@router.post("/admin/payments/transactions/{transaction_id}/refund")
-def payment_transaction_refund_web(transaction_id: str, request: Request,
-                                   csrf: str = Form(...), note: str = Form(...)):
-    note = note.strip()
-    if len(note) < 5:
-        return redirect("/admin/payments", "Cần nhập ghi chú hoàn tiền tối thiểu 5 ký tự.")
-    with SessionLocal.begin() as session:
-        user = mutation_session(request, session, csrf)
-        authorize_web(user, AdminRole.ADMIN)
-        transaction = session.scalar(select(PaymentTransaction).where(
-            PaymentTransaction.id == transaction_id).with_for_update())
-        if not transaction:
-            raise HTTPException(404)
-        from .payments import record_payment_refund
-        try:
-            changed = record_payment_refund(
-                session, transaction, actor_id=user.id, note=note,
-                ip=request.client.host if request.client else "")
-        except ValueError as error:
-            return redirect("/admin/payments", f"Không thể ghi nhận hoàn tiền: {error}")
-    message = ("Đã ghi nhận giao dịch hoàn tiền; license không bị thay đổi."
-               if changed else "Giao dịch đã được ghi nhận hoàn tiền trước đó.")
-    return redirect("/admin/payments", message)
+    return redirect("/admin/pricing", "Đã cập nhật bảng giá công khai.")
 
 
 @router.post("/admin/logout")
@@ -882,7 +450,7 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                        device_policy: Literal["DEVICE_LOCKED", "UNLIMITED"] = Form("DEVICE_LOCKED"),
                        expiration_mode: str = Form(""),
                        exact_expiration: datetime | None = Form(None),
-                       perpetual: bool = Form(False), owner_account_email: str = Form("")):
+                       perpetual: bool = Form(False)):
     now = datetime.now(timezone.utc)
     mode = expiration_mode or ("perpetual" if perpetual else "days")
     exact_expiration = vietnam_form_datetime(exact_expiration)
@@ -911,13 +479,6 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
         with SessionLocal.begin() as session:
             user = mutation_session(request, session, csrf)
             authorize_web(user, AdminRole.ADMIN)
-            owner = None
-            if owner_account_email.strip():
-                owner = session.scalar(select(CustomerUser).where(
-                    func.lower(CustomerUser.email) == owner_account_email.strip().lower(),
-                    CustomerUser.status == "ACTIVE").order_by(CustomerUser.created_at))
-                if not owner:
-                    raise ValueError("Không tìm thấy tài khoản owner đang hoạt động.")
             created_items = []
             for _ in range(quantity):
                 created, key = create_license(
@@ -926,8 +487,7 @@ def license_create_web(request: Request, csrf: str = Form(...), organization_id:
                     perpetual=mode == "perpetual", custom_key=custom_key or None,
                     key_prefix=None if custom_key else key_prefix,
                     device_policy=device_policy, ip=request.client.host if request.client else "",
-                    duration_days=None if mode == "perpetual" else duration_days,
-                    owner_user_id=owner.id if owner else None)
+                    duration_days=None if mode == "perpetual" else duration_days)
                 created_items.append((created, key))
     except ValueError as error:
         return redirect("/admin", f"Không thể tạo license: {error}")
