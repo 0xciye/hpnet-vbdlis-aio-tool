@@ -329,7 +329,7 @@ $group3.BackColor = [System.Drawing.Color]::White
 $mainPanel.Controls.Add($group3)
 
 $skipExistingParcels = New-Object System.Windows.Forms.CheckBox
-$skipExistingParcels.Text = 'Chỉ up thửa chưa có trên HPNet (so số tờ/số thửa, bỏ qua thửa đã up)'
+$skipExistingParcels.Text = 'Chỉ up thửa chưa có trên HPNet (so mã ĐVHC/tờ/thửa/hậu tố, bỏ qua thửa đã up)'
 $skipExistingParcels.Location = New-Object System.Drawing.Point(20, 30)
 $skipExistingParcels.AutoSize = $true
 $skipExistingParcels.Font = $fontNormal

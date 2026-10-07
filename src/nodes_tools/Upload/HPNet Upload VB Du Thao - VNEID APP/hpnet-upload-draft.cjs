@@ -94,51 +94,42 @@ function documentKey(fileName) {
   return normalizeText(name);
 }
 
-// Cùng quy ước tên file với công cụ Tải PDF và Kiểm tra dữ liệu upload VBDLIS:
-// CHUACOGIAY|CHUACAPGIAY_[mã xã 5 số_]<số tờ>_<số thửa>-TBXN|DDK, tờ/thửa có thể dạng 12.1.
-// Tiền tố không phân biệt: CHUACOGIAY và CHUACAPGIAY cùng tờ/thửa là cùng một thửa.
-const PARCEL_BODY = "(?:CHUACOGIAY|CHUACAPGIAY)_(?:(\\d{5})_)?(\\d+(?:\\.\\d+)*)_(\\d+(?:\\.\\d+)*)-(TBXN|DDK)";
+// Tên file thửa: CHUACOGIAY|CHUACAPGIAY_<mã ĐVHC>_<số tờ>_<số thửa>-<hậu tố>.<định dạng>,
+// ví dụ CHUACOGIAY_10930_112_54-TBXN.docx hoặc CHUACAPGIAY_10930_12.1_45.2-DDK.ldsigned.pdf.
+// Tiền tố và định dạng không phân biệt: cùng mã ĐVHC, tờ, thửa và hậu tố là cùng một thửa.
+const PARCEL_BODY = "(?:CHUACOGIAY|CHUACAPGIAY)_(\\d+)_(\\d+(?:\\.\\d+)*)_(\\d+(?:\\.\\d+)*)-(\\p{L}[\\p{L}\\p{N}]*)";
 const PARCEL_NAME_PATTERN = new RegExp(`(?:^|[^\\p{L}\\p{N}])${PARCEL_BODY}(?=$|[^\\p{L}\\p{N}])`, "gu");
-const PARCEL_FILE_PATTERN = new RegExp(`^${PARCEL_BODY}$`, "u");
+const PARCEL_FILE_PATTERN = new RegExp(`^${PARCEL_BODY}(?:\\.[\\p{L}\\p{N}]+)*$`, "u");
 
-function makeParcel(commune, sheet, parcel, kind) {
+function makeParcel(commune, sheet, parcel, suffix) {
   const number = (value) => String(value).split(".").map((part) => part.replace(/^0+(?=\d)/, "")).join(".");
-  return { commune: commune || "", sheet: number(sheet), parcel: number(parcel), kind: String(kind) };
+  return { commune: String(commune), sheet: number(sheet), parcel: number(parcel), suffix: String(suffix) };
 }
 
-function parcelSlot(parcel) {
-  return `${parcel.sheet}|${parcel.parcel}|${parcel.kind}`;
+function parcelKey(parcel) {
+  return `${parcel.commune}|${parcel.sheet}|${parcel.parcel}|${parcel.suffix}`;
 }
 
 function parcelLabel(parcel) {
-  return `tờ ${parcel.sheet}, thửa ${parcel.parcel} (${parcel.kind}${parcel.commune ? `, mã xã ${parcel.commune}` : ""})`;
+  return `mã ĐVHC ${parcel.commune}, tờ ${parcel.sheet}, thửa ${parcel.parcel}, hậu tố ${parcel.suffix}`;
 }
 
 function parcelFromFileName(fileName) {
-  const key = documentKey(fileName);
-  const match = key.match(PARCEL_FILE_PATTERN);
+  const match = normalizeText(path.basename(String(fileName ?? ""))).match(PARCEL_FILE_PATTERN);
   return match ? makeParcel(match[1], match[2], match[3], match[4]) : null;
 }
 
-// Chỉ mục thửa đã có trên HPNet: tờ|thửa|loại -> các mã xã đã thấy ("" khi tên không có mã xã).
+// Thửa đã có trên HPNet, đọc từ mọi tên file theo mẫu xuất hiện trong bản ghi.
 function addRecordParcels(index, records) {
   for (const record of records) {
     const text = normalizeText(JSON.stringify(record ?? {}));
-    for (const match of text.matchAll(PARCEL_NAME_PATTERN)) {
-      const parcel = makeParcel(match[1], match[2], match[3], match[4]);
-      const slot = parcelSlot(parcel);
-      if (!index.has(slot)) index.set(slot, new Set());
-      index.get(slot).add(parcel.commune);
-    }
+    for (const match of text.matchAll(PARCEL_NAME_PATTERN)) index.add(parcelKey(makeParcel(match[1], match[2], match[3], match[4])));
   }
   return index;
 }
 
 function parcelOnHpnet(index, parcel) {
-  const communes = index.get(parcelSlot(parcel));
-  if (!communes) return false;
-  // Thiếu mã xã ở một phía thì chỉ so tờ/thửa/loại; có đủ hai phía thì mã xã phải khớp.
-  return !parcel.commune || communes.has("") || communes.has(parcel.commune);
+  return index.has(parcelKey(parcel));
 }
 
 function escapeRegex(value) {
@@ -254,38 +245,32 @@ function runSelfTest() {
   if (!shouldSkipExistingFile(true, true, false) || shouldSkipExistingFile(true, true, true)) {
     throw new Error("Self-test: chế độ force upload chưa bỏ qua chống trùng đúng cách.");
   }
-  const parcelA = parcelFromFileName("CHUACOGIAY_10930_112_54-TBXN.docx");
-  if (!parcelA || parcelA.commune !== "10930" || parcelA.sheet !== "112" || parcelA.parcel !== "54" || parcelA.kind !== "TBXN") {
-    throw new Error("Self-test: không đọc được tờ/thửa từ tên file có mã xã.");
+  const parcelA = parcelFromFileName("CHUACOGIAY_10930_112_054-TBXN.docx");
+  if (!parcelA || parcelA.commune !== "10930" || parcelA.sheet !== "112" || parcelA.parcel !== "54" || parcelA.suffix !== "TBXN") {
+    throw new Error("Self-test: không đọc được mã ĐVHC/tờ/thửa/hậu tố từ tên file.");
   }
-  const parcelShort = parcelFromFileName("CHUACOGIAY_053_0314-TBXN.doc");
-  if (!parcelShort || parcelShort.commune || parcelShort.sheet !== "53" || parcelShort.parcel !== "314") {
-    throw new Error("Self-test: không đọc được tờ/thửa từ tên file không có mã xã.");
+  const decimalParcel = parcelFromFileName("CHUACAPGIAY_10930_12.1_45.2-HSDK.ldsigned.pdf");
+  if (!decimalParcel || decimalParcel.sheet !== "12.1" || decimalParcel.parcel !== "45.2" || decimalParcel.suffix !== "HSDK") {
+    throw new Error("Self-test: chưa đọc tờ/thửa dạng 12.1, hậu tố tùy ý và định dạng .ldsigned.pdf.");
   }
-  if (parcelFromFileName("Thong bao chung.docx") || parcelFromFileName("DAGIAY_10930_112_54-TBXN.docx")) {
-    throw new Error("Self-test: nhận nhầm file không theo mẫu là thửa.");
-  }
-  const decimalParcel = parcelFromFileName("CHUACAPGIAY_10930_12.1_045.2-TBXN.lsigned.pdf");
-  if (!decimalParcel || decimalParcel.sheet !== "12.1" || decimalParcel.parcel !== "45.2") {
-    throw new Error("Self-test: chưa đọc tờ/thửa dạng 12.1 và đuôi .lsigned như công cụ Tải PDF.");
+  for (const name of ["Thong bao chung.docx", "DAGIAY_10930_112_54-TBXN.docx", "CHUACOGIAY_112_54-TBXN.docx", "CHUACOGIAY_10930_112_54.docx"]) {
+    if (parcelFromFileName(name)) throw new Error(`Self-test: nhận nhầm file không theo mẫu là thửa: ${name}`);
   }
   if (documentKey("CHUACOGIAY_10930_1_2-TBXN.lsigned.pdf") !== documentKey("CHUACOGIAY_10930_1_2-TBXN.docx")) {
     throw new Error("Self-test: khóa tên chưa bỏ đuôi .lsigned.");
   }
-  const hpnetIndex = addRecordParcels(new Map(), [
+  const hpnetIndex = addRecordParcels(new Set(), [
     { TrichYeu: "Đợt 1<br/>CHUACOGIAY_10930_112_54-TBXN.ldsigned.pdf" },
-    { TrichYeu: "Đợt 1 CHUACOGIAY_53_314-TBXN.docx", FileName: "CHUACOGIAY_53_315-DDK.docx" },
+    { TrichYeu: "Đợt 1 chuacogiay_10930_53_314-tbxn.docx", FileName: "CHUACAPGIAY_10930_53_315-DDK.xlsx" },
   ]);
   const onHpnet = (name) => parcelOnHpnet(hpnetIndex, parcelFromFileName(name));
-  if (!onHpnet("CHUACOGIAY_10930_112_54-TBXN.docx") || !onHpnet("CHUACAPGIAY_10930_112_54-TBXN.docx")) {
-    throw new Error("Self-test: không nhận ra thửa đã có trên HPNet.");
+  for (const name of ["CHUACOGIAY_10930_112_54-TBXN.docx", "CHUACAPGIAY_10930_112_54-TBXN.doc",
+                      "CHUACOGIAY_10930_053_314-TBXN.docx", "CHUACOGIAY_10930_53_315-DDK.docx"]) {
+    if (!onHpnet(name)) throw new Error(`Self-test: không nhận ra thửa đã có trên HPNet: ${name}`);
   }
-  if (!onHpnet("CHUACOGIAY_112_54-TBXN.docx") || !onHpnet("CHUACOGIAY_10930_53_314-TBXN.docx") || !onHpnet("CHUACOGIAY_53_315-DDK.docx")) {
-    throw new Error("Self-test: thiếu mã xã ở một phía phải so theo tờ/thửa.");
-  }
-  if (onHpnet("CHUACOGIAY_10931_112_54-TBXN.docx") || onHpnet("CHUACOGIAY_10930_112_54-DDK.docx")
-      || onHpnet("CHUACOGIAY_10930_112_5-TBXN.docx") || onHpnet("CHUACOGIAY_10930_12_54-TBXN.docx")) {
-    throw new Error("Self-test: nhận nhầm thửa khác mã xã/loại/số là đã có.");
+  for (const name of ["CHUACOGIAY_10931_112_54-TBXN.docx", "CHUACOGIAY_10930_112_54-DDK.docx",
+                      "CHUACOGIAY_10930_112_5-TBXN.docx", "CHUACOGIAY_10930_12_54-TBXN.docx"]) {
+    if (onHpnet(name)) throw new Error(`Self-test: nhận nhầm thửa khác mã ĐVHC/hậu tố/số là đã có: ${name}`);
   }
   console.log("NODE_SELF_TEST_OK");
 }
@@ -523,7 +508,7 @@ async function main() {
     log(`Số thư mục: ${resolvedBatches.length}`);
     resolvedBatches.forEach((batch, index) => log(`Thư mục ${index + 1}: ${batch.folder} | Trích yếu: ${batch.abstract}`));
     log(`Người duyệt cấp 1 / lãnh đạo: ${reviewerLevel1}`);
-    log(`Chế độ chỉ up thửa chưa có: ${skipExistingParcels ? "CÓ - so theo số tờ/số thửa, bỏ qua thửa đã có trên HPNet" : "KHÔNG"}`);
+    log(`Chế độ chỉ up thửa chưa có: ${skipExistingParcels ? "CÓ - so theo mã ĐVHC/số tờ/số thửa/hậu tố, bỏ qua thửa đã có trên HPNet" : "KHÔNG"}`);
     log(`Chế độ up lại file đã sửa: ${config.reuploadModified ? "CÓ" : "KHÔNG"}${skipExistingParcels ? " (chỉ áp dụng cho file không đọc được tờ/thửa)" : ""}`);
     log(`Tìm thấy ${files.length} file Word.`);
     const modulesRoot = process.env.HPNET_NODE_MODULES;
@@ -556,19 +541,19 @@ async function main() {
     });
     log(`Đã đọc ${records.length} văn bản để chống tải trùng.`);
     log(`Force upload: ${forceUpload ? "CÓ - bỏ qua chống trùng" : "KHÔNG"}`);
-    const hpnetParcels = addRecordParcels(new Map(), records);
+    const hpnetParcels = addRecordParcels(new Set(), records);
     // Một thửa có nhiều file trong các thư mục (ví dụ .doc và .docx) thì không tự chọn file nào để up.
     const localParcelFiles = new Map();
     if (skipExistingParcels) {
-      log(`Đã nhận diện ${hpnetParcels.size} thửa (tờ/thửa/loại) đã có trên HPNet.`);
+      log(`Đã nhận diện ${hpnetParcels.size} thửa (mã ĐVHC/tờ/thửa/hậu tố) đã có trên HPNet.`);
       for (const file of files) {
         if (!file.parcel) continue;
-        const localKey = `${file.parcel.commune}|${parcelSlot(file.parcel)}`;
+        const localKey = parcelKey(file.parcel);
         if (!localParcelFiles.has(localKey)) localParcelFiles.set(localKey, []);
         localParcelFiles.get(localKey).push(file.name);
       }
       const unparsed = files.filter((file) => !file.parcel).length;
-      if (unparsed) log(`[LƯU Ý] ${unparsed} file không theo mẫu <tiền tố>_[mã xã_]<tờ>_<thửa>-<loại>; các file này dùng chống trùng theo tên file.`);
+      if (unparsed) log(`[LƯU Ý] ${unparsed} file không theo mẫu CHUACOGIAY/CHUACAPGIAY_<mã ĐVHC>_<tờ>_<thửa>-<hậu tố>; các file này dùng chống trùng theo tên file.`);
     }
 
     let uploaded = 0;
@@ -595,7 +580,7 @@ async function main() {
         let existing = parcelOnHpnet(hpnetParcels, file.parcel);
         if (!existing) {
           // Bản quét toàn bộ có thể chưa có văn bản vừa tạo; hỏi thêm HPNet theo tờ/thửa.
-          const term = `${file.parcel.sheet}_${file.parcel.parcel}-${file.parcel.kind}`;
+          const term = `${file.parcel.commune}_${file.parcel.sheet}_${file.parcel.parcel}-${file.parcel.suffix}`;
           addRecordParcels(hpnetParcels, await queryRecords(context, { key: term, allPages: false, pageSize: 100 }));
           existing = parcelOnHpnet(hpnetParcels, file.parcel);
         }
@@ -606,7 +591,7 @@ async function main() {
           parcelsAlreadyOnHpnet += 1;
           continue;
         }
-        const sameParcel = localParcelFiles.get(`${file.parcel.commune}|${parcelSlot(file.parcel)}`) || [];
+        const sameParcel = localParcelFiles.get(parcelKey(file.parcel)) || [];
         if (sameParcel.length > 1) {
           addResult(file, "BỎ QUA", "", `Thư mục có ${sameParcel.length} file cùng ${parcelLabel(file.parcel)}: ${sameParcel.join("; ")}. Giữ lại một file rồi chạy lại.`);
           log(`[BỎ QUA - TRÙNG THỬA TRONG THƯ MỤC] ${file.name}`);
