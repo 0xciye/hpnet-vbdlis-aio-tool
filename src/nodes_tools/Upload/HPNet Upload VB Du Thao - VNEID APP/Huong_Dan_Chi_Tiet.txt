@@ -18,3 +18,12 @@ Bước 6: Khi bấm Bắt đầu, bàn phím và chuột sẽ bị phần mềm
 3. NHẬT KÝ
 - Sau khi chạy xong, khung Nhật ký hoạt động hiển thị đầu ra bằng UTF-8 để tiếng Việt không bị biến thành ký tự lạ.
 - File TXT/CSV trong thư mục nhat_ky cũng dùng UTF-8 tương thích Notepad và Excel trên Windows.
+
+4. KHI ĐÃ UP MỘT PHẦN TRƯỚC ĐÓ (DỮ LIỆU CŨ A + DỮ LIỆU MỚI B)
+- Bật ô "Chỉ up thửa chưa có trên HPNet" (mặc định đang bật).
+- Công cụ đọc toàn bộ VB dự thảo trên HPNet, lấy số tờ/số thửa từ tên file theo mẫu CHUACOGIAY hoặc CHUACAPGIAY_[mã xã_]số tờ_số thửa-TBXN/DDK (giống công cụ Tải PDF và Kiểm tra dữ liệu upload).
+- Thửa đã có trên HPNet được bỏ qua, kể cả khi file trên máy vừa tạo lại, khác trích yếu, khác tiền tố CHUACOGIAY/CHUACAPGIAY hoặc khác đuôi .doc/.docx/.signed.pdf. Chỉ các thửa chưa có mới được up.
+- Nếu thư mục có hai file cùng một thửa (ví dụ cả .doc và .docx), công cụ không tự chọn: cả hai được ghi "TRÙNG THỬA TRONG THƯ MỤC" để bạn giữ lại một file rồi chạy lại.
+- File không theo mẫu tên trên vẫn chống trùng theo tên file như trước.
+- Nên chạy "Chế độ kiểm tra" trước để xem danh sách SẼ UP / ĐÃ CÓ THỬA trong nhật ký.
+- Force upload bỏ qua toàn bộ chống trùng, kể cả chế độ này.

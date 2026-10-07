@@ -138,6 +138,7 @@ if (-not $savedConfig) {
         reviewerLevel1 = ''
         dryRun = $false
         reuploadModified = $true
+        skipExistingParcels = $true
         forceUpload = $false
         listPageSize = 100
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding UTF8
@@ -322,14 +323,22 @@ $group2.Controls.Add($previewLabel)
 $group3 = New-Object System.Windows.Forms.GroupBox
 $group3.Text = ' CẤU HÌNH BỔ SUNG '
 $group3.Font = New-Object System.Drawing.Font('Segoe UI', 9.75, [System.Drawing.FontStyle]::Bold)
-$group3.Size = New-Object System.Drawing.Size(830, 110)
+$group3.Size = New-Object System.Drawing.Size(830, 135)
 $group3.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 15)
 $group3.BackColor = [System.Drawing.Color]::White
 $mainPanel.Controls.Add($group3)
 
+$skipExistingParcels = New-Object System.Windows.Forms.CheckBox
+$skipExistingParcels.Text = 'Chỉ up thửa chưa có trên HPNet (so số tờ/số thửa, bỏ qua thửa đã up)'
+$skipExistingParcels.Location = New-Object System.Drawing.Point(20, 30)
+$skipExistingParcels.AutoSize = $true
+$skipExistingParcels.Font = $fontNormal
+$skipExistingParcels.Checked = if ($savedConfig -and $null -ne $savedConfig.skipExistingParcels) { [bool]$savedConfig.skipExistingParcels } else { $true }
+$group3.Controls.Add($skipExistingParcels)
+
 $reuploadModified = New-Object System.Windows.Forms.CheckBox
 $reuploadModified.Text = 'Tải lại tệp đã chỉnh sửa (bỏ qua tệp cũ, không tải trùng)'
-$reuploadModified.Location = New-Object System.Drawing.Point(20, 30)
+$reuploadModified.Location = New-Object System.Drawing.Point(20, 55)
 $reuploadModified.AutoSize = $true
 $reuploadModified.Font = $fontNormal
 $reuploadModified.Checked = if ($savedConfig -and $null -ne $savedConfig.reuploadModified) { [bool]$savedConfig.reuploadModified } else { $true }
@@ -337,7 +346,7 @@ $group3.Controls.Add($reuploadModified)
 
 $forceUpload = New-Object System.Windows.Forms.CheckBox
 $forceUpload.Text = 'Force upload: bỏ qua chống trùng và upload lại file đã có (lần chạy này)'
-$forceUpload.Location = New-Object System.Drawing.Point(20, 55)
+$forceUpload.Location = New-Object System.Drawing.Point(20, 80)
 $forceUpload.AutoSize = $true
 $forceUpload.Font = $fontNormal
 # Force upload is intentionally one-shot; never restore it from saved settings.
@@ -346,7 +355,7 @@ $group3.Controls.Add($forceUpload)
 
 $dryRun = New-Object System.Windows.Forms.CheckBox
 $dryRun.Text = 'Chế độ kiểm tra (chỉ xác thực, không tải lên)'
-$dryRun.Location = New-Object System.Drawing.Point(20, 80)
+$dryRun.Location = New-Object System.Drawing.Point(20, 105)
 $dryRun.AutoSize = $true
 $dryRun.Font = $fontNormal
 $dryRun.Checked = $false
@@ -426,7 +435,7 @@ $statusBox.ReadOnly = $true
 $statusBox.Font = New-Object System.Drawing.Font('Consolas', 9.5)
 $statusBox.BackColor = [System.Drawing.Color]::FromArgb(30, 30, 30)
 $statusBox.ForeColor = [System.Drawing.Color]::FromArgb(200, 200, 200)
-$statusBox.Text = "Sẵn sàng thực hiện.`r`nCông cụ sẽ rà soát toàn bộ danh sách HPNet, bỏ qua tệp đã tồn tại và lần lượt tải lên các tệp còn lại."
+$statusBox.Text = "Sẵn sàng thực hiện.`r`nCông cụ sẽ rà soát toàn bộ danh sách HPNet, bỏ qua thửa/tệp đã tồn tại và lần lượt tải lên các tệp còn lại."
 $mainPanel.Controls.Add($statusBox)
 
 $footerLabel = New-HPNetFooter -Form $form -Text 'Sẵn sàng thực hiện'
@@ -494,6 +503,13 @@ function Update-AbstractMode {
 }
 
 $commonAbstractMode.Add_CheckedChanged({ Update-AbstractMode })
+
+function Update-DuplicateMode {
+    # Force upload bỏ qua mọi chống trùng, kể cả so theo tờ/thửa.
+    $skipExistingParcels.Enabled = -not $forceUpload.Checked
+}
+$forceUpload.Add_CheckedChanged({ Update-DuplicateMode })
+Update-DuplicateMode
 Update-AbstractMode
 
 $profileBox.Add_SelectedIndexChanged({
@@ -574,12 +590,13 @@ $startButton.Add_Click({
     $modeText = if ($dryRun.Checked) { 'CHỈ KIỂM TRA, KHÔNG UP' } else { 'UP THẬT LÊN HPNET' }
     $reuploadText = if ($reuploadModified.Checked) { 'Có - bỏ qua bản cũ, up lại bản đã sửa' } else { 'Không - thấy cùng tên là bỏ qua' }
     $forceText = if ($forceUpload.Checked) { 'CÓ - bỏ qua chống trùng, up lại file đã có' } else { 'Không' }
-    $message = "Chế độ: $modeText`r`nProfile: $($profileBox.Text.Trim())`r`nSố thư mục: $($batches.Count)`r`nSố file Word: $($wordFiles.Count)`r`nUp lại file đã sửa: $reuploadText`r`nForce upload: $forceText`r`nNgười duyệt cấp 1 / lãnh đạo: $reviewer`r`nVị trí: Văn bản trình duyệt (*)`r`n`r`nCác thư mục và trích yếu:`r`n$(($batches | ForEach-Object { "$($_.folder) | $($_.abstract)" }) -join "`r`n")`r`n`r`nTiếp tục?"
+    $parcelText = if ($forceUpload.Checked) { 'Không (đang Force upload)' } elseif ($skipExistingParcels.Checked) { 'Có - thửa đã có trên HPNet sẽ bỏ qua' } else { 'Không' }
+    $message = "Chế độ: $modeText`r`nProfile: $($profileBox.Text.Trim())`r`nSố thư mục: $($batches.Count)`r`nSố file Word: $($wordFiles.Count)`r`nChỉ up thửa chưa có: $parcelText`r`nUp lại file đã sửa: $reuploadText`r`nForce upload: $forceText`r`nNgười duyệt cấp 1 / lãnh đạo: $reviewer`r`nVị trí: Văn bản trình duyệt (*)`r`n`r`nCác thư mục và trích yếu:`r`n$(($batches | ForEach-Object { "$($_.folder) | $($_.abstract)" }) -join "`r`n")`r`n`r`nTiếp tục?"
     $answer = [System.Windows.Forms.MessageBox]::Show($message, 'Xác nhận chạy công cụ', 'OKCancel', 'Information')
     if ($answer -ne [System.Windows.Forms.DialogResult]::OK) { return }
 
     try {
-        $config = [ordered]@{ profileName=$profileBox.Text.Trim(); abstract=$(if ($commonAbstractMode.Checked) { $commonAbstract } else { '' }); abstractMode=$(if ($commonAbstractMode.Checked) { 'common' } else { 'per-folder' }); batches=$batches; sourceFolder=$folder; reviewerLevel1=$reviewer; dryRun=[bool]$dryRun.Checked; reuploadModified=[bool]$reuploadModified.Checked; forceUpload=[bool]$forceUpload.Checked; listPageSize=100 }
+        $config = [ordered]@{ profileName=$profileBox.Text.Trim(); abstract=$(if ($commonAbstractMode.Checked) { $commonAbstract } else { '' }); abstractMode=$(if ($commonAbstractMode.Checked) { 'common' } else { 'per-folder' }); batches=$batches; sourceFolder=$folder; reviewerLevel1=$reviewer; dryRun=[bool]$dryRun.Checked; reuploadModified=[bool]$reuploadModified.Checked; skipExistingParcels=[bool]$skipExistingParcels.Checked; forceUpload=[bool]$forceUpload.Checked; listPageSize=100 }
         $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding UTF8
 
         $startButton.Enabled = $false
@@ -589,6 +606,7 @@ $startButton.Add_Click({
         $reviewerBox.Enabled = $false
         $commonAbstractMode.Enabled = $false
         $forceUpload.Enabled = $false
+        $skipExistingParcels.Enabled = $false
         $saveProfileButton.Enabled = $false
         $script:stopRequested = $false
         $stopButton.Enabled = $true
@@ -656,6 +674,7 @@ $startButton.Add_Click({
         $reviewerBox.Enabled = $true
         $commonAbstractMode.Enabled = $true
         $forceUpload.Enabled = $true
+        Update-DuplicateMode
         $saveProfileButton.Enabled = $true
     }
 })
@@ -681,6 +700,11 @@ if ($UiSelfTest) {
     foreach ($control in @($group1, $group2, $group3, $actionBar, $progressPanel, $statusBox)) {
         if ($control.Right -gt $mainPanel.ClientSize.Width + 2) { throw "UI test: điều khiển vượt chiều rộng: $($control.Name)" }
     }
+    if ($skipExistingParcels.Text -notlike '*thửa chưa có*' -or $skipExistingParcels.Location.Y -ne 30 -or $dryRun.Location.Y -ne 105) { throw 'UI test: ô chỉ up thửa chưa có chưa được bố trí.' }
+    $forceUpload.Checked = $true; [Windows.Forms.Application]::DoEvents()
+    if ($skipExistingParcels.Enabled) { throw 'UI test: Force upload chưa khóa chế độ chỉ up thửa chưa có.' }
+    $forceUpload.Checked = $false; [Windows.Forms.Application]::DoEvents()
+    if (-not $skipExistingParcels.Enabled) { throw 'UI test: tắt Force upload chưa mở lại chế độ chỉ up thửa chưa có.' }
     if ($progressBar.Style -ne 'Continuous' -or $progressBar.Maximum -lt 1) { throw 'UI test: thanh tiến độ chưa được cấu hình.' }
     if ($TestImagePath) {
         $bitmap = New-Object Drawing.Bitmap($form.Width, $form.Height)
