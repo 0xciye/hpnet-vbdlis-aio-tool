@@ -376,7 +376,7 @@ function recordKey(record) {
   return id ? `ID:${id}` : `DATA:${JSON.stringify(record)}`;
 }
 
-async function scanDocumentPages(fetchPage, { pageSize = 100, maxPages = 10000, onBatch = () => {}, log = () => {} } = {}) {
+async function scanDocumentPages(fetchPage, { pageSize = 100, maxPages = 10000, maxCatchUpPages = 20, onBatch = () => {}, log = () => {} } = {}) {
   if (!Number.isSafeInteger(pageSize) || pageSize <= 0) throw new Error("Kích thước trang phải là số nguyên dương.");
   if (!Number.isSafeInteger(maxPages) || maxPages <= 0) throw new Error("Giới hạn số trang phải là số nguyên dương.");
   let startIndex = 0;
@@ -387,24 +387,23 @@ async function scanDocumentPages(fetchPage, { pageSize = 100, maxPages = 10000, 
   // HPNet caps the page size (currently 50) and turns jtStartIndex into a page
   // number using the requested size, so keep asking for what it actually returns.
   let requestSize = pageSize;
-  while (true) {
+
+  const fetchBatch = async (start, size) => {
     if (pageNumber >= maxPages) throw new Error(`Đã đạt giới hạn an toàn ${maxPages} trang nhưng chưa xác nhận quét hết.`);
     pageNumber += 1;
-    const payload = unwrapPayload(await fetchPage(startIndex, requestSize));
+    const payload = unwrapPayload(await fetchPage(start, size));
     if (!payload || !Array.isArray(payload.Records)) throw new Error(`Trang ${pageNumber}: phản hồi thiếu danh sách Records; chưa thể xác nhận quét hết.`);
     if (payload.Result && String(payload.Result).toUpperCase() !== "OK") throw new Error(payload.Message || "HPNet trả về lỗi danh sách.");
     const rawTotal = payload.TotalRecordCount;
     const reported = Number(rawTotal);
     if (rawTotal !== null && rawTotal !== undefined && String(rawTotal).trim() !== "" && Number.isSafeInteger(reported) && reported >= 0) {
-      if (total !== null && reported !== total) log(`[CẢNH BÁO] Tổng trên HPNet thay đổi từ ${total} thành ${reported}; nên tránh thao tác cập nhật trong lúc quét.`);
+      if (total !== null && reported !== total) log(`[CẢNH BÁO] Tổng trên HPNet thay đổi từ ${total} thành ${reported}; có văn bản được thêm/bớt trong lúc quét.`);
       total = total === null ? reported : Math.max(total, reported);
     }
-    const batch = payload.Records;
-    if (!batch.length) {
-      if (total !== null && seen.size < total) throw new Error(`Quét chưa đủ: HPNet báo ${total} văn bản nhưng chỉ đọc được ${seen.size} mã riêng biệt (${duplicates} dòng lặp). Trang ${pageNumber} trả rỗng; hãy quét lại và kiểm tra phạm vi tài khoản.`);
-      log(`Đã gặp trang cuối rỗng. Đọc ${startIndex} dòng, ${seen.size} văn bản riêng biệt; tổng HPNet: ${total ?? "không cung cấp"}.`);
-      return { rows: startIndex, apiRows: startIndex, unique: seen.size, duplicates, total, pages: pageNumber - 1, dataPages: pageNumber - 1, terminationReason: "empty_page" };
-    }
+    return payload.Records;
+  };
+
+  const addBatch = async (batch) => {
     let added = 0;
     const newRecords = [];
     for (const record of batch) {
@@ -414,17 +413,65 @@ async function scanDocumentPages(fetchPage, { pageSize = 100, maxPages = 10000, 
       else { seen.add(key); added += 1; newRecords.push(record); }
     }
     await onBatch(newRecords, pageNumber);
+    return added;
+  };
+
+  const result = (terminationReason) => ({
+    rows: startIndex, apiRows: startIndex, unique: seen.size, duplicates, total, pages: pageNumber, dataPages: pageNumber, terminationReason,
+  });
+
+  // Văn bản mới được HPNet chèn lên ĐẦU danh sách. Nếu có văn bản mới trong lúc
+  // quét, các dòng phía sau bị đẩy xuống (sinh dòng lặp) và văn bản mới nằm ở
+  // trang đã đi qua. Khi đã đi hết danh sách mà còn thiếu, đọc lại từ đầu cho tới
+  // khi gặp trang không còn văn bản mới.
+  const catchUp = async (reason) => {
+    log(`[ĐỒNG BỘ] Đã đi hết danh sách nhưng mới có ${seen.size}/${total} văn bản riêng biệt (${reason}). Đọc lại đầu danh sách để lấy văn bản vừa được thêm.`);
+    let start = 0;
+    for (let index = 0; index < maxCatchUpPages; index += 1) {
+      const batch = await fetchBatch(start, requestSize);
+      if (!batch.length) break;
+      const added = await addBatch(batch);
+      start += batch.length;
+      startIndex += batch.length;
+      log(`[ĐỒNG BỘ] Trang đầu ${index + 1}: thêm ${added} văn bản mới; ${seen.size}/${total} văn bản riêng biệt.`);
+      if (seen.size >= total) {
+        log(`Đã quét đủ ${seen.size}/${total} văn bản riêng biệt sau khi đọc lại đầu danh sách.`);
+        return result("reported_total_after_catch_up");
+      }
+      if (!added) break;
+    }
+    throw new Error(`Quét chưa đủ: HPNet báo ${total} văn bản nhưng chỉ đọc được ${seen.size} mã riêng biệt (${duplicates} dòng lặp), kể cả sau khi đọc lại đầu danh sách. Hãy quét lại khi không ai thêm/xóa văn bản trên HPNet và kiểm tra phạm vi tài khoản.`);
+  };
+
+  while (true) {
+    const pastReportedEnd = total !== null && startIndex >= total;
+    const batch = await fetchBatch(startIndex, requestSize);
+    if (!batch.length) {
+      if (total !== null && seen.size < total) return catchUp(`trang ${pageNumber} trả rỗng`);
+      log(`Đã gặp trang cuối rỗng. Đọc ${startIndex} dòng, ${seen.size} văn bản riêng biệt; tổng HPNet: ${total ?? "không cung cấp"}.`);
+      return { ...result("empty_page"), pages: pageNumber - 1, dataPages: pageNumber - 1 };
+    }
+    const added = await addBatch(batch);
+    // Một trang ngắn hơn yêu cầu chỉ là giới hạn cỡ trang của HPNet khi còn dữ
+    // liệu phía sau; trang cuối của danh sách vốn ngắn và không được thu nhỏ cỡ
+    // trang (thu nhỏ làm HPNet tính sai số trang và trả lại các dòng đã đọc).
+    const isLastPage = total !== null && startIndex + batch.length >= total;
     startIndex += batch.length;
-    if (batch.length < requestSize) {
+    if (batch.length < requestSize && !isLastPage) {
       log(`HPNet trả ${batch.length}/${requestSize} dòng mỗi trang; các trang sau xin ${batch.length} dòng.`);
       requestSize = batch.length;
     }
     log(`Đã đọc ${startIndex} dòng / tổng HPNet ${total ?? "chưa rõ"}; ${seen.size} văn bản riêng biệt, ${duplicates} dòng lặp (trang ${pageNumber}).`);
     if (total !== null && seen.size >= total) {
       log(`Đã quét đủ ${seen.size}/${total} văn bản riêng biệt theo tổng HPNet sau ${pageNumber} trang. Không yêu cầu trang thừa.`);
-      return { rows: startIndex, apiRows: startIndex, unique: seen.size, duplicates, total, pages: pageNumber, dataPages: pageNumber, terminationReason: "reported_total" };
+      return result("reported_total");
     }
-    if (!added) throw new Error(`Trang ${pageNumber} chỉ lặp lại văn bản đã đọc. Dừng để tránh đếm trùng; chưa xác nhận quét hết. Hãy quét lại khi danh sách ổn định.`);
+    if (!added) {
+      // Đã qua vị trí cuối theo tổng HPNet: HPNet trả lại trang cuối thay vì
+      // trang rỗng, nghĩa là phần còn thiếu nằm ở đầu danh sách.
+      if (pastReportedEnd) return catchUp(`trang ${pageNumber} sau vị trí cuối chỉ lặp lại`);
+      throw new Error(`Trang ${pageNumber} chỉ lặp lại văn bản đã đọc. Dừng để tránh đếm trùng; chưa xác nhận quét hết. Hãy quét lại khi danh sách ổn định.`);
+    }
   }
 }
 
@@ -831,6 +878,46 @@ async function runSelfTest() {
   }, { pageSize: 100 });
   assert(cappedScan.unique === 920 && cappedScan.duplicates === 0 && cappedScan.terminationReason === "reported_total", "16zb HPNet giới hạn 50 dòng/trang vẫn quét đủ");
   assert(cappedRequests.slice(0, 3).join(",") === "0/100,50/50,100/50", "16zc tự giảm cỡ trang theo số dòng HPNet trả");
+
+  // Văn bản mới được chèn lên đầu danh sách trong lúc quét (log thực tế: tổng 5762 -> 5764,
+  // trang cuối 14 dòng). Trang cuối ngắn không được làm giảm cỡ trang và phần văn bản mới
+  // phải được lấy lại từ đầu danh sách.
+  const growingList = makeRecords(5762).reverse();
+  let growingCalls = 0;
+  let nextNewId = 100000;
+  const growingRequests = [];
+  const growingWarnings = [];
+  const growingTransferred = [];
+  const cappedGrowingFetch = async (start, requestedSize) => {
+    growingCalls += 1;
+    if (growingCalls === 40 || growingCalls === 90) {
+      growingList.unshift({ VanbanDiId: nextNewId, OrderIndex: nextNewId, Name: "TB-ĐKĐĐ" }, { VanbanDiId: nextNewId + 1, OrderIndex: nextNewId + 1, Name: "TB-ĐKĐĐ" });
+      nextNewId += 2;
+    }
+    growingRequests.push(`${start}/${requestedSize}`);
+    const size = Math.min(requestedSize, 50);
+    const pageIndex = Math.floor(start / requestedSize);
+    return { Result: "OK", TotalRecordCount: growingList.length, Records: growingList.slice(pageIndex * size, pageIndex * size + size) };
+  };
+  const growingScan = await scanDocumentPages(cappedGrowingFetch, { pageSize: 100, log: (message) => growingWarnings.push(message), onBatch: (batch) => growingTransferred.push(...batch) });
+  assert(growingScan.total === 5766 && growingScan.unique === 5766 && growingTransferred.length === 5766, "16zd văn bản mới chèn đầu danh sách vẫn quét đủ");
+  assert(growingScan.terminationReason === "reported_total_after_catch_up" && growingWarnings.some((message) => message.includes("[ĐỒNG BỘ]")), "16ze đọc lại đầu danh sách khi có văn bản mới");
+  assert(growingRequests.slice(1).every((request) => request.endsWith("/50")), "16zf trang cuối ngắn không làm giảm cỡ trang");
+
+  const shortTail = makeRecords(5764);
+  const shortTailRequests = [];
+  const shortTailScan = await scanDocumentPages(async (start, requestedSize) => {
+    shortTailRequests.push(`${start}/${requestedSize}`);
+    const size = Math.min(requestedSize, 50);
+    const pageIndex = Math.floor(start / requestedSize);
+    return { Result: "OK", TotalRecordCount: 5764, Records: shortTail.slice(pageIndex * size, pageIndex * size + size) };
+  }, { pageSize: 100 });
+  assert(shortTailScan.unique === 5764 && shortTailScan.duplicates === 0 && shortTailScan.terminationReason === "reported_total" && shortTailRequests.length === 116, "16zg trang cuối 14 dòng kết thúc đúng, không lặp");
+
+  const vanishedRecords = makeRecords(120);
+  await expectScanError(() => scanDocumentPages(async (start, requestedSize) => ({
+    Result: "OK", TotalRecordCount: 125, Records: vanishedRecords.slice(start, start + requestedSize),
+  }), { pageSize: 50 }), "Quét chưa đủ", "16zh thiếu văn bản dù đã đọc lại đầu danh sách vẫn báo lỗi");
   assert(buildDuplicateFileName("van-ban.pdf", 2) === "van-ban_2.pdf" && buildDuplicateFileName("van-ban.signed.pdf", 12) === "van-ban.signed_12.pdf", "17 tạo hậu tố file trùng");
   const os = require("node:os");
   const duplicateTestRoot = await fsp.mkdtemp(path.join(os.tmpdir(), "hpnet-duplicate-test-"));
