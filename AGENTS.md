@@ -26,8 +26,10 @@
 
 - Public pages use `server/static/site.css` and `site.js`.
 - Admin pages use `admin_base.html`, `server/static/admin.css` and `admin.js`.
-- Admin shell is a navy sidebar + sticky top bar, with a responsive drawer below 900px.
-- Semantic tokens are defined in `admin.css` and `site.css`; keep new colors, spacing and focus states tokenized.
+- Admin shell is a light rail sidebar + sticky top bar, with a responsive drawer below 900px.
+- Semantic tokens are defined in `admin.css`, `site.css` and `src/launcher_ui/theme.py`; keep new colors, spacing and focus states tokenized. `DESIGN.md` is the visual source of truth (D1 light SaaS) and `PRODUCT.md` the product truth.
+- Icons are authored SVG: `server/templates/public/_icons.html` on the web, `src/launcher_ui/icons.py` on desktop. App `.ico` files come from `tools/create_hpnet_icons.py`; do not edit them by hand.
+- Be Vietnam Pro is self-hosted (`server/static/fonts`, `src/launcher_ui/fonts`); never link a hosted font stylesheet.
 - Existing form actions, names, IDs, `data-*` hooks and CSRF fields are business-critical. Preserve them when changing markup.
 
 ## Regression checklist
@@ -61,7 +63,7 @@
 
 - The admin dashboard now uses the shared responsive sidebar/top-bar shell while preserving all existing POST actions and API contracts.
 - Shared admin tokens, accessible focus styles, reduced-motion behavior, responsive tables and mobile navigation are in `server/static/admin.css` and `admin.js`.
-- V3 visual system uses navy/blue semantic tokens, editorial public feature sections, a technical trust strip, and a compact admin productivity shell.
+- D1 visual system (2026-10-08): white ground, ink text and primary buttons, blue only for focus/links, hairline-divided lists, no eyebrow labels. Launcher and Python tools share the same tokens in light and dark mode.
 - Admin overview keeps create forms inside an accessible native drawer.
 - Cache-busting query version is updated whenever the shared CSS/JS assets change.
 
