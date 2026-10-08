@@ -21,6 +21,8 @@ from tools.hpnet_file_generator.core.file_generator import FileGenerator
 from tools.runtime_paths import tool_settings_path
 from launcher_ui.theme import palette, style_for_mode, system_dark_mode
 from launcher_ui.components import polish_window
+from tools.help_tips import install_help_tips
+from tools.help_texts import TOOL_HELP
 
 CONFIG_FILE = "settings.json"
 
@@ -69,6 +71,7 @@ class MainWindow(QMainWindow):
         self.setup_ui()
         self.load_settings()
         polish_window(self)
+        self.help_tips = install_help_tips(self, TOOL_HELP["rename"])
 
     def setup_ui(self):
         central_widget = QWidget()

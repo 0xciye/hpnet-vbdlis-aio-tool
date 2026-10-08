@@ -31,6 +31,8 @@ from .export_page import ExportPage
 from .mapping_page import MappingPage
 from .settings_page import SettingsPage
 from .theme import align_form_labels
+from tools.help_tips import install_help_tips
+from tools.help_texts import TOOL_HELP
 
 
 class WorkerSignals(QObject):
@@ -115,6 +117,7 @@ class MainWindow(QMainWindow):
         self.advanced_page.rules_changed.connect(lambda: self._profile_action("save"))
         self.export_page.action_requested.connect(self._export_action)
         self._refresh_profile_combo(self.profile_store.load_last_profile())
+        self.help_tips = install_help_tips(self, TOOL_HELP["excel"])
 
     def _load_profiles(self) -> dict[str, MappingProfile]:
         profiles = self.profile_store.load_all()

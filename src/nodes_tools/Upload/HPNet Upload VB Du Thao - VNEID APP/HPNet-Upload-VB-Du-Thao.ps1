@@ -214,8 +214,8 @@ $profileLabel.Font = $fontNormal
 $group1.Controls.Add($profileLabel)
 
 $profileBox = New-Object System.Windows.Forms.ComboBox
-$profileBox.Location = New-Object System.Drawing.Point(150, 32)
-$profileBox.Size = New-Object System.Drawing.Size(480, 25)
+$profileBox.Location = New-Object System.Drawing.Point(180, 32)
+$profileBox.Size = New-Object System.Drawing.Size(450, 25)
 $profileBox.DropDownStyle = 'DropDown'
 $profileBox.Font = $fontNormal
 foreach ($name in @(Get-ProfileNames $profileStore)) { [void]$profileBox.Items.Add($name) }
@@ -239,8 +239,8 @@ $folderLabel.Font = $fontNormal
 $group1.Controls.Add($folderLabel)
 
 $folderBox = New-Object System.Windows.Forms.TextBox
-$folderBox.Location = New-Object System.Drawing.Point(150, 72)
-$folderBox.Size = New-Object System.Drawing.Size(480, 65)
+$folderBox.Location = New-Object System.Drawing.Point(180, 72)
+$folderBox.Size = New-Object System.Drawing.Size(450, 65)
 $folderBox.Multiline = $true
 $folderBox.ScrollBars = 'Vertical'
 $folderBox.Font = $fontNormal
@@ -270,9 +270,9 @@ $abstractLabel.Font = $fontNormal
 $group1.Controls.Add($abstractLabel)
 
 $abstractBox = New-Object System.Windows.Forms.TextBox
-$abstractBox.Location = New-Object System.Drawing.Point(150, 147)
+$abstractBox.Location = New-Object System.Drawing.Point(180, 147)
 $abstractBox.Visible = $true
-$abstractBox.Size = New-Object System.Drawing.Size(660, 65)
+$abstractBox.Size = New-Object System.Drawing.Size(630, 65)
 $abstractBox.Multiline = $true
 $abstractBox.ScrollBars = 'Vertical'
 $abstractBox.Font = $fontNormal
@@ -281,7 +281,7 @@ $group1.Controls.Add($abstractBox)
 
 $commonAbstractMode = New-Object System.Windows.Forms.CheckBox
 $commonAbstractMode.Text = 'Dùng một trích yếu chung cho tất cả thư mục'
-$commonAbstractMode.Location = New-Object System.Drawing.Point(150, 220)
+$commonAbstractMode.Location = New-Object System.Drawing.Point(180, 220)
 $commonAbstractMode.AutoSize = $true
 $commonAbstractMode.Checked = $initialCommonAbstractMode
 $commonAbstractMode.Font = $fontNormal
@@ -305,15 +305,15 @@ $reviewerLabel.Font = $fontNormal
 $group2.Controls.Add($reviewerLabel)
 
 $reviewerBox = New-Object System.Windows.Forms.TextBox
-$reviewerBox.Location = New-Object System.Drawing.Point(150, 32)
-$reviewerBox.Size = New-Object System.Drawing.Size(660, 25)
+$reviewerBox.Location = New-Object System.Drawing.Point(180, 32)
+$reviewerBox.Size = New-Object System.Drawing.Size(630, 25)
 $reviewerBox.Font = $fontNormal
 $reviewerBox.Text = $initialReviewer
 $group2.Controls.Add($reviewerBox)
 
 $previewLabel = New-Object System.Windows.Forms.Label
-$previewLabel.Location = New-Object System.Drawing.Point(150, 65)
-$previewLabel.Size = New-Object System.Drawing.Size(660, 20)
+$previewLabel.Location = New-Object System.Drawing.Point(180, 65)
+$previewLabel.Size = New-Object System.Drawing.Size(630, 20)
 $previewLabel.Font = New-Object System.Drawing.Font('Segoe UI', 8.5, [System.Drawing.FontStyle]::Italic)
 $previewLabel.ForeColor = [System.Drawing.Color]::Gray
 $group2.Controls.Add($previewLabel)
@@ -369,7 +369,7 @@ $actionBar.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 15)
 $mainPanel.Controls.Add($actionBar)
 
 $startButton = New-Object System.Windows.Forms.Button
-$startButton.Text = 'BẮT ĐẦU TẢI LÊN'
+$startButton.Text = 'Bắt đầu tải lên'
 $startButton.Location = New-Object System.Drawing.Point(0, 0)
 $startButton.Size = New-Object System.Drawing.Size(200, 40)
 $startButton.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
@@ -389,7 +389,7 @@ $openLogButton.FlatStyle = 'Flat'
 $actionBar.Controls.Add($openLogButton)
 
 $stopButton = New-Object System.Windows.Forms.Button
-$stopButton.Text = 'DỪNG TÁC VỤ'
+$stopButton.Text = 'Dừng tác vụ'
 $stopButton.Location = New-Object System.Drawing.Point(390, 0)
 $stopButton.Size = New-Object System.Drawing.Size(160, 40)
 $stopButton.Font = $fontNormal
@@ -417,7 +417,7 @@ $progressLabel.Location = New-Object System.Drawing.Point(0, 7)
 $progressLabel.Size = New-Object System.Drawing.Size(185, 20)
 $progressLabel.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 $progressPanel.Controls.Add($progressLabel)
-$progressBar = New-Object System.Windows.Forms.ProgressBar
+$progressBar = New-Object HPNetProgressBar
 $progressBar.Location = New-Object System.Drawing.Point(190, 7)
 $progressBar.Size = New-Object System.Drawing.Size(640, 20)
 $progressBar.Minimum = 0
@@ -427,19 +427,14 @@ $progressBar.Style = 'Continuous'
 $progressBar.AccessibleName = 'Tiến độ upload'
 $progressPanel.Controls.Add($progressBar)
 
-$statusBox = New-Object System.Windows.Forms.TextBox
+$statusBox = New-HPNetLogBox
 $statusBox.Size = New-Object System.Drawing.Size(830, 180)
-$statusBox.Multiline = $true
-$statusBox.ScrollBars = 'Vertical'
-$statusBox.ReadOnly = $true
-$statusBox.Font = New-Object System.Drawing.Font('Consolas', 9.5)
-$statusBox.BackColor = [System.Drawing.Color]::FromArgb(30, 30, 30)
-$statusBox.ForeColor = [System.Drawing.Color]::FromArgb(200, 200, 200)
 $statusBox.Text = "Sẵn sàng thực hiện.`r`nCông cụ sẽ rà soát toàn bộ danh sách HPNet, bỏ qua thửa/tệp đã tồn tại và lần lượt tải lên các tệp còn lại."
 $mainPanel.Controls.Add($statusBox)
 
 $footerLabel = New-HPNetFooter -Form $form -Text 'Sẵn sàng thực hiện'
-$uiWorkspace = New-HPNetSplitWorkspace -MainPanel $mainPanel -InputControls @($group1, $group2, $group3, $actionBar) -ProgressPanel $progressPanel -LogLabel $logLabel -StatusBox $statusBox -ActivityTitle 'PHIÊN UPLOAD' -ActivityHint 'Theo dõi tiến độ, thông báo và nhật ký của phiên upload hiện tại.'
+Set-HPNetButtonRole $startButton 'primary'; Set-HPNetButtonRole $stopButton 'danger'
+$uiWorkspace = New-HPNetSplitWorkspace -MainPanel $mainPanel -InputControls @($group1, $group2, $group3) -ActionBar $actionBar -ProgressPanel $progressPanel -LogLabel $logLabel -StatusBox $statusBox -ActivityTitle 'Phiên upload' -ActivityHint 'Theo dõi tiến độ, thông báo và nhật ký của phiên upload hiện tại.'
 
 $script:activeProcess = $null
 $script:stopRequested = $false
@@ -636,7 +631,7 @@ $startButton.Add_Click({
         Read-UploadOutput $process {
             param($line)
             [void]$script:liveOutput.Enqueue($line)
-            $statusBox.Lines = @($script:liveOutput.ToArray())
+            Add-HPNetLogLine $statusBox $line
             Update-HPNetProgressFromLine $progressBar $progressLabel $line
             $statusBox.SelectionStart = $statusBox.TextLength
             $statusBox.ScrollToCaret()
@@ -645,24 +640,24 @@ $startButton.Add_Click({
         if ($script:stopRequested) {
             Set-HPNetProgressStopped $progressBar $progressLabel 'Đã dừng theo yêu cầu'
             Set-HPNetFooterState $footerLabel 'Đã dừng theo yêu cầu' 'Stopped'
-            $statusBox.Text = if ($statusText) { "Đã dừng theo yêu cầu.`r`n$statusText" } else { 'Đã dừng theo yêu cầu.' }
+            Set-HPNetLogText $statusBox $(if ($statusText) { "Đã dừng theo yêu cầu.`r`n$statusText" } else { 'Đã dừng theo yêu cầu.' })
             [System.Windows.Forms.MessageBox]::Show('Tiến trình đã được dừng theo yêu cầu.', 'Đã dừng', 'OK', 'Information') | Out-Null
         } elseif ($process.ExitCode -eq 0) {
             Set-HPNetProgressCompleted $progressBar $progressLabel 'Hoàn tất'
             Set-HPNetFooterState $footerLabel 'Hoàn tất' 'Success'
-            $statusBox.Text = $statusText
+            Set-HPNetLogText $statusBox $statusText
             $doneText = if ($dryRun.Checked) { 'Đã kiểm tra xong, chưa tải file nào.' } else { 'Đã hoàn tất quét và up các file chưa có.' }
             [System.Windows.Forms.MessageBox]::Show("$doneText`r`nXem chi tiết trong thư mục nhật ký.", 'Hoàn tất', 'OK', 'Information') | Out-Null
         } else {
             Set-HPNetProgressStopped $progressBar $progressLabel 'Chưa hoàn tất — xem lỗi'
             Set-HPNetFooterState $footerLabel 'Chưa hoàn tất — xem nhật ký' 'Warning'
-            $statusBox.Text = $statusText
+            Set-HPNetLogText $statusBox $statusText
             [System.Windows.Forms.MessageBox]::Show('Công cụ đã dừng an toàn. Xem lại ở khung phía dưới và nhật ký.', 'Đã dừng an toàn', 'OK', 'Warning') | Out-Null
         }
     } catch {
         Set-HPNetProgressStopped $progressBar $progressLabel 'Lỗi — xem chi tiết'
         Set-HPNetFooterState $footerLabel 'Lỗi — xem chi tiết' 'Error'
-        $statusBox.Text = $_.Exception.ToString()
+        Set-HPNetLogText $statusBox $_.Exception.ToString()
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Lỗi', 'OK', 'Error') | Out-Null
     } finally {
         $script:activeProcess = $null
@@ -683,14 +678,28 @@ $form.Add_FormClosing({
     if ($script:activeProcess -and -not $script:activeProcess.HasExited) { Stop-ActiveWorker }
 })
 
+$helpTips = Install-HPNetHelpTips -Root $form -Tips ([ordered]@{
+    'Đơn vị / Profile:' = 'Lưu người duyệt cho từng đơn vị để chọn nhanh lần sau. Nhập tên mới rồi bấm Lưu Profile.'
+    'Danh sách upload:' = 'Mỗi dòng một thư mục chứa file Word cần tải. Khi không dùng trích yếu chung, ghi theo dạng đường_dẫn | trích yếu, ví dụ D:\TBXN\Lê Vũ | THÔNG BÁO KẾT QUẢ… Bấm Thêm thư mục để chọn nhanh.'
+    'Thư mục | trích yếu:' = 'Mỗi dòng một thư mục và trích yếu riêng, cách nhau bằng dấu |, ví dụ D:\TBXN\Lê Vũ | THÔNG BÁO KẾT QUẢ XÁC NHẬN ĐĂNG KÝ ĐẤT ĐAI - LÊ VŨ.'
+    'Danh sách thư mục:' = 'Mỗi dòng một thư mục chứa file Word cần tải; tất cả dùng trích yếu chung ở ô bên dưới.'
+    'Trích yếu chung:' = 'Trích yếu dùng cho mọi file khi bật Dùng một trích yếu chung, ví dụ THÔNG BÁO KẾT QUẢ XÁC NHẬN ĐĂNG KÝ ĐẤT ĐAI - LÊ VŨ.'
+    'Dùng một trích yếu chung cho tất cả thư mục' = 'Bật khi mọi thư mục dùng cùng một trích yếu; tắt để ghi trích yếu riêng ở từng dòng.'
+    'Người duyệt (Cấp 1):' = 'Họ tên lãnh đạo nhận dự thảo, gõ đúng như trong danh sách trên HPNet. Phần mềm chỉ chọn khi khớp chính xác.'
+})
+$helpTips.Add('Chỉ up thửa chưa có'); [void](Add-HPNetHelpTip $skipExistingParcels 'So mã ĐVHC, tờ, thửa và hậu tố trong tên file với văn bản dự thảo đã có trên HPNet; thửa đã có được bỏ qua kể cả khi file trên máy vừa tạo lại. Nên giữ bật.')
+$helpTips.Add('Tải lại tệp đã chỉnh sửa'); [void](Add-HPNetHelpTip $reuploadModified 'Tải lại file đã sửa nội dung sau lần upload trước; file không đổi sẽ không bị tải trùng.')
+$helpTips.Add('Force upload'); [void](Add-HPNetHelpTip $forceUpload 'Bỏ qua mọi kiểm tra chống trùng trong lần chạy này và tải lại cả file đã có. Chỉ dùng khi chắc chắn cần tải lại.')
+$helpTips.Add('Chế độ kiểm tra'); [void](Add-HPNetHelpTip $dryRun 'Chạy thử: đăng nhập, rà soát và ghi danh sách SẼ UP / ĐÃ CÓ THỬA vào nhật ký nhưng không tải file nào lên. Nên chạy trước lần upload thật.')
 Set-HPNetWinFormsTheme $form
 if ($UiSelfTest) {
     $testBatches = @(Parse-UploadBatches @('C:\A | Trích yếu A', 'C:\B | Trích yếu B', 'C:\C | Trích yếu C'))
     if ($testBatches.Count -ne 3 -or $testBatches[2].abstract -ne 'Trích yếu C') { throw 'UI test: không phân tích đúng ba thư mục và trích yếu.' }
     if (-not $folderBox.Multiline -or $folderBox.Height -lt 50 -or $browseButton.Text -ne 'Thêm thư mục') { throw 'UI test: ô nhập nhiều thư mục chưa sẵn sàng.' }
-    if ($abstractLabel.Text -ne 'Trích yếu chung:' -or $abstractLabel.Location.Y -ne 150 -or $abstractBox.Location.Y -ne 147 -or $commonAbstractMode.Text -notlike '*trích yếu chung*') { throw 'UI test: chế độ trích yếu chưa được bố trí.' }
+    if ($abstractLabel.Text -ne 'Trích yếu chung:' -or $abstractLabel.Location.Y -ne (150 + [HPNetUi]::StepShift) -or [Math]::Abs($abstractBox.Parent.Top - $abstractLabel.Top) -gt 8 -or $commonAbstractMode.Text -notlike '*trích yếu chung*') { throw 'UI test: chế độ trích yếu chưa được bố trí.' }
     $form.StartPosition = 'Manual'; $form.Location = New-Object Drawing.Point(-32000,-32000); $form.ShowInTaskbar = $false
     $form.Show(); $form.PerformLayout(); [Windows.Forms.Application]::DoEvents()
+    if ($helpTips.Count -lt 9) { throw "UI test: chỉ gắn được $($helpTips.Count) nút giải thích." }
     if ($null -eq $form.Icon) { throw 'UI test: cửa sổ chưa có icon riêng.' }
     $commonAbstractMode.Checked = $true; [Windows.Forms.Application]::DoEvents()
     if (-not $abstractBox.Visible -or $folderLabel.Text -ne 'Danh sách thư mục:') { throw 'UI test: chế độ trích yếu chung không hiển thị đúng.' }
@@ -700,7 +709,7 @@ if ($UiSelfTest) {
     foreach ($control in @($group1, $group2, $group3, $actionBar, $progressPanel, $statusBox)) {
         if ($control.Right -gt $mainPanel.ClientSize.Width + 2) { throw "UI test: điều khiển vượt chiều rộng: $($control.Name)" }
     }
-    if ($skipExistingParcels.Text -notlike '*thửa chưa có*' -or $skipExistingParcels.Location.Y -ne 30 -or $dryRun.Location.Y -ne 105) { throw 'UI test: ô chỉ up thửa chưa có chưa được bố trí.' }
+    if ($skipExistingParcels.Text -notlike '*thửa chưa có*' -or $skipExistingParcels.Location.Y -ne (30 + [HPNetUi]::StepShift) -or $dryRun.Location.Y -ne (105 + [HPNetUi]::StepShift)) { throw 'UI test: ô chỉ up thửa chưa có chưa được bố trí.' }
     $forceUpload.Checked = $true; [Windows.Forms.Application]::DoEvents()
     if ($skipExistingParcels.Enabled) { throw 'UI test: Force upload chưa khóa chế độ chỉ up thửa chưa có.' }
     $forceUpload.Checked = $false; [Windows.Forms.Application]::DoEvents()
