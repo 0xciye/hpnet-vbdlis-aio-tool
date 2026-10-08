@@ -100,6 +100,8 @@ class ToolLauncher(QMainWindow):
         self.setStyleSheet(style_for_mode(self.dark_mode))
         if hasattr(self, "launcher_view") and hasattr(self.launcher_view, "help_page"):
             self.launcher_view.help_page.apply_theme(self.dark_mode)
+        if hasattr(self, "launcher_view"):
+            self.launcher_view.apply_icon_theme(self.dark_mode)
         for window in app.topLevelWidgets():
             if window is self:
                 continue

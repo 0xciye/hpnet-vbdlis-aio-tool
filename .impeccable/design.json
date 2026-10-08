@@ -1,0 +1,16 @@
+{
+  "system": "D1 light SaaS",
+  "decided": "2026-10-08",
+  "qualityBar": ["Stripe", "Notion"],
+  "font": {"family": "Be Vietnam Pro", "license": "OFL-1.1", "web": "server/static/fonts", "desktop": "src/launcher_ui/fonts"},
+  "color": {
+    "light": {"ground": "#FFFFFF", "secondLayer": "#F6F7F9", "sunk": "#FAFBFC", "hairline": "#E7E9EE", "controlBorder": "#D4D8DF",
+              "ink": "#0F1115", "ink2": "#3F4654", "muted": "#646B78", "accent": "#1F5EFF", "accentInk": "#1748D1", "accentSoft": "#EEF3FF",
+              "ok": "#0F7A57", "okSoft": "#E6F5EE", "warn": "#93560A", "warnSoft": "#FDF2E1", "bad": "#BE3220", "badSoft": "#FDEBE8"},
+    "dark": {"ground": "#18191C", "secondLayer": "#111214", "hairline": "#2E3035", "ink": "#F2F3F5", "muted": "#A3A8B2", "accent": "#7C9CFF",
+             "ok": "#4CC38A", "warn": "#F0B44C", "bad": "#F2685A"}
+  },
+  "radius": {"chip": 6, "control": 8, "panel": 12, "band": 16},
+  "sources": ["server/static/site.css", "server/static/admin.css", "src/launcher_ui/theme.py",
+              "src/tools/notice_builder/presentation.py", "src/tools/vbdlis_excel_builder/ui/theme.py", "tools/create_hpnet_icons.py"]
+}

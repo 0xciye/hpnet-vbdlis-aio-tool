@@ -10,55 +10,56 @@ from PySide6.QtWidgets import QApplication
 
 from launcher_ui.theme import resolve_dark
 
+# D1 system, shared with launcher_ui/theme.py and the website.
 LIGHT = {
-    "text": "#1e293b", "muted": "#5b6b80", "canvas": "#f1f5f9", "surface": "#ffffff", "surface_alt": "#f8fafc",
-    "border": "#cbd5e1", "border_soft": "#e2e8f0",
-    "tab": "#e2e8f0", "tab_text": "#475569", "tab_hover": "#f0f4fa",
-    "primary": "#0b63ce", "primary_hover": "#0d74ef", "primary_pressed": "#0846a0", "primary_border": "#0950a8",
-    "on_primary": "#ffffff", "focus_surface": "#f8fbff", "selection": "#bfdbfe",
-    "row_selected": "#dbeafe", "row_selected_text": "#15395c",
-    "button": "#f1f5f9", "button_hover": "#e2e8f0", "button_pressed": "#cbd5e1", "button_border_hover": "#94a3b8",
-    "disabled_text": "#94a3b8", "disabled_surface": "#f1f5f9",
-    "header": "#1e3a5f", "header_text": "#ffffff", "header_border": "#2c4f7a", "header_hover": "#2c4f7a",
-    "grid": "#e8edf3",
-    "warning_surface": "#fffbeb", "warning_text": "#78350f", "warning_border": "#fcd34d", "warning_accent": "#f59e0b",
-    "info_surface": "#eff6ff", "info_text": "#1e3a5f", "info_border": "#bfdbfe", "info_accent": "#3b82f6",
-    "success_surface": "#f0fdf4", "success_text": "#166534", "success_border": "#86efac",
-    "error_surface": "#fef2f2", "error_text": "#b91c1c", "error_border": "#fca5a5",
-    "status": "#1e3a5f", "status_text": "#e2e8f0",
-    "tooltip": "#15395c", "tooltip_text": "#ffffff",
-    "scroll_track": "#f1f5f9", "scroll_handle": "#cbd5e1", "scroll_hover": "#94a3b8",
-    "check_border": "#94a3b8", "check_surface": "#ffffff",
-    "required_surface": "#eff6ff", "required_text": "#1e3a5f",
+    "text": "#0f1115", "muted": "#5c6370", "canvas": "#f6f7f9", "surface": "#ffffff", "surface_alt": "#fafbfc",
+    "border": "#d4d8df", "border_soft": "#e7e9ee",
+    "tab": "#eef0f3", "tab_text": "#3f4654", "tab_hover": "#f4f5f7",
+    "primary": "#0f1115", "primary_hover": "#2a2e36", "primary_pressed": "#000000", "primary_border": "#0f1115",
+    "on_primary": "#ffffff", "focus_surface": "#f7f9ff", "selection": "#d6e2ff",
+    "row_selected": "#eef3ff", "row_selected_text": "#0f1115",
+    "button": "#f4f5f7", "button_hover": "#eef0f3", "button_pressed": "#e4e7ec", "button_border_hover": "#a9afb9",
+    "disabled_text": "#8a909b", "disabled_surface": "#f1f2f4",
+    "header": "#f3f4f6", "header_text": "#3f4654", "header_border": "#e7e9ee", "header_hover": "#eceef2",
+    "grid": "#e7e9ee",
+    "warning_surface": "#fdf2e1", "warning_text": "#93560a", "warning_border": "#f2d3a2", "warning_accent": "#d9891a",
+    "info_surface": "#eef3ff", "info_text": "#1748d1", "info_border": "#d7e2ff", "info_accent": "#1f5eff",
+    "success_surface": "#e6f5ee", "success_text": "#0f7a57", "success_border": "#b5dec9",
+    "error_surface": "#fdebe8", "error_text": "#be3220", "error_border": "#f5c9c1",
+    "status": "#ffffff", "status_text": "#5c6370",
+    "tooltip": "#0f1115", "tooltip_text": "#ffffff",
+    "scroll_track": "#f6f7f9", "scroll_handle": "#cdd1d8", "scroll_hover": "#a9afb9",
+    "check_border": "#a9afb9", "check_surface": "#ffffff",
+    "required_surface": "#eef3ff", "required_text": "#1748d1",
 }
 
 DARK = {
-    "text": "#f2f4f7", "muted": "#aab3c0", "canvas": "#1b1d21", "surface": "#25282d", "surface_alt": "#2a2d33",
-    "border": "#454b55", "border_soft": "#363a41",
-    "tab": "#2a2d33", "tab_text": "#b8c0cc", "tab_hover": "#30343b",
-    "primary": "#7aa9ff", "primary_hover": "#9abfff", "primary_pressed": "#5a8be0", "primary_border": "#5a8be0",
-    "on_primary": "#0d1a30", "focus_surface": "#2a2f38", "selection": "#355a9c",
-    "row_selected": "#2c4470", "row_selected_text": "#f2f4f7",
-    "button": "#2e3238", "button_hover": "#383c44", "button_pressed": "#454b55", "button_border_hover": "#6b7380",
-    "disabled_text": "#7b8492", "disabled_surface": "#22252a",
-    "header": "#2e3a4f", "header_text": "#f2f4f7", "header_border": "#3d4a60", "header_hover": "#3d4a60",
-    "grid": "#33373e",
-    "warning_surface": "#3a3020", "warning_text": "#ffd58a", "warning_border": "#6e5527", "warning_accent": "#f2b544",
-    "info_surface": "#1f2e45", "info_text": "#cfe0ff", "info_border": "#34507a", "info_accent": "#7aa9ff",
-    "success_surface": "#1f3527", "success_text": "#8fe0a0", "success_border": "#3e7a4f",
-    "error_surface": "#3e2529", "error_text": "#ff9aa2", "error_border": "#8a3e46",
-    "status": "#14161a", "status_text": "#c9d1dc",
-    "tooltip": "#f2f4f7", "tooltip_text": "#172b42",
-    "scroll_track": "#1b1d21", "scroll_handle": "#4e5562", "scroll_hover": "#6b7380",
-    "check_border": "#6b7380", "check_surface": "#25282d",
-    "required_surface": "#22324a", "required_text": "#dbe7ff",
+    "text": "#f2f3f5", "muted": "#a3a8b2", "canvas": "#111214", "surface": "#18191c", "surface_alt": "#1d1f23",
+    "border": "#2e3035", "border_soft": "#25272b",
+    "tab": "#1d1f23", "tab_text": "#a3a8b2", "tab_hover": "#26282d",
+    "primary": "#f2f3f5", "primary_hover": "#d9dce1", "primary_pressed": "#bfc3ca", "primary_border": "#f2f3f5",
+    "on_primary": "#111214", "focus_surface": "#1a1d26", "selection": "#2b3a66",
+    "row_selected": "#23293a", "row_selected_text": "#f2f3f5",
+    "button": "#1f2024", "button_hover": "#26282d", "button_pressed": "#2e3036", "button_border_hover": "#50545c",
+    "disabled_text": "#6f7480", "disabled_surface": "#1a1b1e",
+    "header": "#1d1f24", "header_text": "#c4c8d0", "header_border": "#2e3035", "header_hover": "#26282e",
+    "grid": "#25272b",
+    "warning_surface": "#2e2516", "warning_text": "#f0b44c", "warning_border": "#5a4520", "warning_accent": "#f0b44c",
+    "info_surface": "#1a2340", "info_text": "#c9d6ff", "info_border": "#2f3f6e", "info_accent": "#7c9cff",
+    "success_surface": "#17291f", "success_text": "#4cc38a", "success_border": "#2a5a40",
+    "error_surface": "#2e1a18", "error_text": "#f2685a", "error_border": "#6a2e26",
+    "status": "#111214", "status_text": "#a3a8b2",
+    "tooltip": "#f2f3f5", "tooltip_text": "#111214",
+    "scroll_track": "#111214", "scroll_handle": "#3a3d44", "scroll_hover": "#50545c",
+    "check_border": "#50545c", "check_surface": "#18191c",
+    "required_surface": "#1a2340", "required_text": "#c9d6ff",
 }
 
 STYLE_TEMPLATE = """
 /* ── Base ── */
 QWidget {
-    font-family: "Segoe UI";
-    font-size: 10pt;
+    font-family: "Be Vietnam Pro";
+    font-size: 9.5pt;
     color: @text;
 }
 QMainWindow, QDialog, QMessageBox {

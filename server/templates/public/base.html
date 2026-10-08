@@ -1,37 +1,50 @@
-<!doctype html>
+{% from "public/_icons.html" import icon %}<!doctype html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="{% block description %}HPNet VBDLIS AIO Tool - bộ công cụ hỗ trợ chuẩn bị, kiểm tra và xử lý hồ sơ đất đai trên Windows.{% endblock %}">
-  <meta name="theme-color" content="#155eef">
+  <meta name="theme-color" content="#ffffff">
   <title>{% block title %}HPNet VBDLIS AIO Tool{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/site.css?v=20261005-v5">
+  <link rel="preload" href="/static/fonts/be-vietnam-pro-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/be-vietnam-pro-vietnamese-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/fonts/fonts.css?v=20261008-d1">
+  <link rel="stylesheet" href="/static/site.css?v=20261008-d1">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="/" aria-label="Trang chủ HPNet VBDLIS">
-      <span class="brand-mark">H</span><span class="brand-name">HPNet VBDLIS</span>
+      <span class="brand-mark" aria-hidden="true">H</span><span class="brand-name">HPNet VBDLIS</span>
     </a>
-    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Danh mục <span aria-hidden="true">☰</span></button>
     <nav class="nav" id="primary-nav" aria-label="Điều hướng chính">
+      <a href="/#features">Công cụ</a>
       <a href="/pricing"{% if request.url.path == '/pricing' %} aria-current="page"{% endif %}>Bảng giá</a>
-      <a href="/download"{% if request.url.path.startswith('/download') %} aria-current="page"{% endif %}>Tải xuống</a>
       <a href="/help"{% if request.url.path == '/help' %} aria-current="page"{% endif %}>Hướng dẫn</a>
+      <a href="/changelog"{% if request.url.path == '/changelog' %} aria-current="page"{% endif %}>Lịch sử cập nhật</a>
       <a href="/support"{% if request.url.path == '/support' %} aria-current="page"{% endif %}>Hỗ trợ</a>
+      <a class="button nav-download" href="/download"{% if request.url.path.startswith('/download') %} aria-current="page"{% endif %}>{{ icon('download', 18) }}Tải xuống</a>
     </nav>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav"><span class="nav-toggle-open">{{ icon('menu') }}</span><span class="nav-toggle-close">{{ icon('close') }}</span><span class="sr-only">Mở danh mục</span></button>
   </div>
 </header>
 {% block content %}{% endblock %}
 <footer class="site-footer">
   <div class="container footer-inner">
-    <div><strong>HPNet VBDLIS AIO Tool</strong><br><span class="fine">Bộ công cụ hồ sơ đất đai cho Windows.</span>{% if support and support.show_phone and support.phone %}<br><a class="fine" href="tel:{{ support.phone }}">Hotline {{ support.phone }}</a>{% endif %}</div>
-    <div class="footer-links"><a href="/#features">Công cụ</a><a href="/pricing">Bảng giá</a><a href="/download">Tải xuống</a><a href="/help">Hướng dẫn</a><a href="/changelog">Lịch sử cập nhật</a><a href="/support">Hỗ trợ</a><a href="/#custom-software">Làm theo yêu cầu</a></div>
+    <div class="footer-brand">
+      <a class="brand" href="/" aria-label="Trang chủ HPNet VBDLIS"><span class="brand-mark" aria-hidden="true">H</span><span class="brand-name">HPNet VBDLIS AIO Tool</span></a>
+      <p>Bộ công cụ hồ sơ đất đai cho Windows.</p>
+      {% if support and support.show_phone and support.phone %}<a class="footer-phone" href="tel:{{ support.phone }}">{{ icon('phone', 16) }}Hotline {{ support.phone }}</a>{% endif %}
+    </div>
+    <nav class="footer-links" aria-label="Liên kết cuối trang">
+      <div><h2>Sản phẩm</h2><a href="/#features">Công cụ</a><a href="/pricing">Bảng giá</a><a href="/download">Tải xuống</a><a href="/changelog">Lịch sử cập nhật</a></div>
+      <div><h2>Trợ giúp</h2><a href="/help">Hướng dẫn</a><a href="/support">Hỗ trợ</a><a href="/#custom-software">Làm theo yêu cầu</a></div>
+    </nav>
   </div>
+  <div class="container footer-base"><span>© HPNet VBDLIS AIO Tool</span><span>Windows 10/11 64-bit</span></div>
 </footer>
-<script src="/static/site.js?v=20261005-v5" defer></script>
+<script src="/static/site.js?v=20261008-d1" defer></script>
 </body>
 </html>
