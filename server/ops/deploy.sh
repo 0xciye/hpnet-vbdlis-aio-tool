@@ -32,7 +32,7 @@ compose exec -T backup /usr/local/bin/backup.sh </dev/null
 
 git merge --quiet --ff-only "$DEPLOY_SHA"
 log "build_start commit=$DEPLOY_SHA previous=$previous migrations_changed=$migrations_changed"
-compose up -d --build --remove-orphans
+compose up -d --build --remove-orphans </dev/null
 
 wait_healthy() {
   local api deadline status
@@ -62,6 +62,6 @@ if [ "$migrations_changed" -ne 0 ]; then
 fi
 log "rollback_start previous=$previous"
 git reset --quiet --hard "$previous"
-compose up -d --build --remove-orphans
+compose up -d --build --remove-orphans </dev/null
 if wait_healthy; then log "rollback_success previous=$previous"; else log "rollback_unhealthy previous=$previous"; fi
 exit 1
