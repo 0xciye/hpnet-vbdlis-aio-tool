@@ -28,7 +28,7 @@ fi
 migrations_changed="$(git diff --name-only "$previous" "$DEPLOY_SHA" -- server/migrations | wc -l)"
 
 log "backup_start"
-compose exec -T backup /usr/local/bin/backup.sh
+compose exec -T backup /usr/local/bin/backup.sh </dev/null
 
 git merge --quiet --ff-only "$DEPLOY_SHA"
 log "build_start commit=$DEPLOY_SHA previous=$previous migrations_changed=$migrations_changed"
