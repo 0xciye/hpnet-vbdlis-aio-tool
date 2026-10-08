@@ -234,6 +234,43 @@ def test_merged_stt_group_uses_first_named_person_as_head(tmp_path):
     assert data.records[0].head.is_head and data.records[0].head.source_row==3
 
 
+def test_second_name_inside_merged_stt_stays_member_of_head(tmp_path):
+    # Lê Vũ: STT 70 merged over the head's row and a second named person's row.
+    path=tmp_path/"merged-stt-two-names.xlsx"; wb=Workbook(); ws=wb.active; ws.title="Nguồn"
+    ws.append(["STT hộ","Tên hộ","Tờ","Thửa","Diện tích","Giấy tờ"])
+    ws.append([70,"NGUYỄN THỊ VỜI",53,291,458,"030146000342"])
+    ws.append([None,"ĐÀO ĐÌNH HẢI",50,66,272,"030079002222"])
+    ws.append([None,None,50,67,152,None])
+    ws.append([None,"Tổng",None,None,"=SUM(E2:E4)",None]); ws.merge_cells("A2:A5")
+    ws.append([71,"HỘ SAU",50,68,100,"030100000001"])
+    wb.save(path); wb.close()
+    data=inspect_workbook(path,"Nguồn",1,1,ColumnMapping(owner="B",sheet="C",parcel="D",area="E",
+                          location="",identity="F",household_index="A"),require_identity=True)
+    assert len(data.valid_records)==4
+    head=[(r.parcel,r.owner,r.identity,r.household_number) for r in data.records[:3]]
+    assert head==[("291","NGUYỄN THỊ VỜI","030146000342","70"),
+                  ("66","NGUYỄN THỊ VỜI","030146000342","70"),
+                  ("67","NGUYỄN THỊ VỜI","030146000342","70")]
+    assert [p.name for p in data.records[2].household_people]==["NGUYỄN THỊ VỜI","ĐÀO ĐÌNH HẢI"]
+    assert (data.records[3].owner,data.records[3].household_number)==("HỘ SAU","71")
+
+
+def test_parcel_row_after_merged_stt_block_is_not_inherited(tmp_path):
+    path=tmp_path/"merged-stt-overflow.xlsx"; wb=Workbook(); ws=wb.active; ws.title="Nguồn"
+    ws.append(["STT hộ","Tên hộ","Tờ","Thửa","Diện tích","Giấy tờ"])
+    ws.append([1,"CHỦ HỘ",10,100,200,"030064013684"])
+    ws.append([None,None,10,101,300,None]); ws.merge_cells("A2:A3")
+    ws.append([None,"NGƯỜI KHÁC",10,102,150,"030064013685"])
+    ws.append([None,None,10,103,120,None])
+    wb.save(path); wb.close()
+    data=inspect_workbook(path,"Nguồn",1,1,ColumnMapping(owner="B",sheet="C",parcel="D",area="E",
+                          location="",identity="F",household_index="A"),require_identity=True)
+    assert [r.source_row for r in data.valid_records]==[2,3]
+    outside=[r for r in data.records if r.source_row in (4,5)]
+    assert len(outside)==2 and not any(r.valid or r.owner for r in outside)
+    assert all("ngoài ô STT gộp A2:A3" in " ".join(r.errors) for r in outside)
+
+
 def test_rows_without_both_land_identifiers_are_skipped(tmp_path):
     path=tmp_path/"skip-non-parcels.xlsx"; wb=Workbook(); ws=wb.active; ws.title="Nguồn"
     ws.append(["STT hộ","Tên hộ","Tờ","Thửa","Diện tích","Giấy tờ","Xứ đồng"])

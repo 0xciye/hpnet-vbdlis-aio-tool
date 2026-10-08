@@ -1,29 +1,35 @@
 HƯỚNG DẪN SỬ DỤNG CHI TIẾT - HPNET UPLOAD VĂN BẢN DỰ THẢO
-Dành cho người dùng không có chuyên môn tin học.
+Dành cho người dùng không chuyên kỹ thuật.
 
-1. GIỚI THIỆU:
-Bạn vừa viết 50 tờ thông báo bằng MS Word (.docx), giờ để gửi trình sếp xem duyệt trên cổng số HPNet: Bạn phải bấm 50 lần nút tải lên trang web. Công cụ Tự Động Upload sẽ làm thay thao tác nhập liệu chuột phím này trong khi bạn đi uống nước. 
+1. CÔNG CỤ LÀM GÌ?
+Công cụ tải hàng loạt file Word (.docx) vào mục Văn bản dự thảo trên HPNet, điền trích yếu và chọn người duyệt cấp 1 cho từng file. Công cụ tự mở Microsoft Edge để bạn đăng nhập VNeID; bạn vẫn dùng máy bình thường trong lúc công cụ chạy, chỉ không đóng cửa sổ Edge đó.
 
-2. CÁC BƯỚC THỰC HIỆN CƠ BẢN:
-Bước 1: Bật ứng dụng trình duyệt (Google Chrome/Edge) trên máy tính và đăng nhập vào web cổng thông tin nội bộ chứa chức năng Văn bản dự thảo.
-Bước 2: Mở phầm mềm HPNet Upload lên.
-Bước 3: Nhập hoặc thêm thư mục chứa các tệp MS Word cần tải lên.
-Bước 4: Thiết lập thông tin chung của bộ hồ sơ:
-- Chọn chế độ "Dùng một trích yếu chung" nếu tất cả thư mục dùng cùng nội dung, rồi nhập vào ô Trích yếu chung (Ví dụ: "Hồ sơ dự thảo của đội A").
-- Tắt chế độ này nếu mỗi thư mục có trích yếu khác nhau, rồi ghi từng dòng theo dạng "đường_dẫn | trích yếu".
-- Người duyệt: chọn đúng tên lãnh đạo mà bạn muốn nộp duyệt từ danh sách.
-Bước 5: Khuyên dùng chế độ "Test Mode" (Chạy mô phỏng trước). Nếu không chọn, hãy bấm nút "Chạy Thật Ngay". 
-Bước 6: Khi bấm Bắt đầu, bàn phím và chuột sẽ bị phần mềm mượn đi, màn hình sẽ tự động múa các thao tác mở trang, điền chữ, tải file, lưu lại y như ma làm. Bạn cứ để nó chạy, khi nào hết số file trong thư mục nó sẽ tự ngưng và trả lại máy. Rất nhàn nhã!
+2. NÚT “?” CẠNH CÁC Ô
+Mỗi ô cần điền có nút “?”. Rê chuột lên để đọc nhanh, bấm vào để xem giải thích đầy đủ và ví dụ.
 
-3. NHẬT KÝ
-- Sau khi chạy xong, khung Nhật ký hoạt động hiển thị đầu ra bằng UTF-8 để tiếng Việt không bị biến thành ký tự lạ.
-- File TXT/CSV trong thư mục nhat_ky cũng dùng UTF-8 tương thích Notepad và Excel trên Windows.
+3. CÁC BƯỚC THỰC HIỆN
+Bước 1: Mở công cụ Upload Dự Thảo từ launcher.
+Bước 2: Chọn Đơn vị / Profile nếu đã lưu trước đó để điền nhanh người duyệt.
+Bước 3: Nhập danh sách thư mục chứa file Word, mỗi dòng một thư mục. Bấm “Thêm thư mục” để chọn nhanh.
+- Bật “Dùng một trích yếu chung cho tất cả thư mục” khi mọi thư mục cùng một trích yếu, rồi nhập vào ô Trích yếu chung.
+- Tắt chế độ này khi mỗi thư mục có trích yếu riêng, ghi mỗi dòng theo dạng: đường_dẫn | trích yếu
+  Ví dụ: D:\TBXN\Lê Vũ | THÔNG BÁO KẾT QUẢ XÁC NHẬN ĐĂNG KÝ ĐẤT ĐAI - LÊ VŨ
+Bước 4: Nhập Người duyệt (Cấp 1) đúng họ tên như trong danh sách trên HPNet. Công cụ chỉ chọn khi khớp chính xác, không đoán tên gần giống.
+Bước 5: Lần đầu với một lô hồ sơ, bật “Chế độ kiểm tra” rồi bấm Bắt đầu tải lên. Công cụ đăng nhập, rà soát và ghi danh sách SẼ UP / ĐÃ CÓ THỬA vào nhật ký nhưng không tải file nào.
+Bước 6: Khi danh sách đúng, tắt Chế độ kiểm tra và bấm Bắt đầu tải lên.
+Bước 7: Đăng nhập VNeID trong cửa sổ Edge nếu được hỏi. Công cụ tự chạy tiếp; không đóng Edge đến khi công cụ báo xong. Bấm “Dừng tác vụ” nếu cần dừng an toàn.
+Bước 8: Đối chiếu số file thành công, bỏ qua và lý do trong khung nhật ký hoặc thư mục nhat_ky.
 
 4. KHI ĐÃ UP MỘT PHẦN TRƯỚC ĐÓ (DỮ LIỆU CŨ A + DỮ LIỆU MỚI B)
-- Bật ô "Chỉ up thửa chưa có trên HPNet" (mặc định đang bật).
-- Công cụ đọc toàn bộ VB dự thảo trên HPNet và nhận diện thửa từ tên file theo mẫu CHUACOGIAY/CHUACAPGIAY_mã đơn vị hành chính_số tờ_số thửa-hậu tố.định dạng (thường là .docx), ví dụ CHUACOGIAY_10930_112_54-TBXN.docx.
+- Giữ bật ô “Chỉ up thửa chưa có trên HPNet” (mặc định đang bật).
+- Công cụ đọc toàn bộ VB dự thảo trên HPNet và nhận diện thửa từ tên file theo mẫu CHUACOGIAY/CHUACAPGIAY_mã đơn vị hành chính_số tờ_số thửa-hậu tố.định dạng, ví dụ CHUACOGIAY_10930_112_54-TBXN.docx.
 - Thửa (cùng mã đơn vị hành chính, số tờ, số thửa và hậu tố) đã có trên HPNet được bỏ qua, kể cả khi file trên máy vừa tạo lại, khác trích yếu, khác tiền tố CHUACOGIAY/CHUACAPGIAY hoặc khác định dạng (.docx, .doc, .signed.pdf...). Chỉ các thửa chưa có mới được up.
-- Nếu thư mục có hai file cùng một thửa (ví dụ cả .doc và .docx), công cụ không tự chọn: cả hai được ghi "TRÙNG THỬA TRONG THƯ MỤC" để bạn giữ lại một file rồi chạy lại.
+- Nếu thư mục có hai file cùng một thửa (ví dụ cả .doc và .docx), công cụ không tự chọn: cả hai được ghi “TRÙNG THỬA TRONG THƯ MỤC” để bạn giữ lại một file rồi chạy lại.
 - File không theo mẫu tên trên vẫn chống trùng theo tên file như trước.
-- Nên chạy "Chế độ kiểm tra" trước để xem danh sách SẼ UP / ĐÃ CÓ THỬA trong nhật ký.
-- Force upload bỏ qua toàn bộ chống trùng, kể cả chế độ này.
+- “Tải lại tệp đã chỉnh sửa” chỉ tải lại file đã sửa nội dung sau lần upload trước; file không đổi không bị tải trùng.
+- “Force upload” bỏ qua toàn bộ chống trùng trong lần chạy đó, kể cả chế độ chỉ up thửa chưa có. Chỉ dùng khi chắc chắn cần tải lại.
+
+5. NHẬT KÝ VÀ DỮ LIỆU
+- Khung Nhật ký phiên chạy hiển thị đầu ra bằng UTF-8 để tiếng Việt không bị lỗi font.
+- File TXT/CSV trong thư mục nhat_ky dùng UTF-8, mở được bằng Notepad và Excel.
+- Cấu hình, profile và phiên đăng nhập được lưu trong %LOCALAPPDATA%\HPNet VBDLIS AIO Tool\Upload. Không gửi thư mục này cho người khác vì có thể chứa phiên đăng nhập.

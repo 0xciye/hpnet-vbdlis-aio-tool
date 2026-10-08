@@ -17,6 +17,8 @@ from tools.signed_pdf_cleaner.core.models import FileActionPlan, ActionType, Pro
 from tools.runtime_paths import tool_data_dir, tool_settings_path
 from launcher_ui.theme import palette, style_for_mode, system_dark_mode
 from launcher_ui.components import polish_window
+from tools.help_tips import install_help_tips
+from tools.help_texts import TOOL_HELP
 
 SETTINGS_FILE = "config.json"
 
@@ -101,6 +103,7 @@ class MainWindow(QMainWindow):
         self.setup_ui()
         self.load_settings()
         polish_window(self)
+        self.help_tips = install_help_tips(self, TOOL_HELP["cleaner"])
         self.update_target_ui(reset_preview=False)
 
     def setup_ui(self):

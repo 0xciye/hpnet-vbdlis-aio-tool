@@ -153,8 +153,10 @@ def workbook_info(path, sheet_name=None, header_row=None, depth=2):
                         and all(re.fullmatch(r"[0-9]+", clean(v)) for v in values)):
                     suggestions["household_index"] = col
                     break
+        merges = [(m.min_row, m.min_col, m.max_row, m.max_col) for m in ws.merged_cells.ranges]
         return {"source": str(Path(path).resolve()), "sheets": names, "sheet": ws.title, "rows": ws.max_row, "columns": ws.max_column,
-                "header_row": header_row, "depth": depth, "headers": headers, "suggestions": suggestions}
+                "header_row": header_row, "depth": depth, "headers": headers, "suggestions": suggestions,
+                "merges": merges}
     except (OSError, ValueError) as exc:
         if isinstance(exc, UserError):
             raise
@@ -178,6 +180,12 @@ def inspect_workbook(path, sheet_name, header_row, depth, mapping, *, require_id
     maximum_household = 0
     unresolved_household = False
     household_prefix = {}
+    # A vertically merged STT cell spans exactly one household; its first named
+    # row stays the head. Remember where each merged STT ends.
+    stt_column = column_index_from_string(mapping.household_index)
+    stt_merge_end = {top: bottom for top, left, bottom, right in info["merges"]
+                     if left == right == stt_column and bottom > top}
+    household_start = household_end = None
     with ExitStack() as stack:
         wb = load_workbook(path, read_only=True, data_only=True)
         stack.callback(wb.close)
@@ -250,6 +258,18 @@ def inspect_workbook(path, sheet_name, header_row, depth, mapping, *, require_id
             if summary_label:
                 if selected: summaries.append(number)
                 continue
+            if marker or marker_issue:
+                household_start, household_end = number, stt_merge_end.get(number)
+            elif household_end is not None and number > household_end:
+                # The merged STT block has closed; never attach a later row to it.
+                household_problem = (f"Dòng {number} nằm ngoài ô STT gộp {mapping.household_index}{household_start}:"
+                                     f"{mapping.household_index}{household_end} của hộ STT {current_household} "
+                                     "và không có STT riêng.")
+                current_household = ""
+                current_owner, owner_row, owner_problem = "", number, ""
+                current_identity, identity_row, identity_problem = "", None, ""
+                current_people = []
+                household_start = household_end = None
             if marker_issue:
                 current_household, household_problem = "", marker_issue
                 current_owner, owner_row, owner_problem = "", number, ""

@@ -5,6 +5,7 @@ Tải bộ cài Setup.exe từ https://ciyetools.me/download và chạy bằng q
 Không cần tải ZIP hoặc tự giải nén. Bộ cài tự đặt launcher và thư mục _internal đúng vị trí.
 Nếu cần hỗ trợ cập nhật, mở launcher và chọn Hướng dẫn hoặc Sửa chữa cài đặt.
 Launcher hiện có 9 công cụ đang hoạt động. Chọn thẻ công cụ phù hợp với công việc cần thực hiện.
+Trong mọi công cụ, ô cần điền có nút “?” ngay sau tên ô: rê chuột để đọc nhanh, bấm (hoặc Tab tới rồi nhấn Enter) để xem giải thích đầy đủ, ví dụ và lỗi hay gặp.
 Mỗi công cụ mở trong cửa sổ nghiệp vụ riêng. Mở lại một công cụ Python đang chạy sẽ đưa cửa sổ đó lên trước và giữ nguyên nội dung đang nhập.
 Trạng thái bản quyền được thu gọn ở góc trên theo dạng “Bản quyền · Còn …”. Khi còn tối đa 5 ngày, dải cảnh báo gia hạn xuất hiện ngay dưới đầu trang; có thể bấm “Ẩn nhắc nhở”.
 HÌNH: assets/launcher-overview.png | Tổng quan launcher mới và cảnh báo bản quyền sắp hết hạn.
@@ -15,6 +16,7 @@ QUY TRÌNH: Chọn file → Trang tính, tiêu đề và phạm vi dòng → Đ�
 Ở bước Chọn file, chọn Excel nguồn và mẫu Word. Có thể dùng nút trở về mẫu chuẩn. Ảnh tham khảo hai trang giúp đối chiếu vị trí placeholder; file Word xem trước mới là nội dung thực tế cần xác nhận.
 Với file Cẩm Đông: tiêu đề ở dòng 5–6, dữ liệu từ dòng 7; B là tên hộ, D là giấy tờ nhân thân, G là tờ bản đồ mới, H là thửa mới, K là diện tích bản đồ và L là xứ đồng.
 Nếu chỉ xử lý dữ liệu mới bổ sung, nhập đủ dòng bắt đầu và dòng kết thúc. Khoảng dòng bao gồm cả hai đầu, phải nằm sau tiêu đề và không vượt dòng cuối có dữ liệu. Để trống cả hai ô để xử lý toàn bộ dữ liệu.
+Dòng có STT là Chủ hộ; thông báo luôn đứng tên và dùng giấy tờ của Chủ hộ. Tên ở dòng không có STT chỉ là thành viên. Khi ô STT gộp nhiều dòng, mọi thửa trong ô gộp thuộc Chủ hộ ở dòng đầu; dòng thửa nằm sau ô gộp mà không có STT bị báo lỗi “nằm ngoài ô STT gộp” và không tạo thông báo.
 Ở bước Đối chiếu cột, chọn đúng cột họ tên, giấy tờ nhân thân, tờ mới, thửa mới, diện tích và các trường cần dùng. Không lấy diện tích M thay K và không dùng tờ/thửa cũ I/J cho cấu trúc file Cẩm Đông.
 LƯU Ý: Ở bước Thông tin thông báo, nhập đủ các ô có dấu *: mã xã, địa danh, số/ngày thông báo, nguồn gốc sử dụng đất, tài sản đăng ký, giấy tờ đã nộp, người ký, chi nhánh VPĐKĐĐ, cơ quan thuế và đơn vị lưu. Ô bắt buộc không được để trống hoặc chỉ nhập dấu chấm.
 Thời hạn sử dụng trong mẫu là “chưa xác định”. Diện tích sử dụng chung tự động bằng diện tích của từng thửa trong Excel; không cần nhập lại. Diện tích sử dụng riêng là nội dung không bắt buộc.
@@ -68,22 +70,25 @@ Nên sao lưu thư mục hồ sơ khi thực hiện đợt xử lý lớn. Nhậ
 
 7. HPNET PDF DOWNLOADER
 MỤC ĐÍCH: Quét Văn bản đi mà tài khoản được quyền xem, lọc văn bản và tải các PDF khớp quy tắc tên.
-QUY TRÌNH: Chọn phạm vi quét → đặt bộ lọc → chọn quy tắc tên PDF → chọn thư mục lưu → đọc tóm tắt xác nhận → bắt đầu quét và tải → đăng nhập VNeID trong Edge khi được yêu cầu → kiểm tra PDF, TXT và CSV.
+QUY TRÌNH: Chọn phạm vi quét → đặt bộ lọc → chọn quy tắc tên PDF → chọn cách lưu và thư mục lưu → đọc tóm tắt xác nhận → bắt đầu quét và tải → đăng nhập VNeID trong Edge khi được yêu cầu → kiểm tra PDF, TXT và CSV.
 “Theo bộ lọc” sử dụng các điều kiện trích yếu, số thông báo, ký hiệu, ngày và trạng thái xem. Các nhóm bộ lọc đang bật kết hợp theo AND; nhiều giá trị trong cùng nhóm kết hợp theo OR.
 “Toàn bộ Văn bản đi được quyền xem” bỏ qua bộ lọc và trạng thái xem nhưng không mở rộng quyền của tài khoản.
 Quy tắc tên “Mẫu hồ sơ CHUACOGIAY/CHUACAPGIAY” dùng mã xã và ngoại lệ tên thiếu mã xã. Quy tắc “Theo hậu tố tên file” nhận tên kết thúc bằng hậu tố đã chọn ngay trước .pdf, ví dụ Kế Hoạch.signed.pdf.
 LƯU Ý: Có thể chọn .signed, .ldsigned, .lsigned và nhập hậu tố khác. Đây là lọc theo tên file, không phải kiểm tra chữ ký số.
+Cách lưu: “Tất cả PDF vào một thư mục”; “Mỗi trích yếu một thư mục con trong thư mục cha” (mỗi dòng trích yếu thành một thư mục con trùng tên, tự tạo nếu chưa có); hoặc “Chọn thư mục riêng cho từng trích yếu” qua nút “Thư mục từng trích yếu…”. Hai cách theo trích yếu cần phạm vi “Theo bộ lọc” và bật “Lọc trích yếu chứa”. “Chia thư mục con” áp dụng bên trong thư mục của từng trích yếu.
 KẾT QUẢ: Sau khi chạy, kiểm tra file đã tải, nhật ký TXT và CSV đối soát. Văn bản hoặc file bị loại đều có lý do trong nhật ký.
 
 8. HPNET UPLOAD VĂN BẢN DỰ THẢO
 MỤC ĐÍCH: Tải hàng loạt văn bản dự thảo lên HPNet theo thông tin và người duyệt đã chọn.
-QUY TRÌNH: Chọn thư mục/file cần tải → nhập trích yếu và thông tin bắt buộc → chọn cán bộ phê duyệt → kiểm tra danh sách và cảnh báo trùng → bắt đầu chạy → đăng nhập VNeID khi được yêu cầu → theo dõi nhật ký → kiểm tra kết quả trên HPNet.
+QUY TRÌNH: Nhập danh sách thư mục (mỗi dòng một thư mục, hoặc “đường_dẫn | trích yếu” khi mỗi thư mục có trích yếu riêng) → nhập người duyệt cấp 1 đúng họ tên trên HPNet → chạy “Chế độ kiểm tra” để xem danh sách SẼ UP / ĐÃ CÓ THỬA → tắt chế độ kiểm tra và bắt đầu tải lên → đăng nhập VNeID khi được yêu cầu → theo dõi nhật ký → kiểm tra kết quả trên HPNet.
+Giữ bật “Chỉ up thửa chưa có trên HPNet” để dữ liệu đã up trước đó không bị up lại; “Force upload” bỏ qua mọi chống trùng.
 LƯU Ý: Đọc kỹ nội dung xác nhận trước khi chạy thật. Không đóng cửa sổ trình duyệt do công cụ mở trong lúc tác vụ đang thực hiện.
 KẾT QUẢ: Khi hoàn tất, đối chiếu số file thành công, file bị bỏ qua và nguyên nhân trong Nhật ký hoạt động.
 
 9. HPNET DUYỆT VĂN BẢN DỰ THẢO
 MỤC ĐÍCH: Tìm các dự thảo phù hợp, kiểm tra người nhận và thực hiện luồng chuyển duyệt hàng loạt trên HPNet.
-QUY TRÌNH: Nhập điều kiện tìm kiếm → quét danh sách chờ xử lý → xem trước kết quả → chọn người nhận/người xử lý → đọc nội dung xác nhận → bắt đầu duyệt → đăng nhập VNeID khi được yêu cầu → kiểm tra nhật ký và trạng thái trên HPNet.
+QUY TRÌNH: Nhập trích yếu cần tìm (mỗi dòng một cụm) → nhập Người trình duyệt và Người nhận chuyển tiếp đúng họ tên trên HPNet → Bước 1 Kiểm tra văn bản (chỉ quét, không duyệt) → đọc danh sách khớp → Bước 2 Chuyển duyệt và xác nhận số lượng → đăng nhập VNeID khi được yêu cầu → kiểm tra nhật ký và trạng thái trên HPNet.
+Chỉ văn bản có trạng thái “Đang trình [Người trình duyệt] duyệt” được chọn. Người nhận phải khớp chính xác tên trên HPNet.
 LƯU Ý: Luôn xem trước đúng tập văn bản và đúng người nhận trước khi xác nhận. Các văn bản không phù hợp điều kiện được bỏ qua và ghi trong nhật ký.
 
 10. CẤU HÌNH, NHẬT KÝ VÀ DỮ LIỆU CÁ NHÂN
@@ -91,6 +96,6 @@ Excel Builder lưu cấu hình tại %APPDATA%\VBDLIS Excel Builder.
 Auto Rename lưu cấu hình tại %APPDATA%\HPNET & VBDLIS Tools\Auto Rename\settings.json.
 PDF Cleaner lưu cấu hình tại %APPDATA%\HPNET & VBDLIS Tools\PDF Cleaner\config.json; nhật ký nằm trong thư mục logs cạnh cấu hình.
 VBDLIS Upload Data Validation lưu mapping tại %APPDATA%\HPNET & VBDLIS Tools\VBDLIS Upload Data Validation\settings.json.
-Ba công cụ HPNet lưu cấu hình và phiên làm việc trong thư mục riêng dưới _internal\nodes_tools.
+Ba công cụ HPNet lưu cấu hình, profile, phiên đăng nhập và nhật ký tại %LOCALAPPDATA%\HPNet VBDLIS AIO Tool\Downloader, \Upload và \Duyet.
 Khung Nhật ký hoạt động và các file TXT/CSV sử dụng UTF-8 để hiển thị tiếng Việt. Nếu thấy ký tự lạ, hãy mở đúng bản release và mở lại file bằng Notepad hoặc Excel.
 LƯU Ý: Gói phát hành không chứa phiên đăng nhập cá nhân. Không gửi thư mục đã sử dụng, file cấu hình hoặc nhật ký cho người không có quyền vì có thể chứa thông tin tài khoản, tên hộ và dữ liệu thửa đất.

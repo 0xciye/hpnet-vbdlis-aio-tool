@@ -35,6 +35,8 @@ from launcher_ui.theme import apply_shared_theme
 from .messages import friendly_failure
 from .models import ExcelConfig, RunConfig, ValidationMode, ValidationResult
 from .service import ValidationService, headers, sheet_names
+from tools.help_tips import install_help_tips
+from tools.help_texts import TOOL_HELP
 
 SOURCE_FIELDS = (
     ("owner", "Tên chủ hộ", True, ("chủ hộ", "họ tên", "tên hộ")),
@@ -78,6 +80,7 @@ class MainWindow(QMainWindow):
         self._restore_settings()
         apply_shared_theme(self)
         polish_window(self)
+        self.help_tips = install_help_tips(self, TOOL_HELP["validation"])
 
     def _build_ui(self) -> None:
         scroll = QScrollArea()

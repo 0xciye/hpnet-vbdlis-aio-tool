@@ -18,6 +18,8 @@ from .core.fields import FIELD_LABELS
 from .template_config import template_configs, template_config_for_path
 
 from .presentation import STYLE, apply_presentation
+from tools.help_tips import install_help_tips
+from tools.help_texts import TOOL_HELP
 
 
 class Job(QThread):
@@ -82,6 +84,7 @@ class MainWindow(QMainWindow):
         self.steps.setCurrentRow(0); self.load_settings(); self.refresh_template_config()
         self.statusBar().showMessage("File nguồn chỉ được đọc. Không ghi đè file thông báo đã tồn tại.")
         apply_presentation(self)
+        self.help_tips = install_help_tips(self, TOOL_HELP["notice"])
 
     def button(self, text, callback, primary=False):
         button = QPushButton(text); button.clicked.connect(callback)
@@ -411,7 +414,7 @@ class MainWindow(QMainWindow):
             field.setVisible(shown); self.template_field_labels[key].setVisible(shown)
             required=key in config.required_fields
             field.setPlaceholderText("Bắt buộc nhập" if required else "Có thể để trống")
-            label=FIELD_LABELS.get(key, key)
+            label=FIELD_LABELS.get(key) or OPTIONAL_COMMON.get(key, key)
             self.template_field_labels[key].setText(label + (" *" if required else ""))
         self.invalidate()
 

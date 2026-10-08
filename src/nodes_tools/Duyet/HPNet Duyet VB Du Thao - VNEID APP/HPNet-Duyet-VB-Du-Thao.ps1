@@ -250,7 +250,7 @@ $group2.BackColor = [System.Drawing.Color]::White
 $mainPanel.Controls.Add($group2)
 
 $submitterLabel = New-Object System.Windows.Forms.Label
-$submitterLabel.Text = 'Người trình duyệt hiện tại:'
+$submitterLabel.Text = 'Người trình duyệt:'
 $submitterLabel.Location = New-Object System.Drawing.Point(20, 35)
 $submitterLabel.AutoSize = $true
 $submitterLabel.Font = $fontNormal
@@ -291,7 +291,8 @@ $safetyLabel.Size = New-Object System.Drawing.Size(830, 45)
 $safetyLabel.Font = $fontNormal
 $safetyLabel.ForeColor = [System.Drawing.Color]::FromArgb(198, 40, 40)
 $safetyLabel.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 15)
-$safetyLabel.Text = 'LƯU Ý: Bước 1 chỉ kiểm tra dữ liệu trên toàn bộ các trang và không chuyển duyệt. Bước 2 chỉ mở sau khi kiểm tra xong; phần mềm sẽ hỏi lại trước khi chuyển nhiều văn bản cùng lúc.'
+$safetyLabel.Text = '“Kiểm tra văn bản” chỉ quét toàn bộ các trang và đếm văn bản khớp, không chuyển duyệt. “Chuyển duyệt” chỉ mở sau khi kiểm tra xong; phần mềm hỏi lại trước khi chuyển nhiều văn bản cùng lúc.'
+[HPNetUi]::SetRole($safetyLabel, 'note')
 $mainPanel.Controls.Add($safetyLabel)
 
 
@@ -302,7 +303,7 @@ $actionBar.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 15)
 $mainPanel.Controls.Add($actionBar)
 
 $scanButton = New-Object System.Windows.Forms.Button
-$scanButton.Text = 'BƯỚC 1: KIỂM TRA VĂN BẢN'
+$scanButton.Text = 'Kiểm tra văn bản'
 $scanButton.Location = New-Object System.Drawing.Point(0, 0)
 $scanButton.Size = New-Object System.Drawing.Size(200, 40)
 $scanButton.Font = $fontBold
@@ -313,7 +314,7 @@ $scanButton.FlatAppearance.BorderSize = 0
 $actionBar.Controls.Add($scanButton)
 
 $approveButton = New-Object System.Windows.Forms.Button
-$approveButton.Text = 'BƯỚC 2: CHUYỂN DUYỆT (CHƯA CÓ KẾT QUẢ)'
+$approveButton.Text = 'Chuyển duyệt (chưa kiểm tra)'
 $approveButton.Location = New-Object System.Drawing.Point(215, 0)
 $approveButton.Size = New-Object System.Drawing.Size(340, 40)
 $approveButton.Font = $fontBold
@@ -334,7 +335,7 @@ $openLogButton.FlatStyle = 'Flat'
 $actionBar.Controls.Add($openLogButton)
 
 $stopButton = New-Object System.Windows.Forms.Button
-$stopButton.Text = 'DỪNG TÁC VỤ'
+$stopButton.Text = 'Dừng tác vụ'
 $stopButton.Location = New-Object System.Drawing.Point(730, 0)
 $stopButton.Size = New-Object System.Drawing.Size(95, 40)
 $stopButton.Font = $fontNormal
@@ -362,7 +363,7 @@ $progressLabel.Location = New-Object System.Drawing.Point(0, 7)
 $progressLabel.Size = New-Object System.Drawing.Size(185, 20)
 $progressLabel.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 $progressPanel.Controls.Add($progressLabel)
-$progressBar = New-Object System.Windows.Forms.ProgressBar
+$progressBar = New-Object HPNetProgressBar
 $progressBar.Location = New-Object System.Drawing.Point(190, 7)
 $progressBar.Size = New-Object System.Drawing.Size(640, 20)
 $progressBar.Minimum = 0
@@ -372,19 +373,14 @@ $progressBar.Style = 'Continuous'
 $progressBar.AccessibleName = 'Tiến độ duyệt'
 $progressPanel.Controls.Add($progressBar)
 
-$statusBox = New-Object System.Windows.Forms.TextBox
+$statusBox = New-HPNetLogBox
 $statusBox.Size = New-Object System.Drawing.Size(830, 180)
-$statusBox.Multiline = $true
-$statusBox.ScrollBars = 'Vertical'
-$statusBox.ReadOnly = $true
-$statusBox.Font = New-Object System.Drawing.Font('Consolas', 9.5)
-$statusBox.BackColor = [System.Drawing.Color]::FromArgb(30, 30, 30)
-$statusBox.ForeColor = [System.Drawing.Color]::FromArgb(200, 200, 200)
 $statusBox.Text = "Sẵn sàng thực hiện. Vui lòng kiểm tra thông tin trước khi bắt đầu."
 $mainPanel.Controls.Add($statusBox)
 
 $footerLabel = New-HPNetFooter -Form $form -Text 'Sẵn sàng thực hiện'
-$uiWorkspace = New-HPNetSplitWorkspace -MainPanel $mainPanel -InputControls @($group1, $group2, $safetyLabel, $actionBar) -ProgressPanel $progressPanel -LogLabel $logLabel -StatusBox $statusBox -ActivityTitle 'TIẾN ĐỘ XỬ LÝ' -ActivityHint 'Kiểm tra kết quả, xác nhận thông tin rồi mới chuyển duyệt.'
+Set-HPNetButtonRole $scanButton 'primary'; Set-HPNetButtonRole $approveButton 'primary'; Set-HPNetButtonRole $stopButton 'danger'
+$uiWorkspace = New-HPNetSplitWorkspace -MainPanel $mainPanel -InputControls @($group1, $group2, $safetyLabel) -ActionBar $actionBar -ProgressPanel $progressPanel -LogLabel $logLabel -StatusBox $statusBox -ActivityTitle 'Tiến độ xử lý' -ActivityHint 'Kiểm tra kết quả, xác nhận thông tin rồi mới chuyển duyệt.'
 
 $script:activeProcess = $null
 $script:stopRequested = $false
@@ -413,22 +409,15 @@ function Stop-ActiveWorker {
 # EVENT HANDLERS
 function Invalidate-ScanResult {
     $approveButton.Enabled = $false
-    $approveButton.Text = 'BƯỚC 2: CHƯA CÓ KẾT QUẢ RÀ SOÁT'
+    $approveButton.Text = 'Chuyển duyệt (chưa kiểm tra)'
     Set-ApprovalButtonStyles
 }
 
 function Set-ApprovalButtonStyles {
-    $scanButton.BackColor = [System.Drawing.Color]::FromArgb(36, 88, 197)
-    $scanButton.ForeColor = [System.Drawing.Color]::White
-    if ($approveButton.Enabled) {
-        $approveButton.BackColor = [System.Drawing.Color]::FromArgb(46, 125, 50)
-        $approveButton.ForeColor = [System.Drawing.Color]::White
-    } else {
-        $approveButton.BackColor = [System.Drawing.Color]::FromArgb(229, 231, 235)
-        $approveButton.ForeColor = [System.Drawing.Color]::FromArgb(107, 119, 136)
-    }
-    $stopButton.BackColor = [System.Drawing.Color]::FromArgb(198, 61, 69)
-    $stopButton.ForeColor = [System.Drawing.Color]::White
+    # The next step carries the primary style: scan first, then approve once results exist.
+    Set-HPNetButtonRole $scanButton $(if ($approveButton.Enabled) { 'secondary' } else { 'primary' })
+    Set-HPNetButtonRole $approveButton 'primary'
+    Set-HPNetButtonRole $stopButton 'danger'
 }
 
 function Update-WorkflowPreview {
@@ -528,7 +517,7 @@ function Invoke-HPNetTool([string]$mode) {
         Read-ApprovalOutput $process {
             param($line)
             [void]$script:liveOutput.Enqueue($line)
-            $statusBox.Lines = @($script:liveOutput.ToArray())
+            Add-HPNetLogLine $statusBox $line
             Update-HPNetProgressFromLine $progressBar $progressLabel $line
             $statusBox.SelectionStart = $statusBox.TextLength
             $statusBox.ScrollToCaret()
@@ -537,11 +526,11 @@ function Invoke-HPNetTool([string]$mode) {
         if ($script:stopRequested) {
             Set-HPNetProgressStopped $progressBar $progressLabel 'Đã dừng theo yêu cầu'
             Set-HPNetFooterState $footerLabel 'Đã dừng theo yêu cầu' 'Stopped'
-            $statusBox.Text = if ($statusText) { "Đã dừng theo yêu cầu.`r`n$statusText" } else { 'Đã dừng theo yêu cầu.' }
+            Set-HPNetLogText $statusBox $(if ($statusText) { "Đã dừng theo yêu cầu.`r`n$statusText" } else { 'Đã dừng theo yêu cầu.' })
             [System.Windows.Forms.MessageBox]::Show('Tiến trình đã được dừng theo yêu cầu.', 'Đã dừng', 'OK', 'Information') | Out-Null
             return $false
         }
-        $statusBox.Text = $statusText
+        Set-HPNetLogText $statusBox $statusText
         if ($process.ExitCode -ne 0) {
             Set-HPNetProgressStopped $progressBar $progressLabel 'Chưa hoàn tất — xem lỗi'
             Set-HPNetFooterState $footerLabel 'Chưa hoàn tất — xem nhật ký' 'Warning'
@@ -554,7 +543,7 @@ function Invoke-HPNetTool([string]$mode) {
     } catch {
         Set-HPNetProgressStopped $progressBar $progressLabel 'Lỗi — xem chi tiết'
         Set-HPNetFooterState $footerLabel 'Lỗi — xem chi tiết' 'Error'
-        $statusBox.Text = $_.Exception.ToString()
+        Set-HPNetLogText $statusBox $_.Exception.ToString()
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Lỗi', 'OK', 'Error') | Out-Null
         return $false
     } finally {
@@ -578,7 +567,7 @@ $scanButton.Add_Click({
         try {
             $report = Get-Content -LiteralPath $scanPath -Raw -Encoding UTF8 | ConvertFrom-Json
             $count = [int]$report.candidateCount
-            $approveButton.Text = "BƯỚC 2: CHUYỂN DUYỆT $count VĂN BẢN"
+            $approveButton.Text = "Chuyển duyệt $count văn bản"
             $approveButton.Enabled = ($count -gt 0)
             Set-ApprovalButtonStyles
             [System.Windows.Forms.MessageBox]::Show("Đã kiểm tra $($report.totalRecordsScanned) văn bản trên toàn bộ các trang.`r`nTìm thấy $count văn bản có chứa cụm từ trích yếu và đúng tình trạng.`r`n`r`nChưa có văn bản nào được chuyển duyệt.", 'Kiểm tra hoàn tất', 'OK', 'Information') | Out-Null
@@ -619,7 +608,7 @@ $approveButton.Add_Click({
     if ($answer -ne [System.Windows.Forms.DialogResult]::Yes) { return }
     if (Invoke-HPNetTool 'approve') {
         $approveButton.Enabled = $false
-        $approveButton.Text = 'BƯỚC 2: ĐÃ HOÀN TẤT, VUI LÒNG RÀ SOÁT LẠI'
+        $approveButton.Text = 'Đã chuyển duyệt — kiểm tra lại'
         Set-ApprovalButtonStyles
         [System.Windows.Forms.MessageBox]::Show('Đã xử lý toàn bộ mục trong phạm vi đã xác nhận và tự động dừng. Vui lòng xem nhật ký để biết chi tiết từng văn bản được chuyển duyệt hoặc bỏ qua.', 'Hoàn tất', 'OK', 'Information') | Out-Null
     }
@@ -638,6 +627,12 @@ $form.Add_FormClosing({
     if ($script:activeProcess -and -not $script:activeProcess.HasExited) { Stop-ActiveWorker }
 })
 
+$helpTips = Install-HPNetHelpTips -Root $form -Tips ([ordered]@{
+    'Đơn vị / Profile:' = 'Người trình và người nhận đã lưu cho từng đơn vị. Chọn để điền nhanh; nhập tên mới rồi bấm Lưu Profile để lưu.'
+    "Trích yếu có chứa:`r`n(mỗi dòng một cụm)" = 'Mỗi dòng một cụm từ. Văn bản dự thảo có trích yếu chứa ít nhất một cụm sẽ được chọn, ví dụ THÔNG BÁO KẾT QUẢ XÁC NHẬN ĐĂNG KÝ ĐẤT ĐAI - LÊ VŨ.'
+    'Người trình duyệt:' = 'Họ tên người đang được trình duyệt (thường là tài khoản của bạn), đúng như HPNet hiển thị. Chỉ văn bản có trạng thái Đang trình [tên này] duyệt mới được chọn.'
+    'Người nhận chuyển tiếp:' = 'Họ tên lãnh đạo nhận văn bản sau khi duyệt, gõ đúng như trong danh sách người nhận trên HPNet. Phần mềm chỉ chọn khi khớp chính xác, không đoán tên gần giống.'
+})
 Set-HPNetWinFormsTheme $form
 if ($UiSelfTest) {
     $testTitles = @(Get-TitleList "Trích yếu 1`r`nTrích yếu 2`r`nTrích yếu X")
@@ -645,6 +640,7 @@ if ($UiSelfTest) {
     if (-not $abstractBox.Multiline -or $abstractBox.Height -lt 50 -or $approveButton.Enabled) { throw 'UI test: ô trích yếu hoặc khóa bước duyệt không đúng.' }
     $form.StartPosition = 'Manual'; $form.Location = New-Object Drawing.Point(-32000,-32000); $form.ShowInTaskbar = $false
     $form.Show(); $form.PerformLayout(); [Windows.Forms.Application]::DoEvents()
+    if ($helpTips.Count -lt 4) { throw "UI test: chỉ gắn được $($helpTips.Count) nút giải thích." }
     if ($null -eq $form.Icon) { throw 'UI test: cửa sổ chưa có icon riêng.' }
     if (-not $uiWorkspace -or $uiWorkspace.Workspace.ColumnCount -ne 2 -or $uiWorkspace.ActivityPanel.RowCount -ne 5 -or $statusBox.Dock -ne 'Fill' -or $progressPanel.Dock -ne 'Fill' -or [string]::IsNullOrWhiteSpace($footerLabel.Text)) { throw 'UI test: workspace hoạt động/footer chưa hoàn chỉnh.' }
     foreach ($control in @($group1, $group2, $actionBar, $progressPanel, $statusBox)) {

@@ -17,6 +17,8 @@ from launcher_ui.components import polish_window
 from launcher_ui.theme import apply_shared_theme
 from .core import GenerationOptions, RecordStatus, RegistrationService, SYSTEM_FIELDS
 from .paths import default_template_path
+from tools.help_tips import install_help_tips
+from tools.help_texts import TOOL_HELP
 
 
 # Keep Word's machine-readable tokens internal; show clear Vietnamese labels
@@ -95,6 +97,7 @@ class RegistrationWindow(QWidget):
         self.status.setObjectName("muted")
         outer.addWidget(self.status)
         polish_window(self)
+        self.help_tips = install_help_tips(self, TOOL_HELP["registration"])
 
     def _build_data_tab(self):
         page = QWidget(); layout = QVBoxLayout(page)

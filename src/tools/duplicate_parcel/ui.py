@@ -19,6 +19,8 @@ from tools.qt_worker import Worker
 from .models import ScanConfig
 from .report import export_report
 from .service import apply_cleanup, scan
+from tools.help_tips import install_help_tips
+from tools.help_texts import TOOL_HELP
 
 
 class MainWindow(QMainWindow):
@@ -32,6 +34,7 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(style_for_mode(dark)); self.setPalette(palette(dark))
         self.result = None; self.visible_records = []; self.worker = None
         self._build(); polish_window(self)
+        self.help_tips = install_help_tips(self, TOOL_HELP["duplicate_parcel"])
 
     def _build(self):
         root = QWidget(); box = QVBoxLayout(root); box.setContentsMargins(24, 20, 24, 20); box.setSpacing(12)

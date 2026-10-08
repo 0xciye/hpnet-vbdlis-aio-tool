@@ -77,6 +77,18 @@ function Parse-FileSuffixes($values) {
     return @($suffixes)
 }
 
+function Get-TitleFolderName([string]$title) {
+    # Same rule as titleFolderName in hpnet-downloader.cjs.
+    $name = ([string]$title).Normalize([Text.NormalizationForm]::FormC) -replace '[\x00-\x1F\x7F<>:"/\\|?*]', '_'
+    $name = ($name -replace '\s+', ' ').Trim()
+    $chars = [Globalization.StringInfo]::GetTextElementEnumerator($name); $parts = New-Object 'System.Collections.Generic.List[string]'
+    while ($chars.MoveNext() -and $parts.Count -lt 120) { $parts.Add([string]$chars.Current) }
+    $name = (($parts -join '') -replace '[. ]+$', '').Trim()
+    if (-not $name) { $name = 'Trich_yeu' }
+    if (($name.Split('.')[0]) -match '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$') { $name = "_$name" }
+    return $name
+}
+
 function Has-ConfigProperty($object, [string]$name) {
     return ($null -ne $object -and $null -ne $object.PSObject.Properties[$name])
 }
@@ -110,8 +122,9 @@ if ($SelfTest) {
     if ((Parse-DocumentSymbols "TB-ĐKĐĐ`r`nQĐ-UBND`r`nTB-ĐKĐĐ").Count -ne 2) { throw 'Self-test PowerShell: parser ký hiệu không đúng.' }
     if ((Normalize-CommuneCode ' 10930 ') -ne '10930') { throw 'Self-test PowerShell: mã xã không đúng.' }
     if ((@(Parse-FileSuffixes @('signed','.SIGNED.pdf','.ldsigned')) -join ',') -ne '.signed,.ldsigned') { throw 'Self-test PowerShell: parser hậu tố không đúng.' }
+    if ((Get-TitleFolderName 'TB: Lê Vũ / Mao Điền') -ne 'TB_ Lê Vũ _ Mao Điền' -or (Get-TitleFolderName 'Kế hoạch.') -ne 'Kế hoạch' -or (Get-TitleFolderName 'CON') -ne '_CON') { throw 'Self-test PowerShell: tên thư mục trích yếu không đúng.' }
     try { [void](Parse-FileSuffixes '../signed'); throw 'Self-test PowerShell: hậu tố nguy hiểm không bị chặn.' } catch { if ($_.Exception.Message -like 'Self-test*') { throw } }
-    [PSCustomObject]@{ NodeScriptExists=(Test-Path -LiteralPath $nodeScript); RuntimeMode=$runtime.Mode; NotificationParser='PASS'; SymbolParser='PASS'; SuffixParser='PASS'; DatePicker='dd/MM/yyyy'; CommuneCode='PASS' } | ConvertTo-Json
+    [PSCustomObject]@{ NodeScriptExists=(Test-Path -LiteralPath $nodeScript); RuntimeMode=$runtime.Mode; NotificationParser='PASS'; SymbolParser='PASS'; SuffixParser='PASS'; TitleFolders='PASS'; DatePicker='dd/MM/yyyy'; CommuneCode='PASS' } | ConvertTo-Json
     exit 0
 }
 
@@ -152,6 +165,11 @@ $savedSymbolEnabled = if (Has-ConfigProperty $savedConfig 'symbolFilterEnabled')
 $savedDateEnabled = if (Has-ConfigProperty $savedConfig 'dateFilterEnabled') { [bool]$savedConfig.dateFilterEnabled } else { $false }
 $savedDocumentScope = if ((Has-ConfigProperty $savedConfig 'documentScope') -and ([string]$savedConfig.documentScope -eq 'all_visible')) { 'all_visible' } else { 'filtered' }
 $savedFileNameMode = if ((Has-ConfigProperty $savedConfig 'fileNameMode') -and ([string]$savedConfig.fileNameMode -eq 'suffix')) { 'suffix' } else { 'legacy' }
+$savedFolderMode = if ((Has-ConfigProperty $savedConfig 'titleFolderMode') -and ([string]$savedConfig.titleFolderMode -in @('by_title','custom'))) { [string]$savedConfig.titleFolderMode } else { 'single' }
+$script:titleFolders = @{}
+if ((Has-ConfigProperty $savedConfig 'titleFolders') -and $savedConfig.titleFolders) {
+    foreach ($property in $savedConfig.titleFolders.PSObject.Properties) { if (-not [string]::IsNullOrWhiteSpace([string]$property.Value)) { $script:titleFolders[$property.Name] = [string]$property.Value } }
+}
 $savedFileSuffixes = try { @(Parse-FileSuffixes $(if (Has-ConfigProperty $savedConfig 'fileSuffixes') { $savedConfig.fileSuffixes } else { @('.signed') })) } catch { @('.signed') }
 
 function Get-SavedDate([string]$name) {
@@ -226,28 +244,36 @@ $endLabel=New-Label $group2 'đến:' 700 290 40 25 $fontNormal
 $endPicker=New-Object Windows.Forms.DateTimePicker; $endPicker.Location=New-Object Drawing.Point(740,285); $endPicker.Size=New-Object Drawing.Size(95,25); $endPicker.Format='Custom'; $endPicker.CustomFormat='dd/MM/yyyy'; $endPicker.Value=Get-SavedDate 'endDate'; $group2.Controls.Add($endPicker)
 $filterSummary=New-Label $group2 '' 20 328 815 100 (New-Object Drawing.Font('Segoe UI',9,[Drawing.FontStyle]::Italic)); $filterSummary.ForeColor=[Drawing.Color]::DarkBlue
 
-$group3=New-Object Windows.Forms.GroupBox; $group3.Text=' THƯ MỤC LƯU FILE '; $group3.Font=$fontBold; $group3.Size=New-Object Drawing.Size(860,115); $group3.Margin=New-Object Windows.Forms.Padding(0,0,0,12); $group3.BackColor=[Drawing.Color]::White; $main.Controls.Add($group3)
-$folderBox=New-Object Windows.Forms.TextBox; $folderBox.Location=New-Object Drawing.Point(20,33); $folderBox.Size=New-Object Drawing.Size(650,25); $folderBox.Text=if($savedConfig.outputDir){[string]$savedConfig.outputDir}else{$defaultOutput}; $group3.Controls.Add($folderBox)
-$splitCheck=New-Object Windows.Forms.CheckBox; $splitCheck.Text='Chia thư mục con'; $splitCheck.Location=New-Object Drawing.Point(20,70); $splitCheck.Size=New-Object Drawing.Size(150,25); $splitCheck.Checked=if(Has-ConfigProperty $savedConfig 'splitFolderEnabled'){[bool]$savedConfig.splitFolderEnabled}else{$false}; $group3.Controls.Add($splitCheck)
-$splitLimitBox=New-Object Windows.Forms.TextBox; $splitLimitBox.Location=New-Object Drawing.Point(180,68); $splitLimitBox.Size=New-Object Drawing.Size(90,25); $splitLimitBox.Text=if($savedConfig.splitFolderLimit){[string]$savedConfig.splitFolderLimit}else{'100'}; $group3.Controls.Add($splitLimitBox)
+$group3=New-Object Windows.Forms.GroupBox; $group3.Text=' THƯ MỤC LƯU FILE '; $group3.Font=$fontBold; $group3.Size=New-Object Drawing.Size(860,235); $group3.Margin=New-Object Windows.Forms.Padding(0,0,0,12); $group3.BackColor=[Drawing.Color]::White; $main.Controls.Add($group3)
+[void](New-Label $group3 'Cách lưu:' 20 34 150 25 $fontNormal)
+$folderModeBox=New-Object Windows.Forms.ComboBox; $folderModeBox.Location=New-Object Drawing.Point(180,31); $folderModeBox.Size=New-Object Drawing.Size(655,26); $folderModeBox.DropDownStyle='DropDownList'; $folderModeBox.Font=$fontNormal; $folderModeBox.AccessibleName='Cách lưu thư mục'
+[void]$folderModeBox.Items.Add('Tất cả PDF vào một thư mục'); [void]$folderModeBox.Items.Add('Mỗi trích yếu một thư mục con trong thư mục cha (tự tạo)'); [void]$folderModeBox.Items.Add('Chọn thư mục riêng cho từng trích yếu')
+$folderModeBox.SelectedIndex=switch($savedFolderMode){'by_title'{1}'custom'{2}default{0}}; $group3.Controls.Add($folderModeBox)
+$folderLabel=New-Label $group3 'Thư mục lưu:' 20 72 150 25 $fontNormal
+$folderBox=New-Object Windows.Forms.TextBox; $folderBox.Location=New-Object Drawing.Point(180,69); $folderBox.Size=New-Object Drawing.Size(490,25); $folderBox.Text=if($savedConfig.outputDir){[string]$savedConfig.outputDir}else{$defaultOutput}; $folderBox.AccessibleName='Thư mục lưu'; $group3.Controls.Add($folderBox)
+$browseButton=New-Object Windows.Forms.Button; $browseButton.Text='Chọn thư mục'; $browseButton.Location=New-Object Drawing.Point(685,66); $browseButton.Size=New-Object Drawing.Size(150,30); $browseButton.FlatStyle='Flat'; $browseButton.BackColor=[Drawing.Color]::White; $group3.Controls.Add($browseButton)
+$titleFoldersButton=New-Object Windows.Forms.Button; $titleFoldersButton.Text='Thư mục từng trích yếu…'; $titleFoldersButton.Location=New-Object Drawing.Point(180,104); $titleFoldersButton.Size=New-Object Drawing.Size(215,30); $titleFoldersButton.FlatStyle='Flat'; $titleFoldersButton.BackColor=[Drawing.Color]::White; $group3.Controls.Add($titleFoldersButton)
+$splitCheck=New-Object Windows.Forms.CheckBox; $splitCheck.Text='Chia thư mục con'; $splitCheck.Location=New-Object Drawing.Point(20,142); $splitCheck.Size=New-Object Drawing.Size(150,25); $splitCheck.Checked=if(Has-ConfigProperty $savedConfig 'splitFolderEnabled'){[bool]$savedConfig.splitFolderEnabled}else{$false}; $group3.Controls.Add($splitCheck)
+$splitLimitBox=New-Object Windows.Forms.TextBox; $splitLimitBox.Location=New-Object Drawing.Point(180,140); $splitLimitBox.Size=New-Object Drawing.Size(90,25); $splitLimitBox.Text=if($savedConfig.splitFolderLimit){[string]$savedConfig.splitFolderLimit}else{'100'}; $splitLimitBox.AccessibleName='Số PDF tối đa mỗi thư mục con'; $group3.Controls.Add($splitLimitBox)
 $splitLimitBox.Enabled=$splitCheck.Checked
-$splitCheck.Add_CheckedChanged({$splitLimitBox.Enabled=$splitCheck.Checked})
-$null=New-Label $group3 'Số PDF tối đa / thư mục con (Tên cha_001, cha_002…)' 280 70 500 25 $fontNormal
-$browseButton=New-Object Windows.Forms.Button; $browseButton.Text='Chọn thư mục'; $browseButton.Location=New-Object Drawing.Point(685,30); $browseButton.Size=New-Object Drawing.Size(150,30); $browseButton.FlatStyle='Flat'; $browseButton.BackColor=[Drawing.Color]::White; $group3.Controls.Add($browseButton)
+$splitCheck.Add_CheckedChanged({$splitLimitBox.Enabled=$splitCheck.Checked;Update-FolderUi})
+$splitHint=New-Label $group3 'Số PDF tối đa / thư mục con (Tên cha_001, cha_002…)' 280 142 555 25 $fontNormal
+$folderPreview=New-Label $group3 '' 20 172 815 54 (New-Object Drawing.Font('Segoe UI',8.5,[Drawing.FontStyle]::Italic)); $folderPreview.Name='folderPreview'; $folderPreview.ForeColor=[Drawing.Color]::DarkGreen
 
 $actions=New-Object Windows.Forms.Panel; $actions.Size=New-Object Drawing.Size(860,45); $actions.Margin=New-Object Windows.Forms.Padding(0,0,0,12); $main.Controls.Add($actions)
 $startButton=New-Object Windows.Forms.Button; $startButton.Text='Bắt đầu rà soát và tải'; $startButton.Location=New-Object Drawing.Point(0,0); $startButton.Size=New-Object Drawing.Size(215,40); $startButton.Font=$fontBold; $startButton.BackColor=[Drawing.Color]::FromArgb(36,88,197); $startButton.ForeColor=[Drawing.Color]::White; $startButton.FlatStyle='Flat'; $startButton.FlatAppearance.BorderSize=0
 $openFolderButton=New-Object Windows.Forms.Button; $openFolderButton.Text='Mở thư mục kết quả'; $openFolderButton.Location=New-Object Drawing.Point(230,0); $openFolderButton.Size=New-Object Drawing.Size(180,40); $openFolderButton.FlatStyle='Flat'; $openFolderButton.BackColor=[Drawing.Color]::White
 $resetButton=New-Object Windows.Forms.Button; $resetButton.Text='Đặt lại bộ lọc'; $resetButton.Location=New-Object Drawing.Point(425,0); $resetButton.Size=New-Object Drawing.Size(150,40); $resetButton.FlatStyle='Flat'; $resetButton.BackColor=[Drawing.Color]::White
-$stopButton=New-Object Windows.Forms.Button; $stopButton.Text='DỪNG TÁC VỤ'; $stopButton.Location=New-Object Drawing.Point(590,0); $stopButton.Size=New-Object Drawing.Size(155,40); $stopButton.FlatStyle='Flat'; $stopButton.Enabled=$false
+$stopButton=New-Object Windows.Forms.Button; $stopButton.Text='Dừng tác vụ'; $stopButton.Location=New-Object Drawing.Point(590,0); $stopButton.Size=New-Object Drawing.Size(155,40); $stopButton.FlatStyle='Flat'; $stopButton.Enabled=$false
 $actions.Controls.AddRange(@($startButton,$openFolderButton,$resetButton,$stopButton))
 $logLabel=New-Object Windows.Forms.Label; $logLabel.Text='Nhật ký hoạt động:'; $logLabel.Font=$fontBold; $logLabel.AutoSize=$true; $logLabel.Margin=New-Object Windows.Forms.Padding(0,0,0,5); $main.Controls.Add($logLabel)
 $progressPanel=New-Object Windows.Forms.Panel; $progressPanel.Size=New-Object Drawing.Size(860,32); $progressPanel.Margin=New-Object Windows.Forms.Padding(0,0,0,5); $main.Controls.Add($progressPanel)
 $progressLabel=New-Object Windows.Forms.Label; $progressLabel.Text='Sẵn sàng'; $progressLabel.Location=New-Object Drawing.Point(0,7); $progressLabel.Size=New-Object Drawing.Size(185,20); $progressPanel.Controls.Add($progressLabel)
-$progressBar=New-Object Windows.Forms.ProgressBar; $progressBar.Location=New-Object Drawing.Point(190,7); $progressBar.Size=New-Object Drawing.Size(670,20); $progressBar.Minimum=0; $progressBar.Maximum=1; $progressBar.Value=0; $progressBar.Style='Continuous'; $progressBar.AccessibleName='Tiến độ tải PDF'; $progressPanel.Controls.Add($progressBar)
-$statusBox=New-Object Windows.Forms.TextBox; $statusBox.Size=New-Object Drawing.Size(860,170); $statusBox.Multiline=$true; $statusBox.ScrollBars='Vertical'; $statusBox.ReadOnly=$true; $statusBox.Font=New-Object Drawing.Font('Consolas',9); $statusBox.BackColor=[Drawing.Color]::FromArgb(30,30,30); $statusBox.ForeColor=[Drawing.Color]::Gainsboro; $statusBox.Text="Sẵn sàng thực hiện.`r`nCác bộ lọc được kết hợp theo điều kiện AND."; $main.Controls.Add($statusBox)
+$progressBar=New-Object HPNetProgressBar; $progressBar.Location=New-Object Drawing.Point(190,7); $progressBar.Size=New-Object Drawing.Size(670,20); $progressBar.Minimum=0; $progressBar.Maximum=1; $progressBar.Value=0; $progressBar.Style='Continuous'; $progressBar.AccessibleName='Tiến độ tải PDF'; $progressPanel.Controls.Add($progressBar)
+$statusBox=New-HPNetLogBox; $statusBox.Size=New-Object Drawing.Size(860,170); $statusBox.Text="Sẵn sàng thực hiện.`r`nCác bộ lọc được kết hợp theo điều kiện AND."; $main.Controls.Add($statusBox)
 $footerLabel=New-HPNetFooter -Form $form -Text 'Sẵn sàng thực hiện'
-$uiWorkspace=New-HPNetSplitWorkspace -MainPanel $main -InputControls @($group1,$group2,$group3,$actions) -ProgressPanel $progressPanel -LogLabel $logLabel -StatusBox $statusBox -ActivityTitle 'TIẾN ĐỘ XỬ LÝ' -ActivityHint 'Theo dõi bộ lọc, tiến độ tải và kết quả kiểm tra trong cùng một vùng.'
+Set-HPNetButtonRole $startButton 'primary'; Set-HPNetButtonRole $stopButton 'danger'
+$uiWorkspace=New-HPNetSplitWorkspace -MainPanel $main -InputControls @($group1,$group2,$group3) -ActionBar $actions -ProgressPanel $progressPanel -LogLabel $logLabel -StatusBox $statusBox -ActivityTitle 'Tiến độ xử lý' -ActivityHint 'Theo dõi bộ lọc, tiến độ tải và kết quả kiểm tra trong cùng một vùng.'
 
 $script:activeProcess=$null; $script:stopRequested=$false
 function Stop-ActiveWorker {
@@ -277,6 +303,66 @@ function Update-FilterUi {
     $filterSummary.Text=if($parts.Count){"AND giữa các nhóm đã bật:`r`n"+($parts -join '  |  ')}else{'Chưa bật bộ lọc nào. Hãy bật ít nhất một trong 4 bộ lọc chính.'}
 }
 
+function Get-TitleList { return @($titlesBox.Lines|ForEach-Object{$_.Trim()}|Where-Object{$_}|Select-Object -Unique) }
+
+function Get-FolderMode { switch($folderModeBox.SelectedIndex){1{'by_title'}2{'custom'}default{'single'}} }
+
+function Get-TitleFolderPath([string]$title) {
+    if ((Get-FolderMode) -eq 'custom' -and $script:titleFolders.ContainsKey($title)) { return $script:titleFolders[$title] }
+    return Join-Path $folderBox.Text (Get-TitleFolderName $title)
+}
+
+function Update-FolderUi {
+    $isRunning=($script:activeProcess -and -not $script:activeProcess.HasExited); $mode=Get-FolderMode
+    $folderModeBox.Enabled=(-not $isRunning); $titleFoldersButton.Visible=($mode -eq 'custom'); $titleFoldersButton.Enabled=(-not $isRunning)
+    $folderLabel.Text=if($mode -eq 'single'){'Thư mục lưu:'}else{'Thư mục cha:'}
+    $splitHint.Text=if($mode -eq 'single'){'Số PDF tối đa / thư mục con (Tên cha_001, cha_002…)'}else{'Số PDF tối đa / thư mục con, chia bên trong thư mục của từng trích yếu'}
+    if($mode -eq 'single'){$folderPreview.Text="Tất cả PDF lưu vào: $($folderBox.Text)";$folderPreview.ForeColor=[Drawing.Color]::DarkGreen;return}
+    $titles=@(Get-TitleList)
+    if($scopeBox.SelectedIndex -ne 0 -or -not $titleCheck.Checked -or $titles.Count -eq 0){$folderPreview.Text='Cần chọn phạm vi “Theo bộ lọc”, bật “Lọc trích yếu chứa” và nhập ít nhất một trích yếu.';$folderPreview.ForeColor=[Drawing.Color]::DarkRed;return}
+    $lines=@($titles|Select-Object -First 3|ForEach-Object{"«$_» → $(Get-TitleFolderPath $_)"})
+    if($titles.Count -gt 3){$lines+="… và $($titles.Count-3) trích yếu khác"}
+    $folderPreview.Text=($lines -join [Environment]::NewLine);$folderPreview.ForeColor=[Drawing.Color]::DarkGreen
+}
+
+function Show-TitleFolderDialog {
+    $titles=@(Get-TitleList)
+    if($titles.Count -eq 0){[Windows.Forms.MessageBox]::Show('Hãy nhập trích yếu ở ô “Lọc trích yếu chứa” trước.','Chưa có trích yếu','OK','Information')|Out-Null;return}
+    $dialog=New-Object Windows.Forms.Form; $dialog.Text='Thư mục lưu cho từng trích yếu'; $dialog.StartPosition='CenterParent'; $dialog.Size=New-Object Drawing.Size(900,460); $dialog.MinimumSize=New-Object Drawing.Size(700,360); $dialog.Font=$fontNormal; $dialog.MinimizeBox=$false; $dialog.MaximizeBox=$false; $dialog.ShowInTaskbar=$false
+    $hint=New-Object Windows.Forms.Label; $hint.Dock='Top'; $hint.Height=44; $hint.Padding=New-Object Windows.Forms.Padding(12,10,12,0); $hint.Name='dialogHint'; $hint.Text='Để trống thì dùng thư mục con trùng tên trích yếu trong thư mục cha. Bấm “Chọn…” để chọn thư mục riêng.'
+    $grid=New-Object Windows.Forms.DataGridView; $grid.Dock='Fill'; $grid.AllowUserToAddRows=$false; $grid.AllowUserToDeleteRows=$false; $grid.RowHeadersVisible=$false; $grid.AutoSizeColumnsMode='Fill'; $grid.SelectionMode='CellSelect'; $grid.BackgroundColor=[Drawing.Color]::White; $grid.BorderStyle='None'
+    $titleColumn=New-Object Windows.Forms.DataGridViewTextBoxColumn; $titleColumn.HeaderText='Trích yếu'; $titleColumn.ReadOnly=$true; $titleColumn.FillWeight=40
+    $pathColumn=New-Object Windows.Forms.DataGridViewTextBoxColumn; $pathColumn.HeaderText='Thư mục lưu (trống = thư mục con mặc định)'; $pathColumn.FillWeight=48
+    $pickColumn=New-Object Windows.Forms.DataGridViewButtonColumn; $pickColumn.HeaderText=''; $pickColumn.Text='Chọn…'; $pickColumn.UseColumnTextForButtonValue=$true; $pickColumn.FillWeight=12
+    [void]$grid.Columns.AddRange(@($titleColumn,$pathColumn,$pickColumn))
+    foreach($title in $titles){[void]$grid.Rows.Add($title,$(if($script:titleFolders.ContainsKey($title)){$script:titleFolders[$title]}else{''}))}
+    $grid.Add_CellContentClick({param($sender,$e)
+        if($e.RowIndex -lt 0 -or $e.ColumnIndex -ne 2){return}
+        $picker=New-Object Windows.Forms.FolderBrowserDialog; $row=$grid.Rows[$e.RowIndex]
+        $picker.Description="Chọn thư mục lưu cho trích yếu: $($row.Cells[0].Value)"
+        $current=[string]$row.Cells[1].Value; $picker.SelectedPath=if($current){$current}else{$folderBox.Text}
+        if($picker.ShowDialog($dialog) -eq [Windows.Forms.DialogResult]::OK){$row.Cells[1].Value=$picker.SelectedPath}
+    })
+    $buttons=New-Object Windows.Forms.FlowLayoutPanel; $buttons.Dock='Bottom'; $buttons.Height=52; $buttons.FlowDirection='RightToLeft'; $buttons.Padding=New-Object Windows.Forms.Padding(12,8,12,8)
+    $ok=New-Object Windows.Forms.Button; $ok.Text='Lưu'; $ok.Size=New-Object Drawing.Size(110,34); $ok.FlatStyle='Flat'; $ok.DialogResult='OK'
+    $cancel=New-Object Windows.Forms.Button; $cancel.Text='Hủy'; $cancel.Size=New-Object Drawing.Size(110,34); $cancel.FlatStyle='Flat'; $cancel.DialogResult='Cancel'
+    $clear=New-Object Windows.Forms.Button; $clear.Text='Dùng mặc định cho tất cả'; $clear.Size=New-Object Drawing.Size(200,34); $clear.FlatStyle='Flat'; $clear.Add_Click({foreach($row in $grid.Rows){$row.Cells[1].Value=''}})
+    $buttons.Controls.AddRange(@($ok,$cancel,$clear)); $dialog.AcceptButton=$ok; $dialog.CancelButton=$cancel; Set-HPNetButtonRole $ok 'primary'
+    $dialog.Controls.Add($grid); $dialog.Controls.Add($hint); $dialog.Controls.Add($buttons)
+    Set-HPNetWinFormsTheme $dialog
+    try{
+        if($dialog.ShowDialog($form) -ne [Windows.Forms.DialogResult]::OK){return}
+        $grid.EndEdit()|Out-Null; $updated=@{}
+        foreach($row in $grid.Rows){
+            $title=[string]$row.Cells[0].Value; $dir=([string]$row.Cells[1].Value).Trim()
+            if(-not $dir){continue}
+            if(-not [IO.Path]::IsPathRooted($dir)){[Windows.Forms.MessageBox]::Show("Thư mục của «$title» phải là đường dẫn đầy đủ, ví dụ D:\TBXN\A.",'Sai thư mục','OK','Warning')|Out-Null;return}
+            $updated[$title]=$dir
+        }
+        $script:titleFolders=$updated; Update-FolderUi
+    } finally { $dialog.Dispose() }
+}
+
 function Get-SelectedSuffixes {
     $values=New-Object 'System.Collections.Generic.List[string]'
     if($signedCheck.Checked){$values.Add('.signed')};if($ldsignedCheck.Checked){$values.Add('.ldsigned')};if($lsignedCheck.Checked){$values.Add('.lsigned')}
@@ -296,11 +382,13 @@ function Update-FileNameFormat {
 @($titleCheck,$numberCheck,$symbolCheck,$dateCheck,$exactRadio,$rangeRadio)|ForEach-Object{$_.Add_Click({Update-FilterUi})}
 $readFilterBox.Add_SelectedIndexChanged({Update-FilterUi});$scopeBox.Add_SelectedIndexChanged({Update-FilterUi})
 $titlesBox.Add_TextChanged({Update-FilterUi});$numbersBox.Add_TextChanged({Update-FilterUi});$symbolBox.Add_TextChanged({Update-FilterUi});$exactPicker.Add_ValueChanged({Update-FilterUi});$startPicker.Add_ValueChanged({Update-FilterUi});$endPicker.Add_ValueChanged({Update-FilterUi});$communeCodeBox.Add_TextChanged({Update-FileNameFormat})
-Update-FilterUi; Update-FileNameFormat
+Update-FilterUi; Update-FileNameFormat; Update-FolderUi
+$folderModeBox.Add_SelectedIndexChanged({Update-FolderUi}); $folderBox.Add_TextChanged({Update-FolderUi}); $titlesBox.Add_TextChanged({Update-FolderUi}); $titleCheck.Add_Click({Update-FolderUi}); $scopeBox.Add_SelectedIndexChanged({Update-FolderUi})
+$titleFoldersButton.Add_Click({Show-TitleFolderDialog})
 $missingCodeCheck.Add_CheckedChanged({Update-FileNameFormat})
 $fileNameModeBox.Add_SelectedIndexChanged({Update-FileNameFormat});@($signedCheck,$ldsignedCheck,$lsignedCheck)|ForEach-Object{$_.Add_CheckedChanged({Update-FileNameFormat})};$customSuffixBox.Add_TextChanged({Update-FileNameFormat})
 
-$browseButton.Add_Click({$dialog=New-Object Windows.Forms.FolderBrowserDialog;$dialog.Description='Chọn thư mục lưu PDF tải từ HPNet';$dialog.SelectedPath=$folderBox.Text;if($dialog.ShowDialog() -eq [Windows.Forms.DialogResult]::OK){$folderBox.Text=$dialog.SelectedPath}})
+$browseButton.Add_Click({$dialog=New-Object Windows.Forms.FolderBrowserDialog;$dialog.Description=if((Get-FolderMode) -eq 'single'){'Chọn thư mục lưu PDF tải từ HPNet'}else{'Chọn thư mục cha; mỗi trích yếu sẽ có một thư mục con bên trong'};$dialog.SelectedPath=$folderBox.Text;if($dialog.ShowDialog() -eq [Windows.Forms.DialogResult]::OK){$folderBox.Text=$dialog.SelectedPath}})
 $openFolderButton.Add_Click({if(Test-Path -LiteralPath $folderBox.Text){Start-Process explorer.exe -ArgumentList @($folderBox.Text)}})
 $resetButton.Add_Click({$scopeBox.SelectedIndex=0;$titleCheck.Checked=$false;$numberCheck.Checked=$false;$symbolCheck.Checked=$false;$dateCheck.Checked=$false;$readFilterBox.SelectedIndex=0;$titlesBox.Clear();$numbersBox.Clear();$symbolBox.Clear();$exactRadio.Checked=$true;$exactPicker.Value=[datetime]::Today;$startPicker.Value=[datetime]::Today;$endPicker.Value=[datetime]::Today;Update-FilterUi})
 $stopButton.Add_Click({Stop-ActiveWorker})
@@ -316,6 +404,10 @@ $startButton.Add_Click({
         if($dateCheck.Checked -and $rangeRadio.Checked -and $startPicker.Value.Date -gt $endPicker.Value.Date){[Windows.Forms.MessageBox]::Show('Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.','Sai khoảng ngày','OK','Warning')|Out-Null;return}
     }
     if([string]::IsNullOrWhiteSpace($folderBox.Text)){[Windows.Forms.MessageBox]::Show('Hãy chọn thư mục lưu PDF.','Thiếu thư mục','OK','Warning')|Out-Null;return}
+    $folderMode=Get-FolderMode
+    if($folderMode -ne 'single' -and ($documentScope -ne 'filtered' -or -not $titleCheck.Checked -or $titles.Count -eq 0)){[Windows.Forms.MessageBox]::Show('Lưu theo từng trích yếu cần phạm vi “Theo bộ lọc”, bật “Lọc trích yếu chứa” và có ít nhất một trích yếu.','Thiếu trích yếu','OK','Warning')|Out-Null;return}
+    $titleFolderMap=[ordered]@{}
+    if($folderMode -eq 'custom'){foreach($title in $titles){if($script:titleFolders.ContainsKey($title)){$titleFolderMap[$title]=$script:titleFolders[$title]}}}
     $communeCode=$communeCodeBox.Text.Trim();$fileSuffixes=@()
     if($fileNameMode -eq 'legacy'){try{$communeCode=Normalize-CommuneCode $communeCodeBox.Text}catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message,'Sai mã xã','OK','Warning')|Out-Null;return}}
     else{try{$fileSuffixes=@(Get-SelectedSuffixes)}catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message,'Sai hậu tố tên file','OK','Warning')|Out-Null;return}}
@@ -329,16 +421,19 @@ $startButton.Add_Click({
         if($splitCheck.Checked){
             if(-not [int]::TryParse($splitLimitBox.Text,[ref]$splitLimit) -or $splitLimit -lt 1){throw 'Số PDF mỗi thư mục phải là số nguyên lớn hơn 0.'}
         }
+        $configToSave['titleFolderMode']=$folderMode
+        $configToSave['titleFolders']=$titleFolderMap
         $configToSave['splitFolderEnabled']=$splitCheck.Checked
         $configToSave['splitFolderLimit']=$splitLimit
         Update-FilterUi
     $nameSummary=if($fileNameMode -eq 'suffix'){"Hậu tố tên file: $($fileSuffixes -join ', ') (không xác thực chữ ký số)"}else{"Mẫu CHUACOGIAY/CHUACAPGIAY; mã xã $communeCode; thiếu mã xã: $(if($missingCodeCheck.Checked){'có'}else{'không'})"}
         $scopeWarning=if($documentScope -eq 'all_visible'){"CẢNH BÁO PHẠM VI RỘNG: sẽ xét TOÀN BỘ Văn bản đi tài khoản được quyền xem và bỏ qua mọi bộ lọc/trạng thái."}else{"Chỉ văn bản thỏa TẤT CẢ nhóm bộ lọc đã bật mới được xét."}
-        $answer=[Windows.Forms.MessageBox]::Show("Microsoft Edge sẽ mở để bạn đăng nhập VNeID.`r`n`r`n$scopeWarning`r`n`r`n$($filterSummary.Text)`r`n$nameSummary`r`n`r`nNgày lọc là NGÀY VĂN BẢN, không phải ngày upload. Chỉ quét mục VĂN BẢN ĐI.`r`nCSV ĐỐI SOÁT sẽ ghi cả các văn bản bị lọc và file không khớp.",'Xác nhận phạm vi tải','OKCancel','Warning')
+        $folderSummary=if($folderMode -eq 'single'){"Lưu tất cả vào: $($folderBox.Text)"}else{"Lưu theo từng trích yếu ($($titles.Count) thư mục):`r`n"+(@($titles|Select-Object -First 6|ForEach-Object{"  • $_ → $(Get-TitleFolderPath $_)"}) -join "`r`n")+$(if($titles.Count -gt 6){"`r`n  … và $($titles.Count-6) trích yếu khác"}else{''})}
+        $answer=[Windows.Forms.MessageBox]::Show("Microsoft Edge sẽ mở để bạn đăng nhập VNeID.`r`n`r`n$scopeWarning`r`n`r`n$($filterSummary.Text)`r`n$nameSummary`r`n$folderSummary`r`n`r`nNgày lọc là NGÀY VĂN BẢN, không phải ngày upload. Chỉ quét mục VĂN BẢN ĐI.`r`nCSV ĐỐI SOÁT sẽ ghi cả các văn bản bị lọc và file không khớp.",'Xác nhận phạm vi tải','OKCancel','Warning')
         if($answer -ne [Windows.Forms.DialogResult]::OK){return}
         $configToSave|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $configPath -Encoding UTF8
         $allInputs=@($startButton,$browseButton,$resetButton,$scopeBox,$fileNameModeBox,$signedCheck,$ldsignedCheck,$lsignedCheck,$customSuffixBox,$titleCheck,$numberCheck,$symbolCheck,$dateCheck,$exactRadio,$rangeRadio,$readFilterBox,$titlesBox,$numbersBox,$symbolBox,$exactPicker,$startPicker,$endPicker,$communeCodeBox,$missingCodeCheck,$folderBox)
-        $allInputs+=@($splitCheck,$splitLimitBox);$allInputs|ForEach-Object{$_.Enabled=$false};$stopButton.Enabled=$true;Set-HPNetProgressRunning $progressBar $progressLabel 'Đang quét và tải…';Set-HPNetFooterState $footerLabel 'Đang xử lý — các bộ lọc đã khóa' 'Running';$script:stopRequested=$false;$statusBox.Text='Đang chạy... Nếu Edge hiện trang đăng nhập, hãy chọn VNeID và hoàn tất xác thực.';$form.Refresh()
+        $allInputs+=@($splitCheck,$splitLimitBox,$folderModeBox,$titleFoldersButton);$allInputs|ForEach-Object{$_.Enabled=$false};$stopButton.Enabled=$true;Set-HPNetProgressRunning $progressBar $progressLabel 'Đang quét và tải…';Set-HPNetFooterState $footerLabel 'Đang xử lý — các bộ lọc đã khóa' 'Running';$script:stopRequested=$false;$statusBox.Text='Đang chạy... Nếu Edge hiện trang đăng nhập, hãy chọn VNeID và hoàn tất xác thực.';$form.Refresh()
         $psi=New-Object Diagnostics.ProcessStartInfo;$psi.FileName=$runtime.NodeExe;$psi.Arguments=('"{0}" "{1}"' -f $nodeScript,$configPath);$psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.EnvironmentVariables['HPNET_NODE_MODULES']=$runtime.NodeModules;$psi.EnvironmentVariables['HPNET_EDGE_EXE']=$runtime.EdgeExe
         $utf8NoBom=New-Object System.Text.UTF8Encoding($false);$psi.StandardOutputEncoding=$utf8NoBom;$psi.StandardErrorEncoding=$utf8NoBom
         $process=New-Object Diagnostics.Process;$process.StartInfo=$psi;$process.Start()|Out-Null;$script:activeProcess=$process
@@ -346,20 +441,37 @@ $startButton.Add_Click({
         Read-DownloaderOutput $process {
             param($line)
             [void]$script:liveOutput.Enqueue($line)
-            $statusBox.AppendText($line + [Environment]::NewLine)
+            Add-HPNetLogLine $statusBox $line
             Update-HPNetProgressFromLine $progressBar $progressLabel $line
             $statusBox.SelectionStart=$statusBox.TextLength
             $statusBox.ScrollToCaret()
         }
         $statusText=(@($script:liveOutput.ToArray()) -join [Environment]::NewLine).Trim()
-        if($script:stopRequested){Set-HPNetProgressStopped $progressBar $progressLabel 'Đã dừng theo yêu cầu';Set-HPNetFooterState $footerLabel 'Đã dừng theo yêu cầu' 'Stopped';$statusBox.Text="Đã dừng theo yêu cầu.`r`n$statusText";[Windows.Forms.MessageBox]::Show('Tiến trình đã được dừng theo yêu cầu.','Đã dừng','OK','Information')|Out-Null}
-        elseif($process.ExitCode -eq 0){Set-HPNetProgressCompleted $progressBar $progressLabel 'Hoàn tất';Set-HPNetFooterState $footerLabel 'Hoàn tất' 'Success';$statusBox.Text=$statusText;[Windows.Forms.MessageBox]::Show('Đã quét xong. Xem kết quả và nhật ký trong thư mục đã chọn.','Hoàn tất','OK','Information')|Out-Null}
-        else{Set-HPNetProgressStopped $progressBar $progressLabel 'Chưa hoàn tất — xem lỗi';Set-HPNetFooterState $footerLabel 'Chưa hoàn tất — xem nhật ký' 'Warning';$statusBox.Text=$statusText;[Windows.Forms.MessageBox]::Show('Công cụ chưa hoàn tất. Xem nội dung lỗi ở khung phía dưới.','Chưa hoàn tất','OK','Warning')|Out-Null}
-    }catch{Set-HPNetProgressStopped $progressBar $progressLabel 'Lỗi — xem chi tiết';Set-HPNetFooterState $footerLabel 'Lỗi — xem chi tiết' 'Error';$statusBox.Text=$_.Exception.ToString();[Windows.Forms.MessageBox]::Show($_.Exception.Message,'Lỗi','OK','Error')|Out-Null}
-    finally{$splitCheck.Enabled=$true;$splitLimitBox.Enabled=$splitCheck.Checked;$script:activeProcess=$null;$stopButton.Enabled=$false;foreach($control in @($startButton,$browseButton,$resetButton,$folderBox)){$control.Enabled=$true};Update-FilterUi;Update-FileNameFormat}
+        if($script:stopRequested){Set-HPNetProgressStopped $progressBar $progressLabel 'Đã dừng theo yêu cầu';Set-HPNetFooterState $footerLabel 'Đã dừng theo yêu cầu' 'Stopped';Set-HPNetLogText $statusBox "Đã dừng theo yêu cầu.`r`n$statusText";[Windows.Forms.MessageBox]::Show('Tiến trình đã được dừng theo yêu cầu.','Đã dừng','OK','Information')|Out-Null}
+        elseif($process.ExitCode -eq 0){Set-HPNetProgressCompleted $progressBar $progressLabel 'Hoàn tất';Set-HPNetFooterState $footerLabel 'Hoàn tất' 'Success';Set-HPNetLogText $statusBox $statusText;[Windows.Forms.MessageBox]::Show('Đã quét xong. Xem kết quả và nhật ký trong thư mục đã chọn.','Hoàn tất','OK','Information')|Out-Null}
+        else{Set-HPNetProgressStopped $progressBar $progressLabel 'Chưa hoàn tất — xem lỗi';Set-HPNetFooterState $footerLabel 'Chưa hoàn tất — xem nhật ký' 'Warning';Set-HPNetLogText $statusBox $statusText;[Windows.Forms.MessageBox]::Show('Công cụ chưa hoàn tất. Xem nội dung lỗi ở khung phía dưới.','Chưa hoàn tất','OK','Warning')|Out-Null}
+    }catch{Set-HPNetProgressStopped $progressBar $progressLabel 'Lỗi — xem chi tiết';Set-HPNetFooterState $footerLabel 'Lỗi — xem chi tiết' 'Error';Set-HPNetLogText $statusBox $_.Exception.ToString();[Windows.Forms.MessageBox]::Show($_.Exception.Message,'Lỗi','OK','Error')|Out-Null}
+    finally{$splitCheck.Enabled=$true;$splitLimitBox.Enabled=$splitCheck.Checked;$script:activeProcess=$null;$stopButton.Enabled=$false;foreach($control in @($startButton,$browseButton,$resetButton,$folderBox)){$control.Enabled=$true};Update-FilterUi;Update-FileNameFormat;Update-FolderUi}
 })
 
 $form.Add_FormClosing({if($script:activeProcess -and -not $script:activeProcess.HasExited){Stop-ActiveWorker}})
+$helpTips = Install-HPNetHelpTips -Root $form -Tips ([ordered]@{
+    'Phạm vi văn bản:' = 'Theo bộ lọc: chỉ xét văn bản thỏa mọi bộ lọc đang bật. Toàn bộ Văn bản đi được quyền xem: bỏ qua mọi bộ lọc; chỉ chọn khi thật sự muốn tải hết.'
+    'Trạng thái văn bản:' = 'Lọc văn bản chữ đậm (chưa xem) hoặc không đậm (đã xem) trên HPNet. Chọn Tất cả nếu không chắc.'
+    'Quy tắc tên file:' = 'Mẫu CHUACOGIAY/CHUACAPGIAY: chỉ nhận PDF hồ sơ đặt tên theo mã xã, tờ, thửa. Theo hậu tố: nhận mọi PDF có hậu tố đã chọn ngay trước .pdf, ví dụ Kế Hoạch.signed.pdf.'
+    'Mã xã (5 chữ số):' = 'Mã đơn vị hành chính trong tên file PDF, ví dụ 10930 cho CHUACOGIAY_10930_50_66-TBXN.signed.pdf.'
+    'Nhận thêm tên file không có mã xã' = 'Nhận cả file đặt tên thiếu mã xã, ví dụ CHUACOGIAY_50_66-TBXN.signed.pdf. Tên file được giữ nguyên.'
+    'Hậu tố nhận:' = 'Chỉ tải PDF có hậu tố đã chọn ngay trước .pdf; có thể chọn nhiều hậu tố. Đây là lọc theo tên file, không kiểm tra chữ ký số.'
+    'Khác:' = 'Hậu tố khác cần nhận, nhiều hậu tố cách nhau bằng dấu phẩy, ví dụ .kyso. Không nhập đường dẫn hoặc dấu *.'
+    'Lọc trích yếu chứa:' = 'Mỗi dòng một cụm từ; văn bản có trích yếu chứa ít nhất một cụm sẽ được tải, không phân biệt hoa thường. Khi lưu theo từng trích yếu, mỗi dòng là một thư mục con.'
+    'Lọc số thông báo:' = 'Số văn bản cần tải, cách nhau bằng dấu phẩy hoặc xuống dòng; khoảng số dùng dấu gạch, ví dụ 1712, 1715, 1720-1725.'
+    'Lọc ký hiệu VB:' = 'Ký hiệu văn bản phải khớp toàn bộ, ví dụ TB-ĐKĐĐ. Nhiều ký hiệu cách nhau bằng dấu phẩy.'
+    'Lọc ngày văn bản:' = 'Ngày văn bản trên HPNet, không phải ngày upload. Chọn đúng một ngày hoặc một khoảng ngày (tính cả hai đầu).'
+    'Cách lưu:' = 'Tất cả PDF vào một thư mục; hoặc mỗi trích yếu một thư mục con tự tạo trong thư mục cha, tên trùng trích yếu; hoặc tự chọn thư mục cho từng trích yếu bằng nút Thư mục từng trích yếu.'
+    'Thư mục lưu:' = 'Thư mục nhận PDF và các file nhật ký TXT/CSV. Bấm Chọn thư mục để đổi.'
+    'Thư mục cha:' = 'Thư mục chứa các thư mục con theo trích yếu, ví dụ D:\TBXN. Thư mục con chưa có sẽ được tự tạo; nhật ký TXT/CSV nằm ở thư mục cha.'
+    'Chia thư mục con' = 'Giới hạn số PDF trong mỗi thư mục; đủ số sẽ tạo thư mục tiếp theo _001, _002… Khi lưu theo trích yếu, việc chia áp dụng bên trong thư mục của từng trích yếu.'
+})
 Set-HPNetWinFormsTheme $form
 if ($UiSelfTest) {
     $fileNameModeBox.SelectedIndex=0
@@ -375,13 +487,20 @@ if ($UiSelfTest) {
     $scopeBox.SelectedIndex=1;Update-FilterUi
     if ($readFilterBox.Enabled -or $titleCheck.Enabled -or $filterSummary.Text -notmatch 'TOÀN BỘ VĂN BẢN ĐI') { throw 'UI test: phạm vi toàn bộ chưa vô hiệu hóa bộ lọc.' }
     $scopeBox.SelectedIndex=0;$fileNameModeBox.SelectedIndex=0;Update-FilterUi;Update-FileNameFormat
+    $titleCheck.Checked=$true;$titlesBox.Text="Trích yếu A`r`nTrích yếu B";$folderBox.Text='C:\TBXN';$folderModeBox.SelectedIndex=1;Update-FolderUi
+    if ($folderPreview.Text -notmatch [regex]::Escape('C:\TBXN\Trích yếu A') -or $titleFoldersButton.Visible) { throw 'UI test: chế độ thư mục con theo trích yếu chưa đúng.' }
+    $script:titleFolders=@{'Trích yếu B'='D:\Riêng B'};$folderModeBox.SelectedIndex=2;Update-FolderUi
+    if ((Get-TitleFolderPath 'Trích yếu B') -ne 'D:\Riêng B' -or (Get-TitleFolderPath 'Trích yếu A') -ne 'C:\TBXN\Trích yếu A') { throw 'UI test: thư mục riêng từng trích yếu chưa đúng.' }
+    $folderModeBox.SelectedIndex=0;Update-FolderUi
     $form.StartPosition='Manual'; $form.Location=New-Object Drawing.Point(-32000,-32000); $form.ShowInTaskbar=$false
     $form.Show(); $form.PerformLayout(); [Windows.Forms.Application]::DoEvents()
+    if ($helpTips.Count -lt 14) { throw "UI test: chỉ gắn được $($helpTips.Count) nút giải thích." }
     if ($null -eq $form.Icon) { throw 'UI test: cửa sổ chưa có icon riêng.' }
     if (-not $uiWorkspace -or $uiWorkspace.Workspace.ColumnCount -ne 2 -or $uiWorkspace.ActivityPanel.RowCount -ne 5 -or $statusBox.Dock -ne 'Fill' -or $progressPanel.Dock -ne 'Fill' -or [string]::IsNullOrWhiteSpace($footerLabel.Text)) { throw 'UI test: workspace hoạt động/footer chưa hoàn chỉnh.' }
     if ($missingCodeCheck.Right -gt $group1.ClientSize.Width) { throw 'UI test: checkbox tràn khung.' }
     if ($formatLabel.Top -lt $missingCodeCheck.Bottom) { throw 'UI test: hướng dẫn chồng checkbox.' }
     if ($customSuffixBox.Right -gt $group1.ClientSize.Width -or $formatLabel.Bottom -gt $group1.ClientSize.Height) { throw 'UI test: nhóm hậu tố tràn khung.' }
+    if ($folderPreview.Bottom -gt $group3.ClientSize.Height -or $browseButton.Right -gt $group3.ClientSize.Width) { throw 'UI test: nhóm thư mục lưu tràn khung.' }
     if ($progressBar.Style -ne 'Continuous' -or $progressBar.Maximum -lt 1 -or $progressPanel.Right -gt $main.ClientSize.Width + 2) { throw 'UI test: thanh tiến độ chưa được cấu hình.' }
     if ($TestImagePath) {
         $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
@@ -389,7 +508,7 @@ if ($UiSelfTest) {
         finally { $bitmap.Dispose() }
     }
     $form.Dispose()
-    Write-Output 'UI_SELF_TEST_OK: legacy/hậu tố, phạm vi lọc/toàn bộ, trạng thái điều khiển và bố cục; không mở Edge và không sửa cấu hình.'
+    Write-Output 'UI_SELF_TEST_OK: legacy/hậu tố, thư mục theo trích yếu, phạm vi lọc/toàn bộ, trạng thái điều khiển và bố cục; không mở Edge và không sửa cấu hình.'
     exit 0
 }
 [void]$form.ShowDialog()

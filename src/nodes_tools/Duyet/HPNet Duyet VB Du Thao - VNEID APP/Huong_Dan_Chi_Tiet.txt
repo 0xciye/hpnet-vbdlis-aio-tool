@@ -1,19 +1,26 @@
 HƯỚNG DẪN SỬ DỤNG CHI TIẾT - HPNET DUYỆT VĂN BẢN DỰ THẢO
-Dành cho người dùng không có chuyên môn tin học.
+Dành cho người dùng không chuyên kỹ thuật.
 
-1. GIỚI THIỆU:
-Dành cho các ban bệ/cán bộ. Ai đó vừa gửi cho bạn 50 hồ sơ nằm trên cổng web, nếu duyệt bằng tay bạn sẽ phải load 50 trang mạng khác nhau. Với phần mềm này, bạn chỉ cần nạp cụm từ "khoá" là gì, phần mềm sẽ xách đúng 50 ông chung một loại hồ sơ đó ra và bấm nút Chấp thuận chuyển duyệt hàng loạt tới sếp trên. 
+1. CÔNG CỤ LÀM GÌ?
+Khi có nhiều văn bản dự thảo đang trình bạn duyệt, công cụ tìm đúng các văn bản theo trích yếu, kiểm tra trạng thái và chuyển duyệt hàng loạt tới lãnh đạo nhận tiếp. Công cụ tự mở Microsoft Edge để bạn đăng nhập VNeID; không đóng cửa sổ Edge đó trong lúc công cụ chạy.
 
-2. CÁC BƯỚC THỰC HIỆN CƠ BẢN:
-Bước 1: Trình duyệt của bạn phải được đăng nhập phiên sẵn tài khoản của bạn trên trang nội bộ.
-Bước 2: Mở phần mềm Duyệt văn bản này lên.
-Bước 3: Gõ từ khoá "Trích yếu" chung của lô hồ sơ mà mọi người gửi lên. (Ví dụ: Từ khóa là "Dự Thảo 89").
-- Có thể nhập nhiều cụm từ, mỗi cụm từ trên một dòng. Phần mềm lấy các văn bản có trích yếu chứa ít nhất một cụm từ đã nhập.
-- Máy tính sẽ lên mạng, tự chạy bóc hết tất cả các Văn bản nào có dính chữ "Dự Thảo 89" đang nằm chờ xử lý mang về đây đếm thử cho bạn xem là có tổng cộng 50 cái.
-Bước 4: Bạn được quyền kéo thả chọn tên tài khoản Lãnh đạo cấp cao hơn (người nhận tiếp theo) để chuyển duyệt lên.
-Bước 5: Nhấp "Tiến hành Duyệt Tự Động".
-- Màn hình sẽ tự động bấm nhấp chuột liên thanh giải quyết lần lượt hồ sơ trong ít phút. Xử lý xong đâu đó sẽ hiện chữ màu xanh ra báo hiệu. Bạn có thể mở một file báo cáo cuối cùng (.CSV hoặc TXT) để xem hồ sơ nào bị lỗi hay 100% trơn tru.
+2. NÚT “?” CẠNH CÁC Ô
+Mỗi ô cần điền có nút “?”. Rê chuột lên để đọc nhanh, bấm vào để xem giải thích đầy đủ và ví dụ.
 
-3. NHẬT KÝ
-- Sau khi quét hoặc duyệt xong, khung Nhật ký hoạt động hiển thị đầu ra bằng UTF-8 để tiếng Việt không bị biến thành ký tự lạ.
-- File TXT/CSV trong thư mục nhat_ky cũng dùng UTF-8 tương thích Notepad và Excel trên Windows.
+3. CÁC BƯỚC THỰC HIỆN
+Bước 1: Mở công cụ Duyệt Dự Thảo từ launcher.
+Bước 2: Chọn Đơn vị / Profile nếu đã lưu trước đó để điền nhanh người trình và người nhận.
+Bước 3: Nhập Trích yếu có chứa, mỗi dòng một cụm từ. Văn bản có trích yếu chứa ít nhất một cụm sẽ được chọn.
+  Ví dụ: THÔNG BÁO KẾT QUẢ XÁC NHẬN ĐĂNG KÝ ĐẤT ĐAI - LÊ VŨ
+Bước 4: Nhập Người trình duyệt, là người đang được trình (thường là chính tài khoản của bạn), đúng họ tên như HPNet hiển thị. Chỉ văn bản có trạng thái “Đang trình [tên này] duyệt” mới được chọn.
+Bước 5: Nhập Người nhận chuyển tiếp, là lãnh đạo nhận văn bản sau khi bạn duyệt, gõ đúng họ tên như trong danh sách người nhận trên HPNet. Công cụ chỉ chọn khi khớp chính xác.
+Bước 6: Bấm “Bước 1: Kiểm tra văn bản”. Đăng nhập VNeID trong Edge nếu được hỏi. Bước này chỉ quét toàn bộ các trang và đếm văn bản khớp, không chuyển duyệt.
+Bước 7: Đọc danh sách khớp trong nhật ký. Nếu đúng, bấm “Bước 2: Chuyển duyệt …”. Công cụ hỏi xác nhận số lượng trước khi chuyển.
+Bước 8: Sau khi xong, mở thư mục nhật ký để xem văn bản nào thành công, bị bỏ qua hoặc lỗi và lý do.
+
+Bấm “Lưu Profile” để lưu người trình duyệt và người nhận chuyển tiếp cho lần sau. Bấm “Dừng tác vụ” nếu cần dừng an toàn.
+
+4. NHẬT KÝ VÀ DỮ LIỆU
+- Khung Nhật ký phiên chạy hiển thị đầu ra bằng UTF-8 để tiếng Việt không bị lỗi font.
+- File TXT/CSV trong thư mục nhat_ky dùng UTF-8, mở được bằng Notepad và Excel.
+- Cấu hình, profile và phiên đăng nhập được lưu trong %LOCALAPPDATA%\HPNet VBDLIS AIO Tool\Duyet. Không gửi thư mục này cho người khác vì có thể chứa phiên đăng nhập.

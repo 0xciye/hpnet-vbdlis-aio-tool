@@ -601,6 +601,48 @@ async function chooseOutputDir(root, limit, name) {
   }
 }
 
+function titleFolderName(label) {
+  // One folder per trích yếu: keep the user's text, only make it a safe Windows name.
+  let name = Array.from(String(label ?? "").normalize("NFC")
+    .replace(/[ -<>:"/\|?*]/gu, "_").replace(/s+/gu, " ").trim())
+    .slice(0, 120).join("").replace(/[. ]+$/u, "").trim();
+  if (!name) name = "Trich_yeu";
+  if (/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/iu.test(name.split(".", 1)[0])) name = `_${name}`;
+  return name;
+}
+
+function buildTitleFolderPlan(config, filters, outputDir) {
+  const mode = String(config.titleFolderMode ?? "single").normalize("NFC").trim().toLowerCase();
+  if (!["single", "by_title", "custom"].includes(mode)) throw new Error("Cách lưu thư mục không hợp lệ.");
+  if (mode === "single") return { mode, targets: [] };
+  if (filters.documentScope !== "filtered" || !filters.titleEnabled) {
+    throw new Error("Lưu theo từng trích yếu cần chọn phạm vi Theo bộ lọc và bật bộ lọc trích yếu.");
+  }
+  const customDirs = new Map();
+  const savedDirs = config.titleFolders && typeof config.titleFolders === "object" ? config.titleFolders : {};
+  for (const [title, dir] of Object.entries(savedDirs)) {
+    const text = String(dir ?? "").trim();
+    if (!text) continue;
+    if (!path.isAbsolute(text)) throw new Error(`Thư mục riêng của trích yếu «${title}» phải là đường dẫn đầy đủ.`);
+    customDirs.set(normalizeTitle(title), path.resolve(text));
+  }
+  const targets = [];
+  const seen = new Set();
+  for (const raw of parseTextValues(config.allowedTitles)) {
+    const query = normalizeTitle(raw);
+    if (!query || seen.has(query)) continue;
+    seen.add(query);
+    const customDir = mode === "custom" ? customDirs.get(query) : undefined;
+    targets.push({ query, label: raw, dir: customDir || path.join(outputDir, titleFolderName(raw)), custom: Boolean(customDir) });
+  }
+  return { mode, targets };
+}
+
+function titleTargetFor(entry, plan) {
+  // A document matching several trích yếu goes to the first one in the user's list.
+  return plan.targets.find((target) => entry.normalizedTitle.includes(target.query)) ?? null;
+}
+
 async function writePdfAtomic(destination, buffer) {
   const tempPath = `${destination}.part`;
   let tempCreated = false;
@@ -681,6 +723,31 @@ async function runSelfTest() {
     await saveNameCollision(second, "c.pdf", Buffer.from("%PDF-d"));
     check.notStrictEqual(await chooseOutputDir(namedRoot, 2, "e.pdf"), second);
   } finally { await fsp.rm(batchRoot, { recursive: true, force: true }); }
+
+  {
+    const check = require("assert");
+    const parent = path.join(require("os").tmpdir(), "TBXN");
+    const titles = ["Thông báo xác nhận - Đức Tân", "TB: Lê Vũ / Mao Điền", "CON", "Kế hoạch."];
+    const titleFilters = buildFilters({ titleFilterEnabled: true, allowedTitles: titles, readFilter: "all" });
+    const byTitle = buildTitleFolderPlan({ titleFolderMode: "by_title", allowedTitles: titles }, titleFilters, parent);
+    check.deepStrictEqual(byTitle.targets.map((t) => path.basename(t.dir)), ["Thông báo xác nhận - Đức Tân", "TB_ Lê Vũ _ Mao Điền", "_CON", "Kế hoạch"]);
+    check.ok(byTitle.targets.every((t) => path.dirname(t.dir) === parent));
+    const entry = buildDocumentRecord({ TrichYeu: "THÔNG BÁO XÁC NHẬN – Đức Tân thôn 1" }, 1);
+    check.strictEqual(titleTargetFor(entry, byTitle).label, titles[0]);
+    const own = path.join(require("os").tmpdir(), "Riêng A");
+    const custom = buildTitleFolderPlan({ titleFolderMode: "custom", allowedTitles: titles, titleFolders: { "thông báo xác nhận - đức tân": own } }, titleFilters, parent);
+    check.strictEqual(custom.targets[0].dir, own);
+    check.strictEqual(custom.targets[1].dir, path.join(parent, "TB_ Lê Vũ _ Mao Điền"));
+    check.strictEqual(buildTitleFolderPlan({}, titleFilters, parent).mode, "single");
+    check.throws(() => buildTitleFolderPlan({ titleFolderMode: "by_title" }, buildFilters({ documentScope: "all_visible" }), parent), /bộ lọc trích yếu/);
+    check.throws(() => buildTitleFolderPlan({ titleFolderMode: "custom", allowedTitles: titles, titleFolders: { [titles[0]]: "tuong-doi" } }, titleFilters, parent), /đường dẫn đầy đủ/);
+    const splitRoot = await fsp.mkdtemp(path.join(require("os").tmpdir(), "hpnet-title-"));
+    try {
+      const folder = path.join(splitRoot, titleFolderName(titles[0]));
+      await fsp.mkdir(folder);
+      check.strictEqual(path.basename(await chooseOutputDir(folder, 50, "a.pdf")), "Thông báo xác nhận - Đức Tân_001");
+    } finally { await fsp.rm(splitRoot, { recursive: true, force: true }); }
+  }
 
   const pattern = buildValidPdfNamePattern("10930");
   const accepted = [
@@ -931,7 +998,7 @@ async function runSelfTest() {
   } finally {
     await fsp.rm(duplicateTestRoot, { recursive: true, force: true });
   }
-  console.log("NODE_SELF_TEST_OK: bộ lọc, 80 số thông báo, phân trang tổng hợp lệ/thiếu tổng/tổng thay đổi, khử dòng lặp, Unicode, an toàn tên file và xử lý trùng tên");
+  console.log("NODE_SELF_TEST_OK: thư mục theo trích yếu, bộ lọc, 80 số thông báo, phân trang tổng hợp lệ/thiếu tổng/tổng thay đổi, khử dòng lặp, Unicode, an toàn tên file và xử lý trùng tên");
 }
 
 async function ensureLoggedIn(page, context, log) {
@@ -982,7 +1049,9 @@ async function main({ configPath = process.argv[2], chromium: suppliedChromium }
   await fsp.mkdir(outputDir, { recursive: true });
   const splitLimit = config.splitFolderEnabled === true ? Number(config.splitFolderLimit) : 0;
   if (config.splitFolderEnabled === true && (!Number.isSafeInteger(splitLimit) || splitLimit < 1)) throw new Error("Số PDF mỗi thư mục phải là số nguyên lớn hơn 0.");
-  const fileOutputDir = (name) => chooseOutputDir(outputDir, splitLimit, name);
+  const folderPlan = buildTitleFolderPlan(config, filters, outputDir);
+  for (const target of folderPlan.targets) await fsp.mkdir(target.dir, { recursive: true });
+  const titleCounts = new Map(folderPlan.targets.map((target) => [target, 0]));
   const runStamp = `${timestamp()}_${crypto.randomBytes(3).toString("hex")}`;
   const logPath = path.join(outputDir, `NHAT_KY_TAI_PDF_${runStamp}.txt`);
   const csvLogPath = path.join(outputDir, `NHAT_KY_TAI_PDF_${runStamp}.csv`);
@@ -1040,6 +1109,11 @@ async function main({ configPath = process.argv[2], chromium: suppliedChromium }
     if (filters.titleEnabled) log(`Trích yếu chứa một trong ${filters.titles.size} nội dung: ${[...filters.titles].join(" | ")}`);
     if (filters.notificationEnabled) log(`Số thông báo yêu cầu (${targetNumberList.length}): ${targetNumberList.join(", ")}`);
     if (filters.symbolEnabled) log(`Ký hiệu VB chính xác (${filters.symbols.size}): ${[...filters.symbols].join(", ")}`);
+    if (folderPlan.mode === "single") log(`Lưu tất cả PDF vào: ${outputDir}`);
+    else {
+      log(`Lưu theo từng trích yếu (${folderPlan.targets.length} thư mục)${splitLimit ? `; mỗi thư mục chia nhỏ tối đa ${splitLimit} PDF` : ""}:`);
+      for (const target of folderPlan.targets) log(`  «${target.label}» -> ${target.dir}${target.custom ? " (thư mục riêng)" : ""}`);
+    }
     if (filters.dateEnabled) log(`Ngày văn bản: ${filters.dateMode === "exact" ? filters.startDate.iso : `${filters.startDate.iso} đến ${filters.endDate.iso}`} (tính cả hai đầu).`);
 
     const scan = await scanDocumentPages(async (startIndex, requestedSize) => {
@@ -1103,6 +1177,9 @@ async function main({ configPath = process.argv[2], chromium: suppliedChromium }
       const notificationNumber = entry.notificationNumber;
       const documentId = record.VanbanDiId || record.vanbandiid || record.Id;
       const label = `${record.SoVanBan || record.SoVanban || record.OrderIndex || "?"}/${record.Name || ""}`;
+      const titleTarget = titleTargetFor(entry, folderPlan);
+      const entryRoot = titleTarget ? titleTarget.dir : outputDir;
+      const fileOutputDir = (name) => chooseOutputDir(entryRoot, splitLimit, name);
       if (!documentId) {
         errors += 1;
         log(`[BỎ QUA] ${label}: không có mã nội bộ VanbanDiId.`);
@@ -1204,9 +1281,9 @@ async function main({ configPath = process.argv[2], chromium: suppliedChromium }
             let collisionDir = activeOutputDir;
             if (splitLimit) {
               collisionDir = null;
-              const folders = [outputDir, ...(await fsp.readdir(outputDir, { withFileTypes: true }))
-                .filter(item => item.isDirectory() && !item.isSymbolicLink() && isSplitFolderName(item.name, outputDir))
-                .map(item => path.join(outputDir, item.name))];
+              const folders = [entryRoot, ...(await fsp.readdir(entryRoot, { withFileTypes: true }))
+                .filter(item => item.isDirectory() && !item.isSymbolicLink() && isSplitFolderName(item.name, entryRoot))
+                .map(item => path.join(entryRoot, item.name))];
               for (const folder of folders) {
                 const duplicates = path.join(folder, "Trùng");
                 if (!fs.existsSync(duplicates)) continue;
@@ -1239,6 +1316,7 @@ async function main({ configPath = process.argv[2], chromium: suppliedChromium }
 
           await writePdfAtomic(destination, buffer);
           downloaded += 1;
+          if (titleTarget) titleCounts.set(titleTarget, titleCounts.get(titleTarget) + 1);
           if (notificationNumber !== null) downloadedNumbers.add(notificationNumber);
           log(`[ĐÃ TẢI] ${notificationNumber ?? "?"}: ${safeName} -> ${destination}`);
           addResult([notificationNumber ?? "", label, entry.pageNumber, safeName, destination, "ĐÃ TẢI", ""]);
@@ -1273,6 +1351,7 @@ async function main({ configPath = process.argv[2], chromium: suppliedChromium }
       log(`Số có lỗi tải/xử lý: ${errorNumbers.size}${errorNumbers.size ? ` (${[...errorNumbers].sort((a, b) => a - b).join(", ")})` : ""}`);
     }
     log(`PDF tải mới: ${downloaded}`);
+    for (const [target, count] of titleCounts) log(`  «${target.label}»: ${count} PDF tải mới -> ${target.dir}`);
     log(`PDF đã tồn tại giống hệt: ${existed}`);
     log(`PDF trùng tên khác nội dung đã lưu vào thư mục Trùng với hậu tố: ${renamedDuplicates}`);
     log(`Văn bản không có file khớp quy tắc tên đã chọn: ${badFormat}`);
@@ -1302,6 +1381,7 @@ module.exports = {
   buildValidPdfNamePattern, normalizeDocumentScope, parseFileSuffixes, buildFileNamePolicy, validateWindowsFileName,
   matchPdfFileName, deduplicateCandidates, buildFilters, buildDocumentRecord, recordFilterReasons, recordMatchesFilters,
   scanDocumentPages, classifyEntries, auditRows, csvCell, safeOutputPath, writePdfAtomic, main,
+  titleFolderName, buildTitleFolderPlan, titleTargetFor, chooseOutputDir,
 };
 
 if (require.main === module) {
