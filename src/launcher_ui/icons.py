@@ -24,7 +24,7 @@ PATHS = {
 
 
 @lru_cache(maxsize=64)
-def icon(name, color="#2458C5"):
+def icon(name, color="#0F1115"):
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{PATHS[name]}</svg>'
     renderer=QSvgRenderer(QByteArray(svg.encode())); result=QIcon()
     for size in (24,32,48,64,96):

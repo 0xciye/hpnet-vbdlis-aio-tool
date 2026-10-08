@@ -1,4 +1,6 @@
 """Presentation only: retain existing inputs, models, callbacks and workflow state."""
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
@@ -9,19 +11,19 @@ from .paths import resource
 from launcher_ui.components import polish_window
 
 COLORS = {
-    'canvas': '#F5F7FB', 'surface': '#FFFFFF', 'text': '#172B42',
-    'muted': '#53657A', 'primary': '#2458C5', 'hover': '#1948A8',
-    'tint': '#EAF0FD', 'border': '#BCCBDF', 'subtle': '#DCE4EF',
+    'canvas': '#F6F7F9', 'surface': '#FFFFFF', 'text': '#0F1115',
+    'muted': '#5C6370', 'primary': '#0F1115', 'hover': '#2A2E36',
+    'tint': '#EEF0F3', 'border': '#D4D8DF', 'subtle': '#E7E9EE',
 }
 
 DARK_COLORS = {
-    'canvas': '#202124', 'surface': '#2B2D31', 'text': '#F2F4F7',
-    'muted': '#B8C0CC', 'primary': '#76A7FF', 'hover': '#9ABFFF',
-    'tint': '#263E73', 'border': '#4A505A', 'subtle': '#3F454F',
+    'canvas': '#111214', 'surface': '#18191C', 'text': '#F2F3F5',
+    'muted': '#A3A8B2', 'primary': '#F2F3F5', 'hover': '#D9DCE1',
+    'tint': '#26282D', 'border': '#2E3035', 'subtle': '#25272B',
 }
 
 STYLE = """
-QWidget { font-family: 'Segoe UI'; font-size: 10pt; color: @text; }
+QWidget { font-family: 'Be Vietnam Pro'; font-size: 9.5pt; color: @text; }
 QMainWindow { background: @canvas; }
 QLabel { background: transparent; border: none; }
 QLabel#heading { font-size: 19pt; font-weight: 700; color: @text; }
@@ -29,7 +31,7 @@ QLabel#windowHeading { font-size: 23pt; font-weight: 700; }
 QLabel#hint { color: @muted; background: @tint; border-radius: 7px; padding: 10px 12px; }
 QLabel#sectionHeading { font-size: 10pt; font-weight: 700; color: @primary; padding-top: 14px; padding-bottom: 6px; }
 QLabel#muted, QLabel#stepCounter { color: @muted; }
-QLabel#templatePreview { background: #E8EEF7; border: 1px solid @border; border-radius: 8px; padding: 8px; }
+QLabel#templatePreview { background: #F1F2F5; border: 1px solid @border; border-radius: 8px; padding: 8px; }
 QLabel#sideTitle { font-size: 9pt; font-weight: 700; color: @muted; padding: 8px 10px; }
 QFrame#stepPanel { background: @surface; border: 1px solid @subtle; border-radius: 10px; }
 QStackedWidget { background: @surface; border: 1px solid @subtle; border-radius: 10px; }
@@ -38,12 +40,12 @@ QScrollArea { background: @surface; border: none; }
 QScrollArea > QWidget > QWidget { background: @surface; }
 QLineEdit, QSpinBox, QDateEdit, QComboBox, QPlainTextEdit {
  background: @surface; color: @text; border: 2px solid @border; border-radius: 6px;
- padding: 7px 10px; min-height: 24px; selection-background-color: @primary; selection-color: white;
+ padding: 7px 10px; min-height: 24px; selection-background-color: @primary; selection-color: #FFFFFF;
 }
-QLineEdit:hover, QSpinBox:hover, QDateEdit:hover, QComboBox:hover { border-color: #809ABF; }
+QLineEdit:hover, QSpinBox:hover, QDateEdit:hover, QComboBox:hover { border-color: #A9AFB9; }
 QLineEdit:focus, QSpinBox:focus, QDateEdit:focus, QComboBox:focus, QPlainTextEdit:focus { border-color: @primary; }
-QLineEdit:disabled, QSpinBox:disabled, QDateEdit:disabled, QComboBox:disabled { color: #6B7788; background: #EEF2F7; border-color: @subtle; }
-QLineEdit:read-only, QPlainTextEdit:read-only { background: #F8FAFD; }
+QLineEdit:disabled, QSpinBox:disabled, QDateEdit:disabled, QComboBox:disabled { color: #8A909B; background: #F1F2F4; border-color: @subtle; }
+QLineEdit:read-only, QPlainTextEdit:read-only { background: #FAFBFC; }
 QComboBox { padding-right: 36px; }
 QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 30px; border: none; background: transparent; }
 QComboBox::down-arrow { image: url('@down'); width: 16px; height: 16px; }
@@ -58,43 +60,43 @@ QSpinBox::up-arrow { image: url('@up'); width: 12px; height: 12px; }
 QSpinBox::down-arrow { image: url('@down'); width: 12px; height: 12px; }
 QPushButton { background: @surface; color: @text; border: 2px solid @subtle; border-radius: 7px;
  padding: 9px 14px; min-height: 22px; font-weight: 600; }
-QPushButton:hover { background: @tint; border-color: #A6BBDD; color: @primary; }
-QPushButton:pressed { background: #DCE6FC; }
+QPushButton:hover { background: @tint; border-color: #C3C8D1; color: @primary; }
+QPushButton:pressed { background: #E4E7EC; }
 QPushButton:focus { border-color: @primary; }
-QPushButton#primary { background: @primary; color: white; border-color: @primary; }
+QPushButton#primary { background: @primary; color: #FFFFFF; border-color: @primary; }
 QPushButton#primary:hover { background: @hover; border-color: @hover; }
 QPushButton#primary:focus { border-color: @text; }
-QPushButton#primary:pressed { background: #153B88; }
-QPushButton:disabled, QPushButton#primary:disabled { color: #6B7788; background: #EEF2F7; border-color: @subtle; }
+QPushButton#primary:pressed { background: #000000; }
+QPushButton:disabled, QPushButton#primary:disabled { color: #8A909B; background: #F1F2F4; border-color: @subtle; }
 QListWidget#steps { background: @surface; color: @text; border: 2px solid transparent; border-radius: 7px; padding: 4px; outline: 0; }
 QListWidget#steps:focus { border-color: @primary; }
 QListWidget#steps::item { padding: 12px 10px; border: none; border-left: 3px solid transparent; border-radius: 5px; }
-QListWidget#steps::item:hover { background: #F1F5FC; }
+QListWidget#steps::item:hover { background: #F4F5F7; }
 QListWidget#steps::item:selected { background: @tint; color: @primary; border-left-color: @primary; }
-QListWidget#steps:disabled { color: #6B7788; background: #F8FAFD; }
-QTableWidget { background: @surface; color: @text; alternate-background-color: #F5F8FC;
+QListWidget#steps:disabled { color: #8A909B; background: #FAFBFC; }
+QTableWidget { background: @surface; color: @text; alternate-background-color: #F8F9FA;
  border: 1px solid @subtle; gridline-color: @subtle; selection-background-color: @tint; selection-color: @text; }
 QTableWidget:focus { border: 1px solid @primary; }
-QHeaderView::section { background: #EDF2F9; color: @text; font-weight: 600; padding: 10px 8px;
+QHeaderView::section { background: #F3F4F6; color: @text; font-weight: 600; padding: 10px 8px;
  border: none; border-bottom: 1px solid @border; border-right: 1px solid @subtle; }
-QTableCornerButton::section { background: #EDF2F9; border: none; }
+QTableCornerButton::section { background: #F3F4F6; border: none; }
 QProgressBar { border: 1px solid @border; border-radius: 6px; background: @surface; color: @text; text-align: center; min-height: 30px; }
-QProgressBar::chunk { background: #BED1F6; border-radius: 5px; }
+QProgressBar::chunk { background: #C9CDD4; border-radius: 5px; }
 QCheckBox { spacing: 9px; padding: 7px 0; }
-QCheckBox::indicator { width: 18px; height: 18px; border: 2px solid #809ABF; border-radius: 4px; background: @surface; }
+QCheckBox::indicator { width: 18px; height: 18px; border: 2px solid #A9AFB9; border-radius: 4px; background: @surface; }
 QCheckBox::indicator:checked { background: @primary; border-color: @primary; image: url('@check'); }
 QCheckBox::indicator:focus { border-color: @text; }
-QCheckBox::indicator:disabled { border-color: @border; background: #EEF2F7; }
-QCheckBox:disabled { color: #6B7788; }
+QCheckBox::indicator:disabled { border-color: @border; background: #F1F2F4; }
+QCheckBox:disabled { color: #8A909B; }
 QStatusBar { background: @surface; color: @muted; border-top: 1px solid @subtle; padding: 4px 16px; }
-QScrollBar:vertical { width: 12px; background: #F5F7FB; border: none; }
-QScrollBar::handle:vertical { background: #B3C2D6; border-radius: 5px; min-height: 32px; }
-QScrollBar::handle:vertical:hover { background: #8B9FB9; }
+QScrollBar:vertical { width: 12px; background: #F6F7F9; border: none; }
+QScrollBar::handle:vertical { background: #CDD1D8; border-radius: 5px; min-height: 32px; }
+QScrollBar::handle:vertical:hover { background: #B4B9C2; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QScrollBar:horizontal { height: 12px; background: #F5F7FB; border: none; }
-QScrollBar::handle:horizontal { background: #B3C2D6; border-radius: 5px; min-width: 32px; }
+QScrollBar:horizontal { height: 12px; background: #F6F7F9; border: none; }
+QScrollBar::handle:horizontal { background: #CDD1D8; border-radius: 5px; min-width: 32px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
-QToolTip { background: @text; color: white; border: none; padding: 6px; }
+QToolTip { background: @text; color: #FFFFFF; border: none; padding: 6px; }
 """
 for key, value in COLORS.items():
     STYLE = STYLE.replace('@'+key, value)
@@ -107,21 +109,23 @@ def style_for_mode(dark: bool) -> str:
     if not dark:
         return STYLE
     replacements = {
-        '#F5F7FB': DARK_COLORS['canvas'], '#FFFFFF': DARK_COLORS['surface'],
-        '#172B42': DARK_COLORS['text'], '#53657A': DARK_COLORS['muted'],
-        '#2458C5': DARK_COLORS['primary'], '#1948A8': DARK_COLORS['hover'],
-        '#EAF0FD': DARK_COLORS['tint'], '#BCCBDF': DARK_COLORS['border'],
-        '#DCE4EF': DARK_COLORS['subtle'], '#E8EEF7': '#30343B',
-        '#EDF2F9': '#353A43', '#F5F8FC': '#303338', '#F1F5FC': '#303338',
-        '#EEF2F7': '#303338', '#F8FAFD': '#303338', '#B3C2D6': '#667080',
-        '#8B9FB9': '#8C98AA', '#809ABF': '#7E8794', '#A6BBDD': '#527FC2',
-        '#DCE6FC': '#344A78', '#153B88': '#4F82D7', '#6B7788': '#AAB3C0',
-        '#BED1F6': '#4A72BA',
+        '#F6F7F9': DARK_COLORS['canvas'], '#FFFFFF': DARK_COLORS['surface'],
+        '#0F1115': DARK_COLORS['text'], '#5C6370': DARK_COLORS['muted'],
+        '#0F1115': DARK_COLORS['primary'], '#2A2E36': DARK_COLORS['hover'],
+        '#EEF0F3': DARK_COLORS['tint'], '#D4D8DF': DARK_COLORS['border'],
+        '#E7E9EE': DARK_COLORS['subtle'], '#F1F2F5': '#1F2024',
+        '#F3F4F6': '#1D1F23', '#F8F9FA': '#1D1F23', '#F4F5F7': '#1D1F23',
+        '#F1F2F4': '#1D1F23', '#FAFBFC': '#1D1F23', '#CDD1D8': '#3A3D44',
+        '#B4B9C2': '#50545C', '#A9AFB9': '#50545C', '#C3C8D1': '#50545C',
+        '#E4E7EC': '#2E3036', '#000000': '#BFC3CA', '#8A909B': '#6F7480',
+        '#C9CDD4': '#3A3D44',
     }
     result = STYLE
     for light, value in replacements.items():
         result = result.replace(light, value)
-    return result
+    # The light check mark is white; on the light dark-mode accent it needs ink.
+    dark_check = Path(__file__).resolve().parents[2] / 'launcher_ui' / 'assets' / 'check_dark.svg'
+    return result.replace(resource('assets/ui-check.svg').as_posix(), dark_check.as_posix())
 
 
 def light_palette():
@@ -133,11 +137,11 @@ def palette_for_mode(dark: bool):
     palette = QPalette()
     for role, color in (
         (QPalette.Window, colors['canvas']), (QPalette.Base, colors['surface']),
-        (QPalette.AlternateBase, '#303338' if dark else '#F5F8FC'), (QPalette.Text, colors['text']),
+        (QPalette.AlternateBase, '#1D1F23' if dark else '#F8F9FA'), (QPalette.Text, colors['text']),
         (QPalette.WindowText, colors['text']), (QPalette.Button, colors['surface']),
         (QPalette.ButtonText, colors['text']), (QPalette.Highlight, colors['primary']),
-        (QPalette.HighlightedText, '#FFFFFF'), (QPalette.PlaceholderText, colors['muted']),
-        (QPalette.ToolTipBase, colors['text']), (QPalette.ToolTipText, '#FFFFFF'),
+        (QPalette.HighlightedText, colors['surface'] if dark else '#FFFFFF'), (QPalette.PlaceholderText, colors['muted']),
+        (QPalette.ToolTipBase, colors['text']), (QPalette.ToolTipText, colors['surface'] if dark else '#FFFFFF'),
     ):
         palette.setColor(role, QColor(color))
     return palette
@@ -202,7 +206,7 @@ def apply_presentation(window):
         popup = view.window()
         popup.setPalette(window.palette())
         popup.setObjectName('noticeComboPopup')
-        popup.setStyleSheet(f"QFrame#noticeComboPopup {{ background: {'#2B2D31' if dark else '#FFFFFF'}; color: {'#F2F4F7' if dark else '#172B42'}; border: 1px solid {'#4A505A' if dark else '#BCCBDF'}; }}")
+        popup.setStyleSheet(f"QFrame#noticeComboPopup {{ background: {'#18191C' if dark else '#FFFFFF'}; color: {'#F2F3F5' if dark else '#0F1115'}; border: 1px solid {'#2E3035' if dark else '#D4D8DF'}; }}")
         combo.setFocusPolicy(Qt.StrongFocus)
         combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         combo.setMinimumContentsLength(18)
@@ -274,6 +278,8 @@ def apply_presentation(window):
 
 def apply_theme(window, dark: bool) -> None:
     """Refresh colors for an already-created notice window without rebuilding it."""
+    from launcher_ui.theme import ensure_fonts
+    ensure_fonts()
     window.setPalette(palette_for_mode(dark))
     window.setStyleSheet(style_for_mode(dark))
     for combo in window.findChildren(QComboBox):
@@ -281,5 +287,5 @@ def apply_theme(window, dark: bool) -> None:
         popup = view.window() if view is not None else None
         if popup is not None:
             popup.setPalette(window.palette())
-            popup.setStyleSheet(f"QFrame#noticeComboPopup {{ background: {'#2B2D31' if dark else '#FFFFFF'}; color: {'#F2F4F7' if dark else '#172B42'}; border: 1px solid {'#4A505A' if dark else '#BCCBDF'}; }}")
+            popup.setStyleSheet(f"QFrame#noticeComboPopup {{ background: {'#18191C' if dark else '#FFFFFF'}; color: {'#F2F3F5' if dark else '#0F1115'}; border: 1px solid {'#2E3035' if dark else '#D4D8DF'}; }}")
     window.style().unpolish(window); window.style().polish(window); window.update()

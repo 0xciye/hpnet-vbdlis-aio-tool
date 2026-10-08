@@ -62,6 +62,8 @@ def window_stylesheet() -> str:
 def configure_window_appearance(window) -> None:
     """Style the builder window for the active mode (launcher or standalone)."""
     dark = is_dark()
+    from launcher_ui.theme import ensure_fonts
+    ensure_fonts()
     window.setPalette(shared_palette(dark))
     window.setStyleSheet(window_stylesheet())
     window.setWindowIcon(QIcon(str(resource_path("resources/app_icon.ico"))))

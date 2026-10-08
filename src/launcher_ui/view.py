@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QWidget,QFrame,QLabel,QPushButton,QLineEdit,QVBox
     QGridLayout,QScrollArea,QStackedWidget,QButtonGroup,QSizePolicy,QApplication,QLayout,QComboBox,
     QGraphicsDropShadowEffect,QProgressBar)
 from .icons import icon
+from .theme import colors_for_mode
 from .help_page import HelpPage
 
 TOOLS = (
@@ -82,11 +83,12 @@ class ToolCard(QPushButton):
         self.setCursor(Qt.PointingHandCursor); self.setAccessibleName(f"Mở {title}")
         self.setAccessibleDescription(description); self.setToolTip(f"Bấm vào thẻ để mở {title} trong cửa sổ riêng")
         self.setProperty("cardState","idle")
-        self.shadow=QGraphicsDropShadowEffect(self); self.shadow.setBlurRadius(12); self.shadow.setOffset(0,3)
-        self.shadow.setColor(QColor(23,43,66,22)); self.setGraphicsEffect(self.shadow)
+        self.shadow=QGraphicsDropShadowEffect(self); self.shadow.setBlurRadius(2); self.shadow.setOffset(0,1)
+        self.shadow.setColor(QColor(15,17,21,14)); self.setGraphicsEffect(self.shadow)
         self.feedback_timer=QTimer(self); self.feedback_timer.setSingleShot(True); self.feedback_timer.timeout.connect(self.reset_feedback)
-        box=QVBoxLayout(self); box.setContentsMargins(20,20,20,16); box.setSpacing(11)
-        row=QHBoxLayout(); self.symbol=QLabel(); self.symbol.setPixmap(icon(key).pixmap(32,32)); self.symbol.setFixedSize(36,36)
+        box=QVBoxLayout(self); box.setContentsMargins(20,20,20,16); box.setSpacing(10)
+        row=QHBoxLayout(); self.symbol=QLabel(); self.symbol.setObjectName("toolIcon"); self.symbol.setFixedSize(40,40)
+        self.symbol.setAlignment(Qt.AlignCenter)
         self.symbol.setAttribute(Qt.WA_TransparentForMouseEvents)
         row.addWidget(self.symbol); row.addStretch(); self.badge=label(category,"badge"); row.addWidget(self.badge); box.addLayout(row)
         self.title_label=label(title,"cardTitle"); box.addWidget(self.title_label)
@@ -94,11 +96,17 @@ class ToolCard(QPushButton):
         footer=QHBoxLayout(); footer.setSpacing(8)
         self.progress=QProgressBar(); self.progress.setObjectName("cardProgress"); self.progress.setRange(0,0); self.progress.setFixedSize(54,6); self.progress.hide()
         self.status=label("","cardStatus"); self.status.hide(); footer.addWidget(self.progress); footer.addWidget(self.status); footer.addStretch(1)
-        self.arrow=QLabel(); self.arrow.setPixmap(icon("arrow","#2458C5").pixmap(18,18)); self.arrow.setFixedSize(20,20); self.arrow.hide(); footer.addWidget(self.arrow)
+        self.arrow=QLabel(); self.arrow.setFixedSize(20,20); self.arrow.hide(); footer.addWidget(self.arrow)
         box.addLayout(footer)
         for child in (self.badge,self.title_label,self.description_label,self.progress,self.status,self.arrow):
             child.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.clicked.connect(self.start_launch)
+        self.apply_icon_theme(False)
+
+    def apply_icon_theme(self,dark):
+        colors=colors_for_mode(dark)
+        self.symbol.setPixmap(icon(self.key,colors["text"]).pixmap(22,22))
+        self.arrow.setPixmap(icon("arrow",colors["text"]).pixmap(18,18))
 
     def refresh_style(self):
         self.style().unpolish(self); self.style().polish(self); self.update()
@@ -106,9 +114,9 @@ class ToolCard(QPushButton):
     def set_hovered(self,value):
         self.hovered=value; self.setProperty("hovered",value)
         if value:
-            self.shadow.setBlurRadius(24); self.shadow.setOffset(0,6); self.shadow.setColor(QColor(36,88,197,62))
+            self.shadow.setBlurRadius(28); self.shadow.setOffset(0,8); self.shadow.setColor(QColor(15,17,21,30))
         else:
-            self.shadow.setBlurRadius(12); self.shadow.setOffset(0,3); self.shadow.setColor(QColor(23,43,66,22))
+            self.shadow.setBlurRadius(2); self.shadow.setOffset(0,1); self.shadow.setColor(QColor(15,17,21,14))
         self.arrow.setVisible((value or self.hasFocus()) and not self.busy)
         self.refresh_style()
 
@@ -174,10 +182,15 @@ class LauncherView(QWidget):
         outer=QVBoxLayout(self); outer.setContentsMargins(0,0,0,0); outer.setSpacing(0)
         self.nav_group=QButtonGroup(self); self.nav_buttons={}
         header=QFrame(); header.setObjectName("appHeader")
-        header_box=QHBoxLayout(header); header_box.setContentsMargins(22,12,18,12); header_box.setSpacing(12)
+        header_box=QHBoxLayout(header); header_box.setContentsMargins(24,10,20,10); header_box.setSpacing(10)
+        tile=QLabel("H"); tile.setObjectName("brandTile"); tile.setFixedSize(28,28); tile.setAlignment(Qt.AlignCenter); header_box.addWidget(tile)
         brand=QLabel("HPNET Tools"); brand.setObjectName("brandMark"); header_box.addWidget(brand)
         caption=QLabel("Trung tâm tác nghiệp hồ sơ"); caption.setObjectName("brandCaption"); header_box.addWidget(caption)
         header_box.addStretch(1)
+        header_box.addWidget(label("Giao diện", "muted")); self.theme_combo=QComboBox(); self.theme_combo.addItems(["Sáng", "Tối"])
+        self.theme_combo.setCurrentIndex(1 if hub.dark_mode else 0); self.theme_combo.setFixedWidth(96); self.theme_combo.setAccessibleName("Chọn giao diện Sáng hoặc Tối")
+        self.theme_combo.currentIndexChanged.connect(lambda index: hub.set_theme_mode("dark" if index == 1 else "light")); header_box.addWidget(self.theme_combo)
+        divider=QFrame(); divider.setObjectName("headerDivider"); divider.setFixedSize(1,22); header_box.addWidget(divider)
         self.header_license = QPushButton("Bản quyền"); self.header_license.setObjectName("headerLicense")
         self.header_license.setCursor(Qt.PointingHandCursor); self.header_license.setAccessibleName("Bản quyền")
         self.header_license.clicked.connect(hub.show_license_dialog); header_box.addWidget(self.header_license)
@@ -193,29 +206,24 @@ class LauncherView(QWidget):
         self.license_warning_hide.setCursor(Qt.PointingHandCursor); self.license_warning_hide.clicked.connect(self.dismiss_license_warning)
         warning_box.addWidget(self.license_warning_hide); self.license_warning.hide(); outer.addWidget(self.license_warning)
         self.pages=QStackedWidget(); outer.addWidget(self.pages,1)
-        self.tools_page=QWidget(); page=QVBoxLayout(self.tools_page); page.setContentsMargins(30,26,30,22); page.setSpacing(14)
-        theme_row=QHBoxLayout(); theme_row.setContentsMargins(0,0,0,0)
-        theme_row.addWidget(label("Giao diện", "muted")); self.theme_combo=QComboBox(); self.theme_combo.addItems(["Sáng", "Tối"])
-        self.theme_combo.setCurrentIndex(1 if hub.dark_mode else 0); self.theme_combo.setFixedWidth(104); self.theme_combo.setAccessibleName("Chọn giao diện Sáng hoặc Tối")
-        self.theme_combo.currentIndexChanged.connect(lambda index: hub.set_theme_mode("dark" if index == 1 else "light")); theme_row.addWidget(self.theme_combo); theme_row.addStretch(1); page.addLayout(theme_row)
-        self.eyebrow=label("BỘ CÔNG CỤ XỬ LÝ HỒ SƠ","eyebrow"); page.addWidget(self.eyebrow)
+        self.tools_page=QWidget(); page=QVBoxLayout(self.tools_page); page.setContentsMargins(32,28,32,20); page.setSpacing(12)
         self.heading=label("Chọn công cụ. Bắt đầu công việc.","pageTitle"); page.addWidget(self.heading)
         self.description=label("Mỗi công cụ mở trong cửa sổ riêng.","muted"); page.addWidget(self.description)
         category_row=QHBoxLayout(); category_row.setSpacing(8); category_row.setContentsMargins(0,4,0,4)
         for key,text,symbol in (("all","Tất cả công cụ","grid"),("prepare","Chuẩn bị hồ sơ","folder"),
                                 ("hpnet","Làm việc với HPNet","approve"),("help","Hướng dẫn sử dụng","help")):
             button=QPushButton(text); button.setObjectName("navButton"); button.setCheckable(True)
-            button.setIcon(icon(symbol)); button.setIconSize(QSize(20,20)); button.setCursor(Qt.PointingHandCursor)
+            button.setProperty("navIcon",symbol); button.setIconSize(QSize(18,18)); button.setCursor(Qt.PointingHandCursor)
             button.setAccessibleName(text); button.clicked.connect(lambda checked=False,k=key:self.navigate(k))
             self.nav_group.addButton(button); self.nav_buttons[key]=button; category_row.addWidget(button)
         category_row.addStretch(1); page.addLayout(category_row)
-        search_row=QHBoxLayout(); search_row.setSpacing(12); search_row.setContentsMargins(0,0,0,10); search_row.addStretch(1)
+        search_row=QHBoxLayout(); search_row.setSpacing(12); search_row.setContentsMargins(0,0,0,8)
         self.search=QLineEdit(); self.search.setPlaceholderText("Tìm công cụ, ví dụ: Excel, Word, PDF, duyệt…")
         self.search.setMaximumWidth(680)
         self.search.setAccessibleName("Tìm công cụ"); self.search.setClearButtonEnabled(True)
-        self.search.addAction(icon("search","#53657A"),QLineEdit.LeadingPosition)
+        self.search_action=self.search.addAction(icon("search","#5C6370"),QLineEdit.LeadingPosition)
         self.search.textChanged.connect(self.filter_tools); search_row.addWidget(self.search,1)
-        self.count=label(f"{len(TOOLS)} công cụ","muted"); search_row.addWidget(self.count); search_row.addStretch(1); page.addLayout(search_row)
+        self.count=label(f"{len(TOOLS)} công cụ","muted"); search_row.addStretch(1); search_row.addWidget(self.count); page.addLayout(search_row)
         self.scroll=QScrollArea(); self.scroll.setWidgetResizable(True); self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         content=QWidget(); content.setObjectName("toolContent"); body=QVBoxLayout(content); body.setContentsMargins(0,4,12,8); body.setSpacing(20)
         body.setSizeConstraint(QLayout.SetMinimumSize)
@@ -251,7 +259,16 @@ class LauncherView(QWidget):
         self.search_shortcut=QShortcut(QKeySequence.Find,self); self.search_shortcut.activated.connect(self.focus_search)
         self.search_shortcut.setContext(Qt.WidgetWithChildrenShortcut); self.help_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
         QApplication.instance().focusChanged.connect(self.keep_focus_visible)
+        self.apply_icon_theme(hub.dark_mode)
         self.refresh_license_card()
+
+    def apply_icon_theme(self,dark):
+        """Vector icons are rasterised per colour, so re-render them for the mode."""
+        colors=colors_for_mode(dark)
+        for button in self.nav_buttons.values():
+            button.setIcon(icon(button.property("navIcon"),colors["muted"]))
+        self.search_action.setIcon(icon("search",colors["muted"]))
+        for card in self.cards.values(): card.apply_icon_theme(dark)
 
     def dismiss_license_warning(self):
         status=getattr(self.hub, "license_status", None)

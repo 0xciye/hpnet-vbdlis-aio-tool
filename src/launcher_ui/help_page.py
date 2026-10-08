@@ -117,22 +117,22 @@ class HelpPage(QWidget):
     @staticmethod
     def _document_css(dark=False):
         if dark:
-            return ("body { color:#F2F4F7; background:#2B2D31; } "
+            return ("body { color:#F2F3F5; background:#18191C; } "
                     "h1 {font-size:19pt; color:#FFFFFF; font-weight:700; margin-top:24px;} "
                     "h2 {font-size:12pt; font-weight:700; color:#FFFFFF; margin-top:22px; margin-bottom:10px;} "
-                    "p {font-size:11pt; line-height:165%; margin:9px 0; color:#F2F4F7;} "
+                    "p {font-size:11pt; line-height:165%; margin:9px 0; color:#F2F3F5;} "
                     ".guide-label {margin-top:13px; color:#FFFFFF;} "
                     ".guide-label strong {font-weight:700; color:#FFFFFF;} "
-                    ".guide-label.warning {color:#FFFFFF; background-color:#5A4422;} "
-                    ".guide-label.warning strong {color:#FFFFFF;} .note {color:#D5D9E0;} "
-                    ".guide-image {margin:16px 0; padding:10px; background:#202124;} .guide-image span {color:#D5D9E0; font-size:9pt;} .image-missing {color:#FFCF70;}")
-        return ("body { color:#172B42; background:#FFFFFF; } "
-                "h1 {font-size:19pt; color:#172B42; margin-top:24px;} "
-                "h2 {font-size:12pt; font-weight:700; color:#2458C5; margin-top:22px; margin-bottom:10px;} "
-                "p {font-size:11pt; line-height:165%; margin:9px 0;} .guide-label {margin-top:13px; color:#173B6C;} "
-                ".guide-label strong {font-weight:700; color:#174EA6;} .guide-label.warning {color:#7A4512; background-color:#FFF6E5;} "
-                ".guide-label.warning strong {color:#A45100;} .note {color:#53657A;} "
-                ".guide-image {margin:16px 0; padding:10px; background:#F5F7FB;} .guide-image span {color:#53657A; font-size:9pt;} .image-missing {color:#A45100;}")
+                    ".guide-label.warning {color:#FFFFFF; background-color:#2E2516;} "
+                    ".guide-label.warning strong {color:#FFFFFF;} .note {color:#C4C8D0;} "
+                    ".guide-image {margin:16px 0; padding:10px; background:#111214;} .guide-image span {color:#C4C8D0; font-size:9pt;} .image-missing {color:#FFCF70;}")
+        return ("body { color:#0F1115; background:#FFFFFF; } "
+                "h1 {font-size:19pt; color:#0F1115; margin-top:24px;} "
+                "h2 {font-size:12pt; font-weight:700; color:#0F1115; margin-top:22px; margin-bottom:10px;} "
+                "p {font-size:11pt; line-height:165%; margin:9px 0;} .guide-label {margin-top:13px; color:#3F4654;} "
+                ".guide-label strong {font-weight:700; color:#0F1115;} .guide-label.warning {color:#93560A; background-color:#FDF2E1;} "
+                ".guide-label.warning strong {color:#93560A;} .note {color:#5C6370;} "
+                ".guide-image {margin:16px 0; padding:10px; background:#F6F7F9;} .guide-image span {color:#5C6370; font-size:9pt;} .image-missing {color:#93560A;}")
 
     def apply_theme(self, dark):
         self._dark_mode = bool(dark)
