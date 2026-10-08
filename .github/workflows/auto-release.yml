@@ -63,11 +63,14 @@ jobs:
           $tagVersion = if ($env:GITHUB_REF -match '^refs/tags/v\d+\.\d+\.\d+$') {
             $env:GITHUB_REF.Substring(10)
           } else { $null }
-          # Start the commercial platform line at v2.1.0, then increment patches.
+          # Release line floor: the commercial platform started at v2.1.0; the D1
+          # redesign starts the v3.0.0 line. Raise the floor to start a new line,
+          # otherwise patches increment from the latest release.
+          $releaseFloor = 'v3.0.0'
           $releaseId = if ($tagVersion) {
             $tagVersion
-          } elseif (-not $latest -or $latest -lt [version]'2.1.0') {
-            'v2.1.0'
+          } elseif (-not $latest -or $latest -lt [version]$releaseFloor.Substring(1)) {
+            $releaseFloor
           } else {
             "v$($latest.Major).$($latest.Minor).$($latest.Build + 1)"
           }
