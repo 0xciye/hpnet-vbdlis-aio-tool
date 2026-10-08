@@ -1,11 +1,13 @@
-<!doctype html>
+{% from "public/_icons.html" import icon %}<!doctype html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#12203a">
+  <meta name="theme-color" content="#f6f7f9">
   <title>{% block title %}Quản trị HPNet{% endblock %}</title>
-  <link rel="stylesheet" href="/static/admin.css?v=20261005-v6">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/fonts/fonts.css?v=20261008-d1">
+  <link rel="stylesheet" href="/static/admin.css?v=20261008-d1">
 </head>
 <body>
 <a class="skip-link" href="#admin-main">Bỏ qua đến nội dung chính</a>
@@ -13,33 +15,32 @@
   <aside class="admin-sidebar" id="admin-sidebar" aria-label="Thanh điều hướng quản trị">
     <div class="sidebar-brand">
       <a class="admin-brand" href="/admin"><span class="brand-mark" aria-hidden="true">H</span><span><strong>HPNet</strong><small>License Console</small><span class="sr-only">Bảng quản trị HPNet</span></span></a>
-      <button class="sidebar-close" type="button" data-sidebar-close aria-label="Đóng menu">×</button>
+      <button class="sidebar-close icon-button" type="button" data-sidebar-close aria-label="Đóng menu">{{ icon('close', 18) }}</button>
     </div>
     <nav class="sidebar-nav">
-      <span class="nav-label">Tổng quan</span>
-      <a href="/admin"{% if request.url.path == '/admin' %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">⌂</span>Tổng quan</a>
+      <a href="/admin"{% if request.url.path == '/admin' %} class="active" aria-current="page"{% endif %}>{{ icon('home', 18) }}Tổng quan</a>
       <span class="nav-label">Quản lý bản quyền</span>
-      <a href="/admin#license-list"{% if request.url.path == '/admin' %} class="sub-link"{% endif %}><span aria-hidden="true">▣</span>License keys</a>
-      <a href="/admin#license-list"><span aria-hidden="true">◉</span>Thiết bị &amp; HWID</a>
-      <a href="/admin#product-management"><span aria-hidden="true">◇</span>Sản phẩm</a>
+      <a href="/admin#license-list"{% if request.url.path == '/admin' %} class="sub-link"{% endif %}>{{ icon('key', 18) }}License keys</a>
+      <a href="/admin#license-list">{{ icon('monitor', 18) }}Thiết bị &amp; HWID</a>
+      <a href="/admin#product-management">{{ icon('box', 18) }}Sản phẩm</a>
       <span class="nav-label">Vận hành</span>
-      <a href="/admin/pricing"{% if request.url.path.startswith('/admin/pricing') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">₫</span>Bảng giá</a>
-      <a href="/admin/releases"{% if request.url.path.startswith('/admin/releases') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">↻</span>Phiên bản &amp; cập nhật</a>
+      <a href="/admin/pricing"{% if request.url.path.startswith('/admin/pricing') %} class="active" aria-current="page"{% endif %}>{{ icon('tag', 18) }}Bảng giá</a>
+      <a href="/admin/releases"{% if request.url.path.startswith('/admin/releases') %} class="active" aria-current="page"{% endif %}>{{ icon('refresh', 18) }}Phiên bản &amp; cập nhật</a>
       <span class="nav-label">Cấu hình</span>
-      <a href="/admin/settings/support"{% if request.url.path.startswith('/admin/settings/support') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">?</span>Hỗ trợ công khai</a>
-      <a href="/" target="_blank" rel="noopener"><span aria-hidden="true">↗</span>Xem website</a>
+      <a href="/admin/settings/support"{% if request.url.path.startswith('/admin/settings/support') %} class="active" aria-current="page"{% endif %}>{{ icon('help', 18) }}Hỗ trợ công khai</a>
+      <a href="/" target="_blank" rel="noopener">{{ icon('external', 18) }}Xem website</a>
     </nav>
     <div class="sidebar-account">
       <div class="account-avatar" aria-hidden="true">{{ (user.username or 'A')[:1]|upper }}</div>
       <div class="account-copy"><strong>{{ user.username }}</strong><small>{{ user.role.value if user.role else 'Admin' }}</small></div>
-      <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" aria-label="Đăng xuất">↪</button></form>
+      <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="icon-button" type="submit" aria-label="Đăng xuất" title="Đăng xuất">{{ icon('logout', 18) }}</button></form>
     </div>
   </aside>
   <div class="admin-main-column">
     <header class="admin-topbar">
-      <button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="admin-sidebar"><span aria-hidden="true">☰</span><span class="sr-only">Mở menu quản trị</span></button>
-      <div class="topbar-heading"><span class="eyebrow">ADMIN CONSOLE</span><strong>{% block page_heading %}Quản trị hệ thống{% endblock %}</strong></div>
-      <div class="topbar-actions"><span class="system-status"><i aria-hidden="true"></i> Hệ thống hoạt động</span><a class="topbar-website" href="/" target="_blank" rel="noopener">Mở website ↗</a></div>
+      <button class="sidebar-toggle icon-button" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="admin-sidebar">{{ icon('menu', 20) }}<span class="sr-only">Mở menu quản trị</span></button>
+      <div class="topbar-heading"><strong>{% block page_heading %}Quản trị hệ thống{% endblock %}</strong></div>
+      <div class="topbar-actions"><span class="system-status"><i aria-hidden="true"></i>Hệ thống hoạt động</span><a class="topbar-website" href="/" target="_blank" rel="noopener">Mở website {{ icon('external', 15) }}</a></div>
     </header>
     <main class="admin-wrap" id="admin-main" tabindex="-1">
   {% if message %}<div class="message" role="status" aria-live="polite">{{ message }}</div>{% endif %}
@@ -47,6 +48,6 @@
     </main>
   </div>
 </div>
-<script src="/static/admin.js?v=20261005-v6" defer></script>
+<script src="/static/admin.js?v=20261008-d1" defer></script>
 </body>
 </html>

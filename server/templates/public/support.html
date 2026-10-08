@@ -1,10 +1,11 @@
 {% extends "public/base.html" %}
 {% block title %}Hỗ trợ - HPNet VBDLIS{% endblock %}
 {% block content %}
-<main id="main-content" tabindex="-1"><section class="page-hero"><div class="container"><p class="eyebrow">Hỗ trợ</p><h1>Liên hệ hỗ trợ</h1><p class="lead">Báo lỗi, góp ý tính năng hoặc đặt làm công cụ theo quy trình riêng.</p></div></section>
-<section class="section" id="contact"><div class="container" id="custom-software">
-  {% if support and support.show_support_hours and support.support_hours %}<div class="availability"><span class="status-dot"></span><div><strong>Đang tiếp nhận hỗ trợ</strong><span>{{ support.support_hours }}</span></div></div>{% endif %}
+<main id="main-content" tabindex="-1"><section class="page-hero"><div class="container"><h1>Liên hệ hỗ trợ</h1><p class="lead">Báo lỗi, góp ý tính năng hoặc đặt làm công cụ theo quy trình riêng.</p>
+  {% if support and support.show_support_hours and support.support_hours %}<div class="availability"><span class="status-dot" aria-hidden="true"></span><strong>Đang tiếp nhận hỗ trợ</strong><span>{{ support.support_hours }}</span></div>{% endif %}
+</div></section>
+<section class="section tight-top" id="contact"><div class="container" id="custom-software">
   {% include "public/_contact.html" %}
-  <div class="guide"><h2>Khi báo lỗi, nên gửi kèm</h2><div class="cards"><article class="card"><h3>Nội dung lỗi</h3><p>Mô tả điều bạn nhìn thấy trên màn hình.</p></article><article class="card"><h3>Thao tác trước đó</h3><p>Nêu ngắn gọn các bước vừa thực hiện.</p></article><article class="card"><h3>Ảnh và phiên bản</h3><p>Ảnh chụp màn hình và phiên bản đang dùng nếu có.</p></article></div></div>
+  <div class="report-guide" aria-labelledby="report-title"><h2 id="report-title">Khi báo lỗi, nên gửi kèm</h2><ol class="report-list"><li><h3>Nội dung lỗi</h3><p>Mô tả điều bạn nhìn thấy trên màn hình.</p></li><li><h3>Thao tác trước đó</h3><p>Nêu ngắn gọn các bước vừa thực hiện.</p></li><li><h3>Ảnh và phiên bản</h3><p>Ảnh chụp màn hình và phiên bản đang dùng nếu có.</p></li></ol></div>
 </div></section></main>
 {% endblock %}

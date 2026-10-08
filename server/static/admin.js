@@ -161,3 +161,20 @@ document.querySelectorAll('[data-renewal-form]').forEach((form) => {
   select.addEventListener('change', update);
   update();
 });
+
+// Row menus float over the table on wide screens: keep one open at a time and
+// close it on an outside click or Escape.
+const rowMenus = [...document.querySelectorAll('details.row-menu')];
+rowMenus.forEach((menu) => {
+  menu.addEventListener('toggle', () => {
+    if (menu.open) rowMenus.forEach((other) => { if (other !== menu) other.open = false; });
+  });
+});
+document.addEventListener('click', (event) => {
+  rowMenus.forEach((menu) => { if (menu.open && !menu.contains(event.target)) menu.open = false; });
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const open = rowMenus.find((menu) => menu.open);
+  if (open) { open.open = false; open.querySelector('summary')?.focus(); }
+});

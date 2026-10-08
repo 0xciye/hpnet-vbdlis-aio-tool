@@ -1,22 +1,23 @@
 {% extends "public/base.html" %}
+{% from "public/_icons.html" import icon %}
 {% block title %}Bảng giá - HPNet VBDLIS{% endblock %}
 {% block description %}Bảng giá mã bản quyền HPNet VBDLIS AIO Tool. Liên hệ trực tiếp người bán để mua mã.{% endblock %}
 {% block content %}
 <main id="main-content" tabindex="-1">
-  <section class="page-hero"><div class="container"><p class="eyebrow">Bảng giá</p><h1>Chọn gói sử dụng</h1><p class="lead">Mỗi mã bản quyền dùng cho một máy. Liên hệ người bán để nhận mã.</p></div></section>
-  <section class="section" id="plans"><div class="container">
+  <section class="page-hero"><div class="container"><h1>Chọn gói sử dụng</h1><p class="lead">Mỗi mã bản quyền dùng cho một máy. Liên hệ người bán để nhận mã.</p></div></section>
+  <section class="section tight-top" id="plans"><div class="container">
     {% include "public/_plans.html" %}
   </div></section>
-  <section class="section soft"><div class="container">
-    <div class="section-head center"><p class="eyebrow">Cách mua</p><h2>Ba bước để có mã</h2></div>
+  <section class="section soft" aria-labelledby="buy-steps-title"><div class="container">
+    <div class="section-head"><h2 id="buy-steps-title">Ba bước để có mã</h2></div>
     <ol class="start-steps">
       <li><span class="step-no">1</span><h3>Chọn gói</h3><p>Ghi lại tên gói và số máy cần dùng.</p></li>
       <li><span class="step-no">2</span><h3>Liên hệ người bán</h3><p>Nhắn qua một kênh bên dưới để nhận hướng dẫn thanh toán.</p></li>
-      <li><span class="step-no">3</span><h3>Nhận mã và kích hoạt</h3><p>Nhập mã trong phần mềm để bắt đầu sử dụng.</p><a class="text-link" href="/help">Xem hướng dẫn →</a></li>
+      <li><span class="step-no">3</span><h3>Nhận mã và kích hoạt</h3><p>Nhập mã trong phần mềm để bắt đầu sử dụng.</p><a class="text-link" href="/help">Xem hướng dẫn {{ icon('arrow-right', 16) }}</a></li>
     </ol>
   </div></section>
-  <section class="section" id="contact"><div class="container">
-    <div class="section-head center"><p class="eyebrow">Liên hệ</p><h2>Liên hệ người bán</h2></div>
+  <section class="section" id="contact" aria-labelledby="contact-title"><div class="container">
+    <div class="section-head"><h2 id="contact-title">Liên hệ người bán</h2></div>
     {% include "public/_contact.html" %}
   </div></section>
 </main>

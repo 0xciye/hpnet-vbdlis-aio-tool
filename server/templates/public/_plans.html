@@ -1,2 +1,21 @@
-{# Price cards; expects plans, plan_presentation and format_vnd. #}
-{% if plans %}<div class="pricing-grid">{% for plan in plans %}{% set presentation = plan_presentation.get(plan.product.code ~ ':' ~ plan.code, {}) %}<article class="card plan-card{% if presentation.get('best_value') %} best-value{% endif %}">{% if presentation.get('best_value') %}<span class="best-value-badge">TIẾT KIỆM NHẤT</span>{% endif %}<div class="plan-topline"><p class="eyebrow">{{ presentation.get('header', plan.name) }}</p><span>{{ presentation.get('footer', plan.product.name) }}</span></div><h3>{{ presentation.get('title', plan.name) }}</h3><strong class="plan-price">{{ format_vnd(plan.amount) }} đ</strong>{% if presentation.get('price_per_month_text') %}<p class="plan-caption">~{{ presentation['price_per_month_text'] }} đ / tháng</p>{% else %}<p class="plan-caption">1 license key · dùng trên 1 máy</p>{% endif %}{% if presentation.get('saving_text') %}<p class="plan-saving">Tiết kiệm {{ presentation['saving_text'] }} đ</p>{% endif %}{% if presentation.get('bundle_saving_text') %}<p class="plan-saving">Tiết kiệm {{ presentation['bundle_saving_text'] }} đ khi dùng trọn bộ</p>{% endif %}{% if presentation.get('best_value') %}<p class="plan-best-caption">Chi phí trung bình thấp nhất</p>{% endif %}{% if presentation.get('features') %}<ul class="price-features">{% for feature in presentation['features'] %}<li>{{ feature }}</li>{% endfor %}</ul>{% endif %}<a class="button small plan-link" href="{{ plan_cta_href|default('/pricing#contact') }}">Liên hệ mua</a></article>{% endfor %}</div>{% else %}<div class="empty"><h2>Chưa có gói mở bán</h2><p>Vui lòng liên hệ người bán để được báo giá.</p></div>{% endif %}
+{# Price cards; expects plans, plan_presentation and format_vnd. Bundle plans first, then single-product plans. #}
+{% from "public/_icons.html" import icon %}
+{% macro plan_card(plan) %}{% set presentation = plan_presentation.get(plan.product.code ~ ':' ~ plan.code, {}) %}<article class="plan-card{% if presentation.get('best_value') %} best-value{% endif %}">
+  <div class="plan-topline"><span class="plan-tier">{{ presentation.get('header', plan.name) }}</span>{% if presentation.get('best_value') %}<span class="best-value-badge">Tiết kiệm nhất</span>{% else %}<span class="plan-product">{{ presentation.get('footer', plan.product.name) }}</span>{% endif %}</div>
+  <h3>{{ presentation.get('title', plan.name) }}</h3>
+  <p class="plan-price"><strong>{{ format_vnd(plan.amount) }} đ</strong></p>
+  {% if presentation.get('price_per_month_text') %}<p class="plan-caption">~{{ presentation['price_per_month_text'] }} đ / tháng</p>{% else %}<p class="plan-caption">1 license key · dùng trên 1 máy</p>{% endif %}
+  {% if presentation.get('saving_text') %}<p class="plan-saving">Tiết kiệm {{ presentation['saving_text'] }} đ</p>{% endif %}
+  {% if presentation.get('bundle_saving_text') %}<p class="plan-saving">Tiết kiệm {{ presentation['bundle_saving_text'] }} đ khi dùng trọn bộ</p>{% endif %}
+  {% if presentation.get('best_value') %}<p class="plan-best-caption">Chi phí trung bình thấp nhất</p>{% endif %}
+  <a class="button {% if presentation.get('best_value') %}{% else %}secondary {% endif %}plan-link" href="{{ plan_cta_href|default('/pricing#contact') }}">Liên hệ mua</a>
+  {% if presentation.get('features') %}<ul class="price-features">{% for feature in presentation['features'] %}<li>{{ icon('check', 16) }}<span>{{ feature }}</span></li>{% endfor %}</ul>{% endif %}
+</article>{% endmacro %}
+{% if plans %}
+{% set bundle = plans|selectattr('product.code', 'equalto', 'HPNET-VBDLIS')|list %}
+{% set single = plans|rejectattr('product.code', 'equalto', 'HPNET-VBDLIS')|list %}
+<div class="plan-groups">
+  {% if bundle %}<div class="plan-group"><h3 class="plan-group-title">Trọn bộ HPNet + VBDLIS</h3><div class="pricing-grid count-{{ bundle|length }}">{% for plan in bundle %}{{ plan_card(plan) }}{% endfor %}</div></div>{% endif %}
+  {% if single %}<div class="plan-group"><h3 class="plan-group-title">Gói riêng từng phần</h3><div class="pricing-grid count-{{ single|length }}">{% for plan in single %}{{ plan_card(plan) }}{% endfor %}</div></div>{% endif %}
+</div>
+{% else %}<div class="empty"><h2>Chưa có gói mở bán</h2><p>Vui lòng liên hệ người bán để được báo giá.</p></div>{% endif %}
