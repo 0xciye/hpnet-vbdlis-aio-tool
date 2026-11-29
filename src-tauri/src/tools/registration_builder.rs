@@ -449,4 +449,86 @@ mod tests {
         let merged = merge_docx_payloads(&[p1, p2]).unwrap();
         assert!(merged.len() > 1000);
     }
+
+    #[test]
+    fn test_registration_separate_and_merged_generation_with_two_level_headers() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("ddk_source.xlsx");
+        let mut book = umya_spreadsheet::new_file();
+        let ws = book.get_sheet_mut(&0).unwrap();
+        ws.set_name("Xóm 4");
+        ws.add_merge_cells("A1:A2");
+        ws.add_merge_cells("B1:B2");
+        ws.add_merge_cells("E1:G1");
+        ws.get_cell_mut((1u32, 1u32)).set_value("STT");
+        ws.get_cell_mut((2u32, 1u32)).set_value("Họ tên");
+        ws.get_cell_mut((3u32, 1u32)).set_value("Ngày sinh");
+        ws.get_cell_mut((4u32, 1u32)).set_value("Số CCCD");
+        ws.get_cell_mut((5u32, 1u32)).set_value("BĐ địa chính");
+        ws.get_cell_mut((5u32, 2u32)).set_value("Số tờ");
+        ws.get_cell_mut((6u32, 2u32)).set_value("Số thửa");
+        ws.get_cell_mut((7u32, 2u32)).set_value("Diện tích");
+        ws.get_cell_mut((8u32, 2u32)).set_value("Xứ đồng");
+
+        ws.get_cell_mut((1u32, 3u32)).set_value("1");
+        ws.get_cell_mut((2u32, 3u32)).set_value("Nguyễn Văn A");
+        ws.get_cell_mut((3u32, 3u32)).set_value("15/08/1985");
+        ws.get_cell_mut((4u32, 3u32)).set_value_string("031080001234");
+        ws.get_cell_mut((5u32, 3u32)).set_value("10");
+        ws.get_cell_mut((6u32, 3u32)).set_value("300");
+        ws.get_cell_mut((7u32, 3u32)).set_value("125.5");
+        ws.get_cell_mut((8u32, 3u32)).set_value("Đồng Mới");
+
+        ws.get_cell_mut((5u32, 4u32)).set_value("10");
+        ws.get_cell_mut((6u32, 4u32)).set_value("301");
+        ws.get_cell_mut((7u32, 4u32)).set_value("200");
+        ws.get_cell_mut((8u32, 4u32)).set_value("");
+        umya_spreadsheet::writer::xlsx::write(&book, &src).unwrap();
+
+        let out_dir = dir.path().join("ddk_out");
+        let mut custom = HashMap::new();
+        custom.insert("TEN_XA".into(), "XÃ TÂN HÒA".into());
+        custom.insert("XA".into(), "Tân Hòa".into());
+        custom.insert("DIA_CHI".into(), "Thôn 1, xã Tân Hòa".into());
+        custom.insert("NGAY_THANG".into(), "ngày 31 tháng 08 năm 2026".into());
+
+        let res = generate_registrations(
+            &RegistrationConfig {
+                excel_path: src.display().to_string(),
+                sheet_name: "Xóm 4".into(),
+                header_row: 1,
+                header_row_2: Some(2),
+                start_row: 3,
+                columns: RegistrationColumnMapping {
+                    household_id: "A".into(),
+                    full_name: "B".into(),
+                    birth_date: "C".into(),
+                    identity_number: "D".into(),
+                    map_sheet_number: "E".into(),
+                    parcel_number_primary: "F".into(),
+                    parcel_number_fallback: "".into(),
+                    area: "G".into(),
+                    field_name: "H".into(),
+                },
+                template_path: String::new(),
+                output_dir: out_dir.display().to_string(),
+                filename_pattern: "{STT}_{HO_TEN}_To_{SO_TO}_Thua_{SO_THUA}".into(),
+                generate_separate: true,
+                generate_merged: true,
+                merged_filename: "don_dang_ky_gop.docx".into(),
+                custom_values: custom,
+                system_to_placeholder: HashMap::new(),
+            },
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(res.success, 2);
+        assert_eq!(res.skipped, 0);
+        assert_eq!(res.files.len(), 2);
+        assert!(res.files.iter().all(|f| Path::new(f).is_file()));
+        assert!(!res.merged_file.is_empty(), "merged docx should be created");
+        assert!(Path::new(&res.merged_file).is_file());
+        assert!(Path::new(&res.log_xlsx).is_file());
+    }
 }

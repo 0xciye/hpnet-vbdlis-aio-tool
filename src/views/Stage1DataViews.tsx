@@ -2,6 +2,8 @@ import { ArrowRight, CheckCircle2, Download, Plus, Save, Search, Trash2, Wand2 }
 import { useEffect, useMemo, useState } from "react";
 import { api, pickFile, pickFolder, pickSaveFile } from "../api";
 import { ColumnSelect, ExcelSourceBar } from "../components/ExcelSourceBar";
+import { FieldHelp } from "../components/FieldHelp";
+import { FIELD_HELP } from "../lib/fieldHelpTexts";
 import type {
   BuilderProcessResult,
   DuplicateScanResult,
@@ -220,8 +222,8 @@ export function DuplicateParcelView({ workspace, onUpdateWorkspace, onLog, onHan
         <ColumnSelect label="Cột Số thửa" value={parcelCol} onChange={setParcelCol} headers={headers} allowEmpty={false} />
         <ColumnSelect label="Cột Diện tích" value={areaCol} onChange={setAreaCol} headers={headers} />
         <ColumnSelect label="Cột Xứ đồng" value={locCol} onChange={setLocCol} headers={headers} />
-        <ColumnSelect label="Xóa từ cột" value={clearStart} onChange={setClearStart} headers={headers} allowEmpty={false} />
-        <ColumnSelect label="Đến cột" value={clearEnd} onChange={setClearEnd} headers={headers} allowEmpty={false} />
+        <ColumnSelect label="Xóa từ cột" value={clearStart} onChange={setClearStart} headers={headers} allowEmpty={false} help={FIELD_HELP.dupClearRange} />
+        <ColumnSelect label="Đến cột" value={clearEnd} onChange={setClearEnd} headers={headers} allowEmpty={false} help={FIELD_HELP.dupClearRange} />
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -672,7 +674,10 @@ export function ExcelBuilderView({ workspace, onUpdateWorkspace, onLog, onHandof
         >
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
             <div>
-              <label className="field-label">Nạp hồ sơ cấu hình có sẵn</label>
+              <label className="field-label inline-flex items-center">
+                Nạp hồ sơ cấu hình có sẵn
+                <FieldHelp label="Hồ sơ cấu hình (Profile)" tip={FIELD_HELP.vbdlisProfile} />
+              </label>
               <select
                 value={profileName}
                 onChange={(e) => {
@@ -706,7 +711,10 @@ export function ExcelBuilderView({ workspace, onUpdateWorkspace, onLog, onHandof
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="field-label">Mã ĐVHC cấp xã (5 chữ số)</label>
+              <label className="field-label inline-flex items-center">
+                Mã ĐVHC cấp xã (5 chữ số)
+                <FieldHelp label="Mã ĐVHC cấp xã" tip={FIELD_HELP.vbdlisCommuneCode} />
+              </label>
               <input
                 value={workspace.commune_code}
                 onChange={(e) => void onUpdateWorkspace({ commune_code: e.target.value })}

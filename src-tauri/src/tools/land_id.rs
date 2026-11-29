@@ -237,7 +237,11 @@ pub fn read_excel_headers(
         .worksheet_range(sheet)
         .map_err(|e| format!("Không đọc được sheet '{}': {}", sheet, e))?;
 
-    let (row_count, col_count) = range.get_size();
+    let Some((end_r, end_c)) = range.end() else {
+        return Err("Sheet không có dữ liệu.".to_string());
+    };
+    let row_count = end_r as usize + 1;
+    let col_count = end_c as usize + 1;
     if header_row > row_count {
         return Err("Dòng tiêu đề tầng 1 nằm ngoài vùng dữ liệu của sheet.".to_string());
     }
@@ -253,7 +257,7 @@ pub fn read_excel_headers(
     let mut out = Vec::with_capacity(col_count);
     for col_idx in 1..=col_count {
         let mut top = range
-            .get((header_row - 1, col_idx - 1))
+            .get_value(((header_row - 1) as u32, (col_idx - 1) as u32))
             .map(cell_to_string)
             .map(|s| normalize_whitespace(&s))
             .unwrap_or_default();
@@ -261,7 +265,7 @@ pub fn read_excel_headers(
             for m in &merges {
                 if m.min_row <= header_row && header_row <= m.max_row && m.min_col <= col_idx && col_idx <= m.max_col {
                     top = range
-                        .get((m.min_row - 1, m.min_col - 1))
+                        .get_value(((m.min_row - 1) as u32, (m.min_col - 1) as u32))
                         .map(cell_to_string)
                         .map(|s| normalize_whitespace(&s))
                         .unwrap_or_default();
@@ -271,7 +275,7 @@ pub fn read_excel_headers(
         }
         let label = if let Some(r2) = header_row_2 {
             let bottom = range
-                .get((r2 - 1, col_idx - 1))
+                .get_value(((r2 - 1) as u32, (col_idx - 1) as u32))
                 .map(cell_to_string)
                 .map(|s| normalize_whitespace(&s))
                 .unwrap_or_default();
@@ -337,14 +341,18 @@ pub fn read_excel_rows(
     let range = wb
         .worksheet_range(sheet)
         .map_err(|e| format!("Không đọc được sheet '{}': {}", sheet, e))?;
-    let (row_count, col_count) = range.get_size();
+    let Some((end_r, end_c)) = range.end() else {
+        return Ok(Vec::new());
+    };
+    let row_count = end_r as usize + 1;
+    let col_count = end_c as usize + 1;
     let mut rows = Vec::new();
     for r in start_row.max(1)..=row_count {
         let mut map = HashMap::new();
         let mut nonblank = false;
         for c in 1..=col_count {
             let val = range
-                .get((r - 1, c - 1))
+                .get_value(((r - 1) as u32, (c - 1) as u32))
                 .map(cell_to_string)
                 .unwrap_or_default();
             if !val.trim().is_empty() {

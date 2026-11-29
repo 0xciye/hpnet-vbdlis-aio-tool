@@ -706,6 +706,12 @@ pub fn run_vbdlis_validation(cfg: &ValidationRunConfig) -> Result<ValidationSumm
                 issues.push("DDK_SIGNATURE_INVALID".to_string());
             }
         }
+        if issues.iter().any(|i| i == "TBXN_UNSIGNED") && issues.iter().any(|i| i == "DDK_UNSIGNED") {
+            issues.push("BOTH_UNSIGNED".to_string());
+        }
+        if issues.iter().any(|i| i == "TBXN_SIGNATURE_INVALID") && issues.iter().any(|i| i == "DDK_SIGNATURE_INVALID") {
+            issues.push("BOTH_SIGNATURE_INVALID".to_string());
+        }
 
         if !u_combined_col.is_empty() {
             if let Some((_, ax_list, _)) = in_upload {
@@ -958,12 +964,10 @@ fn write_split_upload_excel(
         }
     }
 
-    let parent = target_path.parent().unwrap_or_else(|| Path::new("."));
-    let tmp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
-    umya_spreadsheet::writer::xlsx::write(&dst_book, tmp.path())
+    let mut buf = std::io::Cursor::new(Vec::new());
+    umya_spreadsheet::writer::xlsx::write_writer(&dst_book, &mut buf)
         .map_err(|e| format!("Lỗi ghi file Excel tách {}: {}", target_path.display(), e))?;
-    let bytes = fs::read(tmp.path()).map_err(|e| e.to_string())?;
-    atomic_write(target_path, &bytes).map_err(|e| e.to_string())
+    atomic_write(target_path, &buf.into_inner()).map_err(|e| e.to_string())
 }
 
 fn copy_action_documents(items: &[ParcelValidationItem], root: &Path) -> Result<(), String> {
@@ -1092,5 +1096,365 @@ mod tests {
             parse_pdf_parcel(Path::new("10_300.pdf"), Some("TBXN")),
             Some(("TBXN".to_string(), "10".to_string(), "300".to_string()))
         );
+    }
+
+    fn write_minimal_unsigned_pdf(path: &Path) {
+        let mut doc = Document::with_version("1.4");
+        let pages_id = doc.new_object_id();
+        let mut page_dict = lopdf::Dictionary::new();
+        page_dict.set("Type", Object::Name(b"Page".to_vec()));
+        page_dict.set("Parent", Object::Reference(pages_id));
+        page_dict.set("MediaBox", Object::Array(vec![0.into(), 0.into(), 200.into(), 200.into()]));
+        let page_id = doc.add_object(page_dict);
+        let mut pages_dict = lopdf::Dictionary::new();
+        pages_dict.set("Type", Object::Name(b"Pages".to_vec()));
+        pages_dict.set("Count", Object::Integer(1));
+        pages_dict.set("Kids", Object::Array(vec![Object::Reference(page_id)]));
+        doc.objects.insert(pages_id, Object::Dictionary(pages_dict));
+        let mut catalog_dict = lopdf::Dictionary::new();
+        catalog_dict.set("Type", Object::Name(b"Catalog".to_vec()));
+        catalog_dict.set("Pages", Object::Reference(pages_id));
+        let catalog_id = doc.add_object(catalog_dict);
+        doc.trailer.set("Root", catalog_id);
+        doc.save(path).unwrap();
+    }
+
+    #[test]
+    fn test_validation_classification_matrix_split_excel_and_document_actions() {
+        let dir = tempfile::tempdir().unwrap();
+        let src_xlsx = dir.path().join("source.xlsx");
+        let up_xlsx = dir.path().join("upload.xlsx");
+        let tbxn_dir = dir.path().join("tbxn");
+        let ddk_dir = dir.path().join("ddk");
+        fs::create_dir_all(&tbxn_dir).unwrap();
+        fs::create_dir_all(&ddk_dir).unwrap();
+        fs::create_dir_all(tbxn_dir.join("dup_sub")).unwrap();
+
+        // Source workbook: parcels 12/100 (3 members in upload), 12/101 (missing DDK),
+        // 12/102 (missing TBXN), 12/103 (missing both), 12/104 (duplicate TBXN), 12/105 (source-only)
+        let mut swb = Workbook::new();
+        let sws = swb.add_worksheet();
+        let _ = sws.set_name("Nguon");
+        for (c, h) in ["Tên chủ hộ", "Tờ", "Thửa"].iter().enumerate() {
+            sws.write_string(0, c as u16, *h).unwrap();
+        }
+        for (idx, p) in [100, 101, 102, 103, 104, 105].iter().enumerate() {
+            let r = (idx + 1) as u32;
+            sws.write_string(r, 0, format!("Chủ hộ {}", p)).unwrap();
+            sws.write_number(r, 1, 12).unwrap();
+            sws.write_number(r, 2, *p as f64).unwrap();
+        }
+        swb.save(&src_xlsx).unwrap();
+
+        // Upload workbook: 3 members for 12/100 (must stay 1 parcel, 3 export rows),
+        // 1 row each for 101..104, plus 12/999 (VBDLIS-only -> SOURCE_PARCEL_NOT_FOUND)
+        let mut uwb = Workbook::new();
+        let uws = uwb.add_worksheet();
+        let _ = uws.set_name("Sheet1");
+        for (c, h) in ["STT", "Người", "Vai trò", "Tờ", "Thửa", "Hồ sơ quét"].iter().enumerate() {
+            uws.write_string(0, c as u16, *h).unwrap();
+        }
+        let mut ur = 1u32;
+        for (m_idx, role) in ["Chủ hộ", "Thành viên", "Thành viên"].iter().enumerate() {
+            uws.write_number(ur, 0, ur as f64).unwrap();
+            uws.write_string(ur, 1, format!("Người 100-{}", m_idx)).unwrap();
+            uws.write_string(ur, 2, *role).unwrap();
+            uws.write_number(ur, 3, 12).unwrap();
+            uws.write_number(ur, 4, 100).unwrap();
+            uws.write_string(ur, 5, "CHUACOGIAY_10930_12_100-TBXN.pdf, CHUACOGIAY_10930_12_100-DDK.pdf").unwrap();
+            ur += 1;
+        }
+        for p in [101, 102, 103, 104, 999] {
+            uws.write_number(ur, 0, ur as f64).unwrap();
+            uws.write_string(ur, 1, format!("Chủ hộ {}", p)).unwrap();
+            uws.write_string(ur, 2, "Chủ hộ").unwrap();
+            uws.write_number(ur, 3, 12).unwrap();
+            uws.write_number(ur, 4, p as f64).unwrap();
+            uws.write_string(ur, 5, format!("CHUACOGIAY_10930_12_{}-TBXN.pdf, CHUACOGIAY_10930_12_{}-DDK.pdf", p, p)).unwrap();
+            ur += 1;
+        }
+        uwb.save(&up_xlsx).unwrap();
+
+        // Populate PDFs: 100 has both unsigned -> NEED_SIGNATURE (BOTH_UNSIGNED);
+        // 101 has TBXN only -> MISSING_DDK; 102 has DDK only -> MISSING_TBXN;
+        // 103 has none -> MISSING_BOTH; 104 has 2 TBXNs + 1 DDK -> DUPLICATE_TBXN
+        write_minimal_unsigned_pdf(&tbxn_dir.join("CHUACOGIAY_10930_12_100-TBXN.pdf"));
+        write_minimal_unsigned_pdf(&ddk_dir.join("CHUACOGIAY_10930_12_100-DDK.pdf"));
+        write_minimal_unsigned_pdf(&tbxn_dir.join("CHUACOGIAY_10930_12_101-TBXN.pdf"));
+        write_minimal_unsigned_pdf(&ddk_dir.join("CHUACOGIAY_10930_12_102-DDK.pdf"));
+        write_minimal_unsigned_pdf(&tbxn_dir.join("CHUACOGIAY_10930_12_104-TBXN.pdf"));
+        write_minimal_unsigned_pdf(&tbxn_dir.join("dup_sub/CHUACOGIAY_10930_12_104-TBXN.pdf"));
+        write_minimal_unsigned_pdf(&ddk_dir.join("CHUACOGIAY_10930_12_104-DDK.pdf"));
+
+        let mut up_cols = HashMap::new();
+        up_cols.insert("person".into(), "B".into());
+        up_cols.insert("role".into(), "C".into());
+        up_cols.insert("sheet".into(), "D".into());
+        up_cols.insert("parcel".into(), "E".into());
+        up_cols.insert("combined".into(), "F".into());
+
+        let mut src_cols = HashMap::new();
+        src_cols.insert("owner".into(), "A".into());
+        src_cols.insert("sheet".into(), "B".into());
+        src_cols.insert("parcel".into(), "C".into());
+
+        let report_path = dir.path().join("val_out/report.xlsx");
+        let summary = run_vbdlis_validation(&ValidationRunConfig {
+            upload_excel: up_xlsx.display().to_string(),
+            upload_sheet: "Sheet1".into(),
+            upload_header_row: 1,
+            upload_header_row_2: None,
+            upload_columns: up_cols,
+            source_excel: Some(src_xlsx.display().to_string()),
+            source_sheet: Some("Nguon".into()),
+            source_header_row: Some(1),
+            source_columns: src_cols,
+            docs_dir: String::new(),
+            tbxn_dir: Some(tbxn_dir.display().to_string()),
+            ddk_dir: Some(ddk_dir.display().to_string()),
+            recursive: true,
+            separate_unsigned: true,
+            export_start: "A".into(),
+            export_end: "F".into(),
+            export_package: true,
+            validation_mode: "full".into(),
+            output_report_path: report_path.display().to_string(),
+        })
+        .unwrap();
+
+        let by_parcel: HashMap<&str, &ParcelValidationItem> =
+            summary.items.iter().map(|i| (i.parcel.as_str(), i)).collect();
+
+        // 12/100: 3 member rows preserved without DUPLICATE, classified as BOTH_UNSIGNED -> NEED_SIGNATURE
+        assert_eq!(by_parcel["100"].upload_rows.len(), 3);
+        assert_eq!(by_parcel["100"].readiness, "NEED_SIGNATURE");
+        assert!(by_parcel["100"].issues.contains(&"BOTH_UNSIGNED".to_string()));
+        assert!(!by_parcel["100"].issues.iter().any(|c| c.contains("DUPLICATE")));
+
+        assert!(by_parcel["101"].issues.contains(&"MISSING_DDK".to_string()));
+        assert!(by_parcel["102"].issues.contains(&"MISSING_TBXN".to_string()));
+        assert!(by_parcel["103"].issues.contains(&"MISSING_BOTH".to_string()));
+        assert!(by_parcel["104"].issues.contains(&"DUPLICATE_TBXN".to_string()));
+        assert!(by_parcel["105"].issues.contains(&"VBDLIS_PARCEL_NOT_FOUND".to_string()));
+        assert!(by_parcel["999"].issues.contains(&"SOURCE_PARCEL_NOT_FOUND".to_string()));
+
+        // Split Excel package & DOCUMENT_ACTIONS folder verified
+        assert!(Path::new(&summary.report_path).is_file());
+        assert!(Path::new(&summary.need_signature_excel).is_file());
+        assert!(Path::new(&summary.invalid_excel).is_file());
+        assert!(Path::new(&summary.document_actions_dir)
+            .join("NEED_SIGNATURE/BOTH_UNSIGNED/CHUACOGIAY_10930_12_100-TBXN.pdf")
+            .is_file());
+        assert!(Path::new(&summary.document_actions_dir)
+            .join("MISSING_DOCUMENTS/MISSING_DDK/CHUACOGIAY_10930_12_101-TBXN.pdf")
+            .is_file());
+    }
+
+    #[test]
+    fn test_end_to_end_golden_lineage_pipeline_no_silent_loss() {
+        use crate::tools::excel_builder::{export_vbdlis_excel, process_vbdlis_excel, ExcelMappingProfile};
+        use crate::tools::file_generator::{build_file_plan, execute_file_plan, FileGeneratorConfig};
+        use crate::tools::notice_builder::{generate_notices, inspect_notice_workbook, preview_notice, NoticeBatchConfig, NoticeColumnMapping};
+        use crate::tools::registration_builder::{generate_registrations, RegistrationColumnMapping, RegistrationConfig};
+
+        let dir = tempfile::tempdir().unwrap();
+        let src_xlsx = dir.path().join("golden_source.xlsx");
+        let mut wb = Workbook::new();
+        let ws = wb.add_worksheet();
+        let _ = ws.set_name("Data");
+        for (c, h) in ["STT", "Tên hộ", "Ngày sinh", "CCCD", "Tờ", "Thửa", "Diện tích", "Xứ đồng"].iter().enumerate() {
+            ws.write_string(0, c as u16, *h).unwrap();
+        }
+        // 5 households × 2 parcels each = 10 parcels total
+        let mut r = 1u32;
+        for hh in 1..=5u32 {
+            for p_idx in 0..2u32 {
+                if p_idx == 0 {
+                    ws.write_number(r, 0, hh as f64).unwrap();
+                    ws.write_string(r, 1, format!("HỘ KIỂM THỬ {}", hh)).unwrap();
+                    ws.write_string(r, 2, "1980").unwrap();
+                    ws.write_string(r, 3, format!("03108000000{}", hh)).unwrap();
+                }
+                ws.write_number(r, 4, 53).unwrap();
+                ws.write_number(r, 5, (100 + hh * 10 + p_idx) as f64).unwrap();
+                ws.write_number(r, 6, 200).unwrap();
+                ws.write_string(r, 7, "Đồng Thử").unwrap();
+                r += 1;
+            }
+        }
+        wb.save(&src_xlsx).unwrap();
+        let original_bytes = fs::read(&src_xlsx).unwrap();
+
+        // Stage 1: VBDLIS Excel Builder -> 10 output rows
+        let mut profile = ExcelMappingProfile::default();
+        profile.commune_code = "10930".into();
+        profile.address = "Xã Kiểm Thử".into();
+        profile.source_mapping.insert("household_stt".into(), "A".into());
+        profile.source_mapping.insert("person_name".into(), "B".into());
+        profile.source_mapping.insert("birth_date".into(), "C".into());
+        profile.source_mapping.insert("cccd".into(), "D".into());
+        profile.source_mapping.insert("sheet_number".into(), "E".into());
+        profile.source_mapping.insert("parcel_number".into(), "F".into());
+        profile.source_mapping.insert("area".into(), "G".into());
+        profile.source_mapping.insert("land_location".into(), "H".into());
+
+        let vbdlis_proc = process_vbdlis_excel(&src_xlsx.display().to_string(), "Data", 1, &profile, None).unwrap();
+        assert!(vbdlis_proc.can_export);
+        assert_eq!(vbdlis_proc.stats["parcels"], 10);
+        assert_eq!(vbdlis_proc.rows.len(), 10);
+        let vbdlis_exp = export_vbdlis_excel(&vbdlis_proc, &profile, &dir.path().join("vbdlis").display().to_string(), "VBDLIS_GOLDEN.xlsx", None).unwrap();
+        assert!(vbdlis_exp.verification_pass);
+
+        // Stage 2a: TBXN Notice Builder -> 10 Word notices
+        let notice_insp = inspect_notice_workbook(
+            &src_xlsx.display().to_string(),
+            "Data",
+            1,
+            2,
+            NoticeColumnMapping {
+                household_index: "A".into(),
+                owner: "B".into(),
+                birth_date: "C".into(),
+                identity: "D".into(),
+                sheet: "E".into(),
+                parcel: "F".into(),
+                area: "G".into(),
+                location: "H".into(),
+                ..Default::default()
+            },
+            true,
+        )
+        .unwrap();
+        assert_eq!(notice_insp.valid_count, 10);
+        let ncfg = NoticeBatchConfig {
+            commune_code: "10930".into(),
+            owner_address: "Xã Kiểm Thử".into(),
+            village: "Thôn 1".into(),
+            administrative_address: "Xã Kiểm Thử".into(),
+            day: 31,
+            month: 8,
+            year: 2026,
+            include_notice_number: true,
+            start_number: 1,
+            prefix: "CHUACOGIAY".into(),
+            suffix: "TBXN".into(),
+            template_id: "MAO_DIEN".into(),
+            ..Default::default()
+        };
+        let tbxn_word_dir = dir.path().join("tbxn_word");
+        let prev = preview_notice(&notice_insp, &ncfg, &tbxn_word_dir.display().to_string(), 0, &dir.path().join("prev"), None).unwrap();
+        let ngen = generate_notices(&notice_insp, &ncfg, &tbxn_word_dir.display().to_string(), &prev.signature, None).unwrap();
+        assert_eq!(ngen.success, 10);
+
+        // Stage 2b: Registration Builder (DDK Mẫu 21) -> 10 Word forms
+        let ddk_word_dir = dir.path().join("ddk_word");
+        let dgen = generate_registrations(
+            &RegistrationConfig {
+                excel_path: src_xlsx.display().to_string(),
+                sheet_name: "Data".into(),
+                header_row: 1,
+                header_row_2: None,
+                start_row: 2,
+                columns: RegistrationColumnMapping {
+                    household_id: "A".into(),
+                    full_name: "B".into(),
+                    birth_date: "C".into(),
+                    identity_number: "D".into(),
+                    map_sheet_number: "E".into(),
+                    parcel_number_primary: "F".into(),
+                    parcel_number_fallback: "".into(),
+                    area: "G".into(),
+                    field_name: "H".into(),
+                },
+                template_path: String::new(),
+                output_dir: ddk_word_dir.display().to_string(),
+                filename_pattern: "{STT}_{HO_TEN}_To_{SO_TO}_Thua_{SO_THUA}".into(),
+                generate_separate: true,
+                generate_merged: false,
+                merged_filename: String::new(),
+                custom_values: HashMap::new(),
+                system_to_placeholder: HashMap::new(),
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(dgen.success, 10);
+
+        // Stage 2c: File Generator renames 5 scanned household DDK PDFs -> 10 parcel-named DDK PDFs
+        let scan_in = dir.path().join("scanned_ddk");
+        let ddk_pdf_dir = dir.path().join("ddk_pdf");
+        let tbxn_pdf_dir = dir.path().join("tbxn_pdf");
+        fs::create_dir_all(&scan_in).unwrap();
+        fs::create_dir_all(&tbxn_pdf_dir).unwrap();
+        for hh in 1..=5u32 {
+            write_minimal_unsigned_pdf(&scan_in.join(format!("{}. HỘ KIỂM THỬ {}_0001.pdf", hh, hh)));
+            for p_idx in 0..2u32 {
+                let pnum = 100 + hh * 10 + p_idx;
+                write_minimal_unsigned_pdf(&tbxn_pdf_dir.join(format!("CHUACOGIAY_10930_53_{}-TBXN.pdf", pnum)));
+            }
+        }
+        let plan = build_file_plan(&FileGeneratorConfig {
+            excel_path: src_xlsx.display().to_string(),
+            sheet_name: "Data".into(),
+            header_row: 1,
+            stt_column: "A".into(),
+            name_column: "B".into(),
+            sheet_column: "E".into(),
+            parcel_column: "F".into(),
+            source_dir: scan_in.display().to_string(),
+            output_dir: ddk_pdf_dir.display().to_string(),
+            recursive: false,
+            prefix: "CHUACOGIAY".into(),
+            ma_dvhc: "10930".into(),
+            suffix: "DDK".into(),
+            filename_template: "{PREFIX}_{MA_DVHC}_{SO_TO}_{SO_THUA}-{HAU_TO}".into(),
+            overwrite: false,
+        })
+        .unwrap();
+        assert_eq!(plan.ready_count, 10);
+        let fexec = execute_file_plan(plan.actions, &ddk_pdf_dir.display().to_string()).unwrap();
+        assert_eq!(fexec.success, 10);
+
+        // Stage 4: VBDLIS Validation verifies all 10 parcels have BOTH TBXN & DDK found and AX matched!
+        let mut up_cols = HashMap::new();
+        up_cols.insert("person".into(), "H".into());
+        up_cols.insert("role".into(), "N".into());
+        up_cols.insert("sheet".into(), "T".into());
+        up_cols.insert("parcel".into(), "U".into());
+        up_cols.insert("combined".into(), "AX".into());
+
+        let mut src_cols = HashMap::new();
+        src_cols.insert("owner".into(), "B".into());
+        src_cols.insert("sheet".into(), "E".into());
+        src_cols.insert("parcel".into(), "F".into());
+
+        let val = run_vbdlis_validation(&ValidationRunConfig {
+            upload_excel: vbdlis_exp.output_path,
+            upload_sheet: "Sheet1".into(),
+            upload_header_row: 4,
+            upload_header_row_2: None,
+            upload_columns: up_cols,
+            source_excel: Some(src_xlsx.display().to_string()),
+            source_sheet: Some("Data".into()),
+            source_header_row: Some(1),
+            source_columns: src_cols,
+            docs_dir: String::new(),
+            tbxn_dir: Some(tbxn_pdf_dir.display().to_string()),
+            ddk_dir: Some(ddk_pdf_dir.display().to_string()),
+            recursive: true,
+            separate_unsigned: true,
+            export_start: "A".into(),
+            export_end: "AZ".into(),
+            export_package: true,
+            validation_mode: "full".into(),
+            output_report_path: dir.path().join("e2e_val/report.xlsx").display().to_string(),
+        })
+        .unwrap();
+
+        assert_eq!(val.total_parcels, 10);
+        assert_eq!(val.need_signature, 10);
+        assert_eq!(val.missing_or_invalid, 0);
+        assert!(val.items.iter().all(|i| !i.tbxn_file.is_empty() && !i.ddk_file.is_empty()));
+        assert_eq!(fs::read(&src_xlsx).unwrap(), original_bytes, "Source Excel must remain untouched");
     }
 }

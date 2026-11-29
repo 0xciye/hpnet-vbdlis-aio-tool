@@ -1131,4 +1131,108 @@ mod tests {
         assert_eq!(insp.valid_count, 3);
         assert_eq!(insp.invalid_count, 2);
     }
+
+    #[test]
+    fn test_notice_list_numbering_date_rules_fallback_dots_and_cam_giang() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("list_and_fallback.xlsx");
+        let mut wb = Workbook::new();
+        let ws = wb.add_worksheet();
+        let _ = ws.set_name("Data");
+        for (c, h) in ["STT", "Họ tên", "CCCD", "Ngày sinh", "Tờ", "Thửa chính", "Thửa phụ 1", "Thửa phụ 2", "DT", "Xứ đồng"]
+            .iter()
+            .enumerate()
+        {
+            ws.write_string(0, c as u16, *h).unwrap();
+        }
+        // Row 2: uses primary parcel 100
+        ws.write_number(1, 0, 1).unwrap();
+        ws.write_string(1, 1, "NGUYỄN VĂN A").unwrap();
+        ws.write_string(1, 2, "030063000001").unwrap();
+        ws.write_string(1, 3, "1963").unwrap();
+        ws.write_number(1, 4, 12).unwrap();
+        ws.write_number(1, 5, 100).unwrap();
+        ws.write_number(1, 8, 250).unwrap();
+        ws.write_string(1, 9, "Đồng A").unwrap();
+        // Row 3: member + uses fallback 1 (parcel 101)
+        ws.write_string(2, 1, "TRẦN THỊ B").unwrap();
+        ws.write_string(2, 2, "030165000002").unwrap();
+        ws.write_string(2, 3, "1965").unwrap();
+        ws.write_number(2, 4, 12).unwrap();
+        ws.write_number(2, 6, 101).unwrap();
+        ws.write_number(2, 8, 300).unwrap();
+        // Row 4: uses fallback 2 (parcel 102)
+        ws.write_number(3, 4, 12).unwrap();
+        ws.write_number(3, 7, 102).unwrap();
+        ws.write_number(3, 8, 150).unwrap();
+        wb.save(&src).unwrap();
+
+        let insp = inspect_notice_workbook_ex(&NoticeInspectParams {
+            excel_path: src.display().to_string(),
+            sheet_name: "Data".into(),
+            header_row: 1,
+            header_row_2: None,
+            start_row: 2,
+            end_row: None,
+            mapping: NoticeColumnMapping {
+                household_index: "A".into(),
+                owner: "B".into(),
+                identity: "C".into(),
+                birth_date: "D".into(),
+                sheet: "E".into(),
+                parcel: "F".into(),
+                parcel_fallback_1: "G".into(),
+                parcel_fallback_2: "H".into(),
+                area: "I".into(),
+                location: "J".into(),
+            },
+            require_identity: true,
+        })
+        .unwrap();
+        assert_eq!(insp.valid_count, 3);
+        let parcels: Vec<&str> = insp.records.iter().map(|r| r.parcel.as_str()).collect();
+        assert_eq!(parcels, vec!["100", "101", "102"]);
+
+        let mut fields = HashMap::new();
+        fields.insert("NGUOI_KY".into(), "LÊ VĂN ĐỊNH".into());
+        let cfg = NoticeBatchConfig {
+            commune_code: "10930".into(),
+            owner_address: "Thôn 1".into(),
+            village: "Thôn 1".into(),
+            administrative_address: "Xã Tân Hòa".into(),
+            location_fallback: "Thôn 1".into(),
+            day: 1,
+            month: 9,
+            year: 2026,
+            include_notice_number: true,
+            number_mode: "list".into(),
+            number_list: "397-398".into(),
+            continue_after_list: true,
+            continue_number: Some(410),
+            number_date_rules: vec![NumberDateRule {
+                numbers: "398".into(),
+                date: "15/09/2026".into(),
+            }],
+            optional_empty: "dots".into(),
+            prefix: "CHUACOGIAY".into(),
+            suffix: "TBXN".into(),
+            template_id: "CAM_GIANG".into(),
+            template_path: String::new(),
+            template_fields: fields,
+            ..Default::default()
+        };
+
+        let plan = build_number_plan(&cfg, 3).unwrap();
+        assert_eq!(plan[0], (Some(397), (1, 9, 2026)));
+        assert_eq!(plan[1], (Some(398), (15, 9, 2026)));
+        assert_eq!(plan[2], (Some(410), (1, 9, 2026)));
+
+        let out_dir = dir.path().join("cam_giang_out");
+        let prev = preview_notice(&insp, &cfg, &out_dir.display().to_string(), 1, &dir.path().join("prev"), None).unwrap();
+        let gen = generate_notices(&insp, &cfg, &out_dir.display().to_string(), &prev.signature, None).unwrap();
+        assert_eq!(gen.success, 3);
+        assert_eq!(gen.entries[0].0, 397);
+        assert_eq!(gen.entries[1].0, 398);
+        assert_eq!(gen.entries[2].0, 410);
+    }
 }

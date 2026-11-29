@@ -26,7 +26,20 @@ export interface ApprovalCandidate {
   createDate: string;
 }
 
-function selectCandidates(
+export function matchingCandidate(
+  rec: Record<string, unknown>,
+  titleFilter: string,
+  expectedStatus: string,
+): boolean {
+  const nf = normalizeText(titleFilter);
+  if (!nf) return false;
+  return (
+    normalizeText(rec.TrichYeu).includes(nf) &&
+    normalizeText(rec.TinhTrangXuly) === normalizeText(expectedStatus)
+  );
+}
+
+export function selectCandidates(
   records: Array<Record<string, unknown>>,
   titleFilters: string[],
   expectedStatus: string,
@@ -39,10 +52,7 @@ function selectCandidates(
     for (const rec of records) {
       const id = getDraftRecordId(rec);
       if (!id || seen.has(id)) continue;
-      if (
-        normalizeText(rec.TrichYeu).includes(nf) &&
-        normalizeText(rec.TinhTrangXuly) === normalizeText(expectedStatus)
-      ) {
+      if (matchingCandidate(rec, tf, expectedStatus)) {
         seen.add(id);
         out.push({
           id,
@@ -57,15 +67,75 @@ function selectCandidates(
   return out;
 }
 
-async function approveOne(
+export async function findRecordById(
+  context: BrowserContext,
+  id: string,
+  titleFilter: string,
+): Promise<Record<string, unknown> | null> {
+  const filtered = await queryDraftRecords(context, { key: titleFilter, allPages: true, pageSize: 100, targetId: id });
+  const direct = filtered.find((r) => getDraftRecordId(r) === id);
+  if (direct) return direct;
+  if (titleFilter.trim()) {
+    const fallback = await queryDraftRecords(context, { key: "", allPages: true, pageSize: 100, targetId: id });
+    return fallback.find((r) => getDraftRecordId(r) === id) ?? null;
+  }
+  return null;
+}
+
+const CONFIRM_DELAYS_MS = [250, 500, 750, 1000, 1250, 1500, 1500, 2000, 2000, 2000, 2000, 2000, 2000, 2500, 2500];
+
+export async function waitForStatusChange(
+  context: BrowserContext,
+  id: string,
+  titleFilter: string,
+  expectedStatus: string,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<{ changed: boolean; newStatus: string }> {
+  for (let i = 0; i < CONFIRM_DELAYS_MS.length; i += 1) {
+    const found = await findRecordById(context, id, titleFilter);
+    if (!found) {
+      return { changed: true, newStatus: "Không còn trong danh sách đang xử lý" };
+    }
+    const newStatus = String(found.TinhTrangXuly ?? "").trim();
+    if (normalizeText(newStatus) !== normalizeText(expectedStatus)) {
+      return { changed: true, newStatus };
+    }
+    if (i < CONFIRM_DELAYS_MS.length - 1) {
+      await sleep(CONFIRM_DELAYS_MS[i]);
+    }
+  }
+  return { changed: false, newStatus: expectedStatus };
+}
+
+export async function approveOne(
   page: Page,
   context: BrowserContext,
   cand: ApprovalCandidate,
   expectedStatus: string,
   nextReviewer: string,
   log: LoggerFn,
+  hooks?: {
+    sleep?: (ms: number) => Promise<void>;
+    selectReviewer?: typeof selectPersonExact;
+  },
 ): Promise<{ result: string; newStatus: string }> {
   const id = cand.id;
+  // Re-verify live HPNet record before opening approval UI (prevents approving already-changed/edited drafts)
+  const live = await findRecordById(context, id, cand.titleFilter);
+  if (!live) {
+    return { result: "BỎ QUA", newStatus: "Văn bản không còn trong danh sách" };
+  }
+  if (!matchingCandidate(live, cand.titleFilter, expectedStatus)) {
+    return {
+      result: "BỎ QUA",
+      newStatus: `Trạng thái hoặc trích yếu đã thay đổi (${String(live.TinhTrangXuly ?? "").trim()})`,
+    };
+  }
+  const liveTitle = String(live.TrichYeu ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  if (cand.title && normalizeText(liveTitle) !== normalizeText(cand.title)) {
+    return { result: "BỎ QUA", newStatus: "Trích yếu đã thay đổi kể từ lúc quét" };
+  }
+
   if (!/[?&]action=901(?:&|$)/i.test(page.url())) {
     await page.goto(HPNET_DRAFT_MAIN_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
   }
@@ -82,7 +152,8 @@ async function approveOne(
   await openBtn.click();
 
   await frame.locator("#formTrinhduyet").waitFor({ state: "visible", timeout: 15000 });
-  const matched = await selectPersonExact(frame.locator("#dataLanhdaoId"), nextReviewer, log);
+  const picker = hooks?.selectReviewer ?? selectPersonExact;
+  const matched = await picker(frame.locator("#dataLanhdaoId"), nextReviewer, log);
 
   let dialogText = "";
   const dialogHandler = async (dialog: Dialog) => {
@@ -107,15 +178,9 @@ async function approveOne(
     throw new Error(`HPNet báo lỗi: ${dialogText}`);
   }
 
-  for (let attempt = 1; attempt <= 10; attempt += 1) {
-    const recs = await queryDraftRecords(context, { key: cand.titleFilter, allPages: true, pageSize: 100, targetId: id });
-    const found = recs.find((r) => getDraftRecordId(r) === id);
-    if (!found) return { result: "ĐÃ DUYỆT", newStatus: "Không còn trong danh sách đang xử lý" };
-    const newStatus = String(found.TinhTrangXuly ?? "").trim();
-    if (normalizeText(newStatus) !== normalizeText(expectedStatus)) {
-      return { result: "ĐÃ DUYỆT", newStatus };
-    }
-    await new Promise((r) => setTimeout(r, 1000));
+  const confirmed = await waitForStatusChange(context, id, cand.titleFilter, expectedStatus, hooks?.sleep);
+  if (confirmed.changed) {
+    return { result: "ĐÃ DUYỆT", newStatus: confirmed.newStatus };
   }
   throw new Error("Đã bấm duyệt nhưng tình trạng chưa đổi. Dừng để không bấm lặp.");
 }

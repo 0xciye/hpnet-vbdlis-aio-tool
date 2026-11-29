@@ -447,6 +447,7 @@ export function VbdlisValidationView({ workspace, onUpdateWorkspace, onLog }: St
           <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: "var(--text-primary)" }}>
             <input type="checkbox" checked={vbdlisOnly} onChange={(e) => setVbdlisOnly(e.target.checked)} />
             Chỉ kiểm tra Excel VBDLIS + PDF (bỏ qua Excel nguồn)
+            <FieldHelp label="Chế độ đối soát" tip={FIELD_HELP.valMode} />
           </label>
         </div>
 
@@ -471,6 +472,7 @@ export function VbdlisValidationView({ workspace, onUpdateWorkspace, onLog }: St
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={sharedFolder} onChange={(e) => setSharedFolder(e.target.checked)} />
             TBXN & DDK nằm chung 1 thư mục
+            <FieldHelp label="Thư mục dùng chung" tip={FIELD_HELP.valSharedFolder} />
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
@@ -494,6 +496,7 @@ export function VbdlisValidationView({ workspace, onUpdateWorkspace, onLog }: St
               onChange={setExportStart}
               headers={uploadHeaders}
               allowEmpty={false}
+              help={FIELD_HELP.valExportRange}
             />
             <ColumnSelect
               label="Đến cột"

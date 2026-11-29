@@ -53,6 +53,25 @@ fn reject_dangerous_path_syntax(trimmed: &str) -> SecResult<()> {
     Ok(())
 }
 
+/// Strip Windows `\\?\<Drive>:\` verbatim prefix returned by `fs::canonicalize` while never touching UNC (`\\?\UNC\...`).
+fn strip_windows_verbatim(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(s) = path.to_str() {
+            if let Some(rest) = s.strip_prefix(r"\\?\") {
+                if rest.len() >= 3
+                    && rest.as_bytes()[0].is_ascii_alphabetic()
+                    && rest.as_bytes()[1] == b':'
+                    && (rest.as_bytes()[2] == b'\\' || rest.as_bytes()[2] == b'/')
+                {
+                    return PathBuf::from(rest);
+                }
+            }
+        }
+    }
+    path
+}
+
 /// Canonicalize an existing path and reject empty, null-byte, UNC, or ADS paths.
 pub fn safe_existing_path(input: &str) -> SecResult<PathBuf> {
     let trimmed = input.trim();
@@ -61,7 +80,7 @@ pub fn safe_existing_path(input: &str) -> SecResult<PathBuf> {
     if !path.exists() {
         return Err(SecurityError::InvalidPath(format!("Không tồn tại: {}", trimmed)));
     }
-    Ok(fs::canonicalize(&path)?)
+    Ok(strip_windows_verbatim(fs::canonicalize(&path)?))
 }
 
 /// Validate a target path (which may not exist yet) without permitting `..` traversal, UNC, or ADS.
@@ -79,7 +98,7 @@ pub fn safe_output_path(input: &str) -> SecResult<PathBuf> {
     }
     if let Some(parent) = p.parent() {
         if !parent.as_os_str().is_empty() && parent.exists() {
-            let canon_parent = fs::canonicalize(parent)?;
+            let canon_parent = strip_windows_verbatim(fs::canonicalize(parent)?);
             if let Some(name) = p.file_name() {
                 return Ok(canon_parent.join(name));
             }
@@ -90,9 +109,9 @@ pub fn safe_output_path(input: &str) -> SecResult<PathBuf> {
 
 /// Ensure `candidate` resides strictly inside `base` (prevents traversal & symlink escape).
 pub fn ensure_within_base(base: &Path, candidate: &Path) -> SecResult<PathBuf> {
-    let canon_base = fs::canonicalize(base)?;
+    let canon_base = strip_windows_verbatim(fs::canonicalize(base)?);
     let canon_cand = if candidate.exists() {
-        fs::canonicalize(candidate)?
+        strip_windows_verbatim(fs::canonicalize(candidate)?)
     } else {
         let mut cur = candidate.to_path_buf();
         let mut tail = Vec::new();
@@ -104,7 +123,7 @@ pub fn ensure_within_base(base: &Path, candidate: &Path) -> SecResult<PathBuf> {
                 break;
             }
         }
-        let mut resolved = fs::canonicalize(&cur)?;
+        let mut resolved = strip_windows_verbatim(fs::canonicalize(&cur)?);
         for part in tail.into_iter().rev() {
             if part == ".." || part == "." {
                 return Err(SecurityError::InvalidPath(candidate.display().to_string()));

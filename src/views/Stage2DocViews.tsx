@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2, Download, ExternalLink, Eye, FileText, Play, 
 import { useEffect, useState } from "react";
 import { api, pickFile, pickFolder, pickSaveFile } from "../api";
 import { ColumnSelect, ExcelSourceBar } from "../components/ExcelSourceBar";
+import { FieldHelp } from "../components/FieldHelp";
 import { FIELD_HELP } from "../lib/fieldHelpTexts";
 import type { HeaderColumn, NoticeInspection, ToolId, WorkspaceState } from "../types";
 
@@ -1007,6 +1008,7 @@ export function RegistrationBuilderView({ workspace, onUpdateWorkspace, onLog }:
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={generateMerged} onChange={(e) => setGenerateMerged(e.target.checked)} />
             Tạo thêm 1 file Word gộp toàn bộ:
+            <FieldHelp label="Tạo file Word gộp" tip={FIELD_HELP.ddkMerged} />
           </label>
           <input
             value={mergedFilename}
@@ -1246,7 +1248,7 @@ export function FileGeneratorView({ workspace, onUpdateWorkspace, onLog, onHando
         style={{ backgroundColor: "var(--bg-surface)", borderColor: "var(--border)" }}
       >
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <ColumnSelect label="Cột STT Hộ" value={sttCol} onChange={setSttCol} headers={headers} />
+          <ColumnSelect label="Cột STT Hộ" value={sttCol} onChange={setSttCol} headers={headers} help={FIELD_HELP.renameSecondaryKey} />
           <ColumnSelect label="Cột Họ tên" value={nameCol} onChange={setNameCol} headers={headers} allowEmpty={false} />
           <ColumnSelect label="Cột Số tờ" value={sheetCol} onChange={setSheetCol} headers={headers} allowEmpty={false} />
           <ColumnSelect label="Cột Số thửa" value={parcelCol} onChange={setParcelCol} headers={headers} allowEmpty={false} />

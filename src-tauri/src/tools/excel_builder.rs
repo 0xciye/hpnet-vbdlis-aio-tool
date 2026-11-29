@@ -1098,5 +1098,30 @@ mod tests {
         assert_eq!(res2.stats["people"], 5);
         assert_eq!(res2.stats["parcels"], 10);
         assert_eq!(res2.stats["output_rows"], 50);
+
+        // 3. Strict mode (skip_invalid_data=false) blocks export on cross-household conflict
+        let mut strict = profile.clone();
+        strict.skip_invalid_data = false;
+        let strict_res = process_vbdlis_excel(&src.display().to_string(), "Nguồn", 1, &strict, None).unwrap();
+        assert!(!strict_res.can_export);
+        assert!(strict_res
+            .issues
+            .iter()
+            .any(|i| i.code == "PARCEL_CONFLICT_ACROSS_HOUSEHOLDS" && i.severity == "ERROR"));
+
+        // 4. keep_reference_sheets=true preserves extra template sheets vs false strips them
+        let mut keep_profile = p2.clone();
+        keep_profile.keep_reference_sheets = true;
+        let exp_keep = export_vbdlis_excel(&res2, &keep_profile, &dir.path().display().to_string(), "keep_refs.xlsx", None).unwrap();
+        let wb_keep = open_workbook_auto(&exp_keep.output_path).unwrap();
+        assert!(wb_keep.sheet_names().len() > 1, "Expected reference sheets preserved");
+        // Verify Mục 2 (C) & Mục 49 (AX) golden values in exported output
+        let row0 = &res2.rows[0];
+        assert_eq!(row0.get("B").map(|s| s.as_str()), Some("10930"));
+        assert_eq!(row0.get("C").map(|s| s.as_str()), Some("CHUACOGIAY_10930_10_100"));
+        assert_eq!(
+            row0.get("AX").map(|s| s.as_str()),
+            Some("CHUACOGIAY_10930_10_100-TBXN.pdf, CHUACOGIAY_10930_10_100-DDK.pdf")
+        );
     }
 }

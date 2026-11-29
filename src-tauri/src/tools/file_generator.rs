@@ -71,20 +71,39 @@ struct PersonParcel {
     parcels: Vec<(String, String)>,
 }
 
+fn normalize_stt_key(stt: &str) -> String {
+    let trimmed = stt.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        let stripped = trimmed.trim_start_matches('0');
+        return if stripped.is_empty() { "0".to_string() } else { stripped.to_string() };
+    }
+    trimmed.to_ascii_lowercase()
+}
+
 fn parse_filename_person_and_stt(stem: &str) -> (String, String) {
     let re_leading = Regex::new(r"^(\d+)[\s._-]+(.+)$").unwrap();
+    let re_trailing_scan = Regex::new(r"(?:[\s._-]+\d{2,})+$").unwrap();
+    let re_parens = Regex::new(r"\s*\([^)]*\)\s*").unwrap();
     let mut cleaned = stem.to_string();
     for suf in [".signed", ".ldsigned", ".lsigned"] {
         if let Some(s) = cleaned.strip_suffix(suf) {
             cleaned = s.to_string();
         }
     }
-    if let Some(caps) = re_leading.captures(cleaned.trim()) {
-        let stt = caps.get(1).map(|m| m.as_str()).unwrap_or("").to_string();
-        let name = caps.get(2).map(|m| m.as_str()).unwrap_or("").to_string();
-        return (stt, fold_vietnamese(&name));
-    }
-    (String::new(), fold_vietnamese(&cleaned))
+    let (stt, raw_name) = if let Some(caps) = re_leading.captures(cleaned.trim()) {
+        (
+            caps.get(1).map(|m| m.as_str()).unwrap_or("").to_string(),
+            caps.get(2).map(|m| m.as_str()).unwrap_or("").to_string(),
+        )
+    } else {
+        (String::new(), cleaned)
+    };
+    let no_parens = re_parens.replace_all(&raw_name, " ");
+    let no_scan = re_trailing_scan.replace(&no_parens, "");
+    (stt, fold_vietnamese(&no_scan))
 }
 
 fn jaro_winkler_sim(a: &str, b: &str) -> f64 {
@@ -252,7 +271,11 @@ pub fn build_file_plan(cfg: &FileGeneratorConfig) -> Result<FilePlanPreview, Str
             }
             Some(cands) if cands.len() == 1 => &cands[0],
             Some(cands) => {
-                if let Some(found) = cands.iter().find(|p| !file_stt.is_empty() && p.stt == file_stt) {
+                let norm_file_stt = normalize_stt_key(&file_stt);
+                if let Some(found) = cands
+                    .iter()
+                    .find(|p| !norm_file_stt.is_empty() && normalize_stt_key(&p.stt) == norm_file_stt)
+                {
                     found
                 } else {
                     id_counter += 1;
@@ -299,16 +322,21 @@ pub fn build_file_plan(cfg: &FileGeneratorConfig) -> Result<FilePlanPreview, Str
             let mut issue = String::new();
             let mut selected = true;
 
-            if seen_targets.contains_key(&target_key) {
+            if let Some(&first_idx) = seen_targets.get(&target_key) {
                 status = "CONFLICT".to_string();
                 issue = format!("Trùng tên tệp đích với tác vụ trước: {}", target_name);
                 selected = false;
+                if let Some(prev) = actions.get_mut(first_idx) {
+                    prev.status = "CONFLICT".to_string();
+                    prev.issue = format!("Trùng tên tệp đích giữa nhiều nguồn: {}", target_name);
+                    prev.selected = false;
+                }
             } else if target_path.exists() && !cfg.overwrite {
                 status = "EXISTS".to_string();
                 issue = "File đích đã tồn tại (chưa bật ghi đè).".to_string();
                 selected = false;
             } else {
-                seen_targets.insert(target_key, id_counter);
+                seen_targets.insert(target_key, actions.len());
             }
 
             actions.push(PlannedFileAction {
@@ -516,5 +544,103 @@ mod tests {
         assert_eq!(summary.errors.len(), 2);
         assert!(!outside_dir.path().join("escaped.pdf").exists());
         assert!(!out_dir.path().join("secret.txt").exists());
+    }
+
+    #[test]
+    fn test_filename_parsing_stt_normalization_ambiguous_and_conflicts() {
+        // Scan-filename extraction variants from hpnet_file_generator/tests/test_core.py
+        let cases = [
+            ("1.Nguyễn Thị Hảo_0001", "1", "nguyen thi hao"),
+            ("10. Nguyễn Thị Ngọt_0001", "10", "nguyen thi ngot"),
+            ("102 Lê Văn Thuận_0001", "102", "le van thuan"),
+            ("110 Lê Văn Thời 0001", "110", "le van thoi"),
+            ("Nguyễn Văn A", "", "nguyen van a"),
+            ("Nguyễn Văn A_0001_002", "", "nguyen van a"),
+            ("Nguyễn Văn A (Người đại diện)", "", "nguyen van a"),
+            ("001 - Trần B", "001", "tran b"),
+        ];
+        for (stem, exp_stt, exp_name) in cases {
+            let (stt, name) = parse_filename_person_and_stt(stem);
+            assert_eq!(stt, exp_stt, "stt mismatch for {}", stem);
+            assert_eq!(name, exp_name, "name mismatch for {}", stem);
+        }
+
+        // End-to-end plan: unique name ignores STT drift, duplicate name uses normalized STT (001 == 1),
+        // duplicate name without STT is AMBIGUOUS, colliding target marks all colliding actions as CONFLICT
+        let dir = tempfile::tempdir().unwrap();
+        let xlsx = dir.path().join("people.xlsx");
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        let _ = ws.set_name("Data");
+        for (c, h) in ["STT", "Họ tên", "Số tờ", "Số thửa"].iter().enumerate() {
+            ws.write_string(0, c as u16, *h).unwrap();
+        }
+        // Unique name with STT 2 in Excel, file has STT 1 (drift allowed)
+        ws.write_number(1, 0, 2).unwrap();
+        ws.write_string(1, 1, "Nguyễn Thị Hảo").unwrap();
+        ws.write_number(1, 2, 70).unwrap();
+        ws.write_number(1, 3, 300).unwrap();
+        // Duplicate name "Trần B" with STT 1 and STT 2
+        ws.write_number(2, 0, 1).unwrap();
+        ws.write_string(2, 1, "Trần B").unwrap();
+        ws.write_number(2, 2, 70).unwrap();
+        ws.write_number(2, 3, 301).unwrap();
+        ws.write_number(3, 0, 2).unwrap();
+        ws.write_string(3, 1, "Trần B").unwrap();
+        ws.write_number(3, 2, 70).unwrap();
+        ws.write_number(3, 3, 302).unwrap();
+        // Two different owners claiming identical parcel 80/400 -> CONFLICT on both
+        ws.write_number(4, 0, 10).unwrap();
+        ws.write_string(4, 1, "Lê C").unwrap();
+        ws.write_number(4, 2, 80).unwrap();
+        ws.write_number(4, 3, 400).unwrap();
+        ws.write_number(5, 0, 11).unwrap();
+        ws.write_string(5, 1, "Phạm D").unwrap();
+        ws.write_number(5, 2, 80).unwrap();
+        ws.write_number(5, 3, 400).unwrap();
+        wb.save(&xlsx).unwrap();
+
+        let src_dir = dir.path().join("src");
+        let out_dir = dir.path().join("out");
+        fs::create_dir_all(&src_dir).unwrap();
+        for f in [
+            "1.Nguyễn Thị Hảo_0001.pdf",
+            "001 - Trần B.pdf",
+            "Trần B.pdf",
+            "Lê C.pdf",
+            "Phạm D.pdf",
+        ] {
+            fs::write(src_dir.join(f), b"%PDF-1.4").unwrap();
+        }
+
+        let plan = build_file_plan(&FileGeneratorConfig {
+            excel_path: xlsx.display().to_string(),
+            sheet_name: "Data".into(),
+            header_row: 1,
+            stt_column: "A".into(),
+            name_column: "B".into(),
+            sheet_column: "C".into(),
+            parcel_column: "D".into(),
+            source_dir: src_dir.display().to_string(),
+            output_dir: out_dir.display().to_string(),
+            recursive: false,
+            prefix: "CHUACOGIAY".into(),
+            ma_dvhc: "10930".into(),
+            suffix: "DDK".into(),
+            filename_template: "{PREFIX}_{MA_DVHC}_{SO_TO}_{SO_THUA}-{HAU_TO}".into(),
+            overwrite: false,
+        })
+        .unwrap();
+
+        let by_src: HashMap<&str, &PlannedFileAction> = plan.actions.iter().map(|a| (a.source_name.as_str(), a)).collect();
+        assert_eq!(by_src["1.Nguyễn Thị Hảo_0001.pdf"].status, "READY");
+        assert_eq!(by_src["1.Nguyễn Thị Hảo_0001.pdf"].target_name, "CHUACOGIAY_10930_70_300-DDK.pdf");
+        assert_eq!(by_src["001 - Trần B.pdf"].status, "READY");
+        assert_eq!(by_src["001 - Trần B.pdf"].target_name, "CHUACOGIAY_10930_70_301-DDK.pdf");
+        assert_eq!(by_src["Trần B.pdf"].status, "AMBIGUOUS");
+        assert_eq!(by_src["Lê C.pdf"].status, "CONFLICT");
+        assert_eq!(by_src["Phạm D.pdf"].status, "CONFLICT");
+        assert_eq!(plan.ready_count, 2);
+        assert_eq!(plan.conflict_count, 3);
     }
 }

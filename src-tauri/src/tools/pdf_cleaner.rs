@@ -488,4 +488,109 @@ mod tests {
         assert_eq!(res.errors.len(), 1);
         assert!(secret.exists());
     }
+
+    #[test]
+    fn test_target_modes_multi_suffixes_and_complex_names() {
+        // Suffix parsing validation (mirrors signed_pdf_cleaner/tests/test_core.py)
+        assert_eq!(
+            parse_pdf_suffixes("signed, .SIGNED.pdf, .ldsigned", ".signed").unwrap(),
+            vec![".signed.pdf".to_string(), ".ldsigned.pdf".to_string()]
+        );
+        assert!(parse_pdf_suffixes("*.signed", ".signed").is_err());
+
+        // Reject plain .pdf as signed suffix
+        let dir0 = tempfile::tempdir().unwrap();
+        assert!(scan_pdf_cleaner(&PdfCleanScanConfig {
+            folder_path: dir0.path().display().to_string(),
+            recursive: false,
+            validate_signatures: false,
+            delete_suffix: ".pdf".into(),
+            signed_suffix: ".pdf".into(),
+            target_mode: "all".into(),
+            use_recycle_bin: false,
+        })
+        .is_err());
+
+        // target_mode = pairs vs orphan_signed
+        let dir1 = tempfile::tempdir().unwrap();
+        fs::write(dir1.path().join("A.signed.pdf"), b"SIGNED_ORPHAN").unwrap();
+        fs::write(dir1.path().join("B.pdf"), b"UNSIGNED").unwrap();
+        fs::write(dir1.path().join("B.signed.pdf"), b"SIGNED_PAIR").unwrap();
+
+        let orphan_scan = scan_pdf_cleaner(&PdfCleanScanConfig {
+            folder_path: dir1.path().display().to_string(),
+            recursive: false,
+            validate_signatures: false,
+            delete_suffix: ".pdf".into(),
+            signed_suffix: ".signed.pdf".into(),
+            target_mode: "orphan_signed".into(),
+            use_recycle_bin: false,
+        })
+        .unwrap();
+        assert_eq!(orphan_scan.plans.len(), 1);
+        assert_eq!(orphan_scan.plans[0].action, "RENAME_SIGNED");
+        assert!(orphan_scan.plans[0].signed_path.as_deref().unwrap().ends_with("A.signed.pdf"));
+
+        let pairs_scan = scan_pdf_cleaner(&PdfCleanScanConfig {
+            folder_path: dir1.path().display().to_string(),
+            recursive: false,
+            validate_signatures: false,
+            delete_suffix: ".pdf".into(),
+            signed_suffix: ".signed.pdf".into(),
+            target_mode: "pairs".into(),
+            use_recycle_bin: false,
+        })
+        .unwrap();
+        assert_eq!(pairs_scan.plans.len(), 1);
+        assert_eq!(pairs_scan.plans[0].action, "DELETE_AND_RENAME");
+        assert!(pairs_scan.plans[0].signed_path.as_deref().unwrap().ends_with("B.signed.pdf"));
+
+        // Multiple compound suffixes (.signed.signed, .ldsigned.signed) + CHUACOGIAY_* names
+        let dir2 = tempfile::tempdir().unwrap();
+        fs::write(dir2.path().join("A.signed.pdf"), b"OLD_SIGNED").unwrap();
+        fs::write(dir2.path().join("A.signed.signed.pdf"), b"NEW_SIGNED").unwrap();
+        fs::write(dir2.path().join("B.ldsigned.pdf"), b"OLD_LD").unwrap();
+        fs::write(dir2.path().join("B.ldsigned.signed.pdf"), b"NEW_LD").unwrap();
+        let multi = scan_pdf_cleaner(&PdfCleanScanConfig {
+            folder_path: dir2.path().display().to_string(),
+            recursive: false,
+            validate_signatures: false,
+            delete_suffix: ".signed, .ldsigned".into(),
+            signed_suffix: ".signed.signed, .ldsigned.signed".into(),
+            target_mode: "all".into(),
+            use_recycle_bin: false,
+        })
+        .unwrap();
+        assert_eq!(multi.ready_count, 2);
+        let exec = execute_pdf_cleaner(multi.plans, false);
+        assert_eq!(exec.completed, 2);
+        assert_eq!(fs::read(dir2.path().join("A.pdf")).unwrap(), b"NEW_SIGNED");
+        assert_eq!(fs::read(dir2.path().join("B.pdf")).unwrap(), b"NEW_LD");
+        assert!(!dir2.path().join("A.signed.signed.pdf").exists());
+        assert!(!dir2.path().join("B.ldsigned.signed.pdf").exists());
+
+        // Complex parcel filenames CHUACOGIAY_10930_10_300-TBXN / DDK
+        let dir3 = tempfile::tempdir().unwrap();
+        let n1 = "CHUACOGIAY_10930_10_300-TBXN";
+        let n2 = "CHUACOGIAY_10930_10_300-DDK";
+        fs::write(dir3.path().join(format!("{}.pdf", n1)), b"1_UNSIGNED").unwrap();
+        fs::write(dir3.path().join(format!("{}.signed.pdf", n1)), b"1_SIGNED").unwrap();
+        fs::write(dir3.path().join(format!("{}.pdf", n2)), b"2_UNSIGNED").unwrap();
+        fs::write(dir3.path().join(format!("{}.signed.pdf", n2)), b"2_SIGNED").unwrap();
+        let complex = scan_pdf_cleaner(&PdfCleanScanConfig {
+            folder_path: dir3.path().display().to_string(),
+            recursive: false,
+            validate_signatures: false,
+            delete_suffix: ".pdf".into(),
+            signed_suffix: ".signed.pdf".into(),
+            target_mode: "all".into(),
+            use_recycle_bin: false,
+        })
+        .unwrap();
+        assert_eq!(complex.ready_count, 2);
+        let exec3 = execute_pdf_cleaner(complex.plans, false);
+        assert_eq!(exec3.completed, 2);
+        assert_eq!(fs::read(dir3.path().join(format!("{}.pdf", n1))).unwrap(), b"1_SIGNED");
+        assert_eq!(fs::read(dir3.path().join(format!("{}.pdf", n2))).unwrap(), b"2_SIGNED");
+    }
 }

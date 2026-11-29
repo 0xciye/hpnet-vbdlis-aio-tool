@@ -289,12 +289,10 @@ pub fn apply_duplicate_cleanup(
         }
     }
 
-    let tmp_out = tempfile::NamedTempFile::new_in(output.parent().unwrap_or_else(|| Path::new(".")))
-        .map_err(|e| e.to_string())?;
-    umya_spreadsheet::writer::xlsx::write(&book, tmp_out.path())
+    let mut out_buf = std::io::Cursor::new(Vec::new());
+    umya_spreadsheet::writer::xlsx::write_writer(&book, &mut out_buf)
         .map_err(|e| format!("Lỗi ghi file Excel đầu ra: {}", e))?;
-    let bytes = fs::read(tmp_out.path()).map_err(|e| e.to_string())?;
-    atomic_write(&output, &bytes).map_err(|e| e.to_string())?;
+    atomic_write(&output, &out_buf.into_inner()).map_err(|e| e.to_string())?;
 
     // Write audit report
     let report_path = output.with_file_name(format!(
@@ -323,26 +321,237 @@ fn write_duplicate_report(
     cleared: &[usize],
 ) -> Result<(), String> {
     let mut wb = Workbook::new();
-    let ws = wb.add_worksheet();
-    let _ = ws.set_name("BaoCaoTrungThua");
-    let bold = Format::new().set_bold();
-    let headers = ["Dòng", "Hộ", "Chủ hộ", "Số tờ", "Số thửa", "Diện tích", "Trạng thái", "Đã Clear"];
-    for (c, h) in headers.iter().enumerate() {
-        ws.write_string_with_format(0, c as u16, *h, &bold).map_err(|e| e.to_string())?;
-    }
+    let header_fmt = Format::new()
+        .set_bold()
+        .set_background_color(rust_xlsxwriter::Color::RGB(0x1F4E78))
+        .set_font_color(rust_xlsxwriter::Color::White);
     let cleared_set: HashSet<usize> = cleared.iter().copied().collect();
-    for (idx, r) in scan.records.iter().filter(|r| r.status != "OK").enumerate() {
-        let row = (idx + 1) as u32;
-        ws.write_number(row, 0, r.row as f64).map_err(|e| e.to_string())?;
-        ws.write_number(row, 1, r.household as f64).map_err(|e| e.to_string())?;
-        ws.write_string(row, 2, sanitize_excel_cell(&r.owner_name)).map_err(|e| e.to_string())?;
-        ws.write_string(row, 3, sanitize_excel_cell(&r.sheet)).map_err(|e| e.to_string())?;
-        ws.write_string(row, 4, sanitize_excel_cell(&r.parcel)).map_err(|e| e.to_string())?;
-        ws.write_string(row, 5, sanitize_excel_cell(r.area.as_deref().unwrap_or(""))).map_err(|e| e.to_string())?;
-        ws.write_string(row, 6, &r.status).map_err(|e| e.to_string())?;
-        ws.write_string(row, 7, if cleared_set.contains(&r.row) { "Đã clear" } else { "Giữ nguyên" })
-            .map_err(|e| e.to_string())?;
+
+    // 1. Summary sheet
+    let ws_sum = wb.add_worksheet();
+    let _ = ws_sum.set_name("Summary");
+    ws_sum.write_string_with_format(0, 0, "Trạng thái", &header_fmt).map_err(|e| e.to_string())?;
+    ws_sum.write_string_with_format(0, 1, "Số dòng", &header_fmt).map_err(|e| e.to_string())?;
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for r in &scan.records {
+        *counts.entry(r.status.as_str()).or_insert(0) += 1;
     }
+    let summary_items: [(&str, usize); 6] = [
+        ("TOTAL_ROWS_SCANNED", scan.total_rows_scanned),
+        ("SUMMARY_ROWS_PROTECTED", scan.summary_rows.len()),
+        ("EXACT_DUPLICATE", *counts.get("EXACT_DUPLICATE").unwrap_or(&0)),
+        ("PARCEL_CONFLICTS", scan.conflict_rows),
+        ("CLEARED_ROWS", cleared_set.len()),
+        ("OK", *counts.get("OK").unwrap_or(&0)),
+    ];
+    for (idx, (label, val)) in summary_items.iter().enumerate() {
+        ws_sum.write_string((idx + 1) as u32, 0, *label).map_err(|e| e.to_string())?;
+        ws_sum.write_number((idx + 1) as u32, 1, *val as f64).map_err(|e| e.to_string())?;
+    }
+
+    let write_detail_sheet = |wb: &mut Workbook, name: &str, rows: Vec<&ParcelDuplicateRecord>| -> Result<(), String> {
+        let ws = wb.add_worksheet();
+        let _ = ws.set_name(name);
+        let headers = ["Dòng", "Hộ", "Chủ hộ", "Số tờ", "Số thửa", "Diện tích", "Xứ đồng", "Trạng thái", "Dòng liên quan", "Đã Clear"];
+        for (c, h) in headers.iter().enumerate() {
+            ws.write_string_with_format(0, c as u16, *h, &header_fmt).map_err(|e| e.to_string())?;
+        }
+        for (idx, r) in rows.into_iter().enumerate() {
+            let row = (idx + 1) as u32;
+            ws.write_number(row, 0, r.row as f64).map_err(|e| e.to_string())?;
+            ws.write_number(row, 1, r.household as f64).map_err(|e| e.to_string())?;
+            ws.write_string(row, 2, sanitize_excel_cell(&r.owner_name)).map_err(|e| e.to_string())?;
+            ws.write_string(row, 3, sanitize_excel_cell(&r.sheet)).map_err(|e| e.to_string())?;
+            ws.write_string(row, 4, sanitize_excel_cell(&r.parcel)).map_err(|e| e.to_string())?;
+            ws.write_string(row, 5, sanitize_excel_cell(r.area.as_deref().unwrap_or(""))).map_err(|e| e.to_string())?;
+            ws.write_string(row, 6, sanitize_excel_cell(&r.location)).map_err(|e| e.to_string())?;
+            ws.write_string(row, 7, &r.status).map_err(|e| e.to_string())?;
+            let rel = r.related_rows.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", ");
+            ws.write_string(row, 8, &rel).map_err(|e| e.to_string())?;
+            ws.write_string(row, 9, if cleared_set.contains(&r.row) { "Đã clear" } else { "Giữ nguyên" })
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    };
+
+    write_detail_sheet(
+        &mut wb,
+        "Exact Duplicates",
+        scan.records.iter().filter(|r| r.status == "EXACT_DUPLICATE").collect(),
+    )?;
+    write_detail_sheet(
+        &mut wb,
+        "Parcel Conflicts",
+        scan.records
+            .iter()
+            .filter(|r| r.status.starts_with("SAME_PARCEL_DIFFERENT_"))
+            .collect(),
+    )?;
+    write_detail_sheet(
+        &mut wb,
+        "Cross Household",
+        scan.records
+            .iter()
+            .filter(|r| r.status == "CROSS_HOUSEHOLD_DUPLICATE")
+            .collect(),
+    )?;
+    write_detail_sheet(
+        &mut wb,
+        "Incomplete Data",
+        scan.records.iter().filter(|r| r.status == "INCOMPLETE_DATA").collect(),
+    )?;
+
     let buf = wb.save_to_buffer().map_err(|e| e.to_string())?;
     atomic_write(report_path, &buf).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calamine::{open_workbook_auto, Reader};
+    use crate::tools::land_id::cell_to_string;
+
+    fn make_source(path: &Path) {
+        let mut book = umya_spreadsheet::new_file();
+        let ws = book.get_sheet_mut(&0).unwrap();
+        ws.set_name("Data");
+        ws.get_cell_mut((2u32, 1u32)).set_value("Họ tên");
+        ws.get_cell_mut((7u32, 1u32)).set_value("Số tờ");
+        ws.get_cell_mut((8u32, 1u32)).set_value("Số thửa");
+        ws.get_cell_mut((9u32, 1u32)).set_value("Diện tích");
+        ws.get_cell_mut((10u32, 1u32)).set_value("Xứ đồng");
+
+        let rows: Vec<(u32, &str, &str, &str, &str, &str)> = vec![
+            (4, "Nguyễn Văn A", "39", "19", "500", "Đồng Cầu"),
+            (5, "Nguyễn Thị B", "39.0", " 19 ", "500.00", " đồng   cầu "),
+            (6, "Nguyễn Văn C", "39", "19", "520", "Đồng Cầu"),
+            (7, "", "39", "20", "10", "Khác"),
+            (8, " TỔNG   DT ", "protected", "protected", "1030", "protected"),
+            (9, "Trần Văn D", "39", "19", "500", "Đồng Cầu"),
+            (10, "", "40", "20", "", "Đồng Mới"),
+            (11, "", "40", "20", "100", "Đồng Mới"),
+            (12, "tổng dt", "protected2", "protected2", "600", "protected2"),
+        ];
+        for (r, name, s, p, area, loc) in rows {
+            if !name.is_empty() {
+                ws.get_cell_mut((2u32, r)).set_value_string(name);
+            }
+            if !s.is_empty() {
+                ws.get_cell_mut((7u32, r)).set_value_string(s);
+            }
+            if !p.is_empty() {
+                ws.get_cell_mut((8u32, r)).set_value_string(p);
+            }
+            if !area.is_empty() {
+                ws.get_cell_mut((9u32, r)).set_value_string(area);
+            }
+            if !loc.is_empty() {
+                ws.get_cell_mut((10u32, r)).set_value_string(loc);
+            }
+        }
+        umya_spreadsheet::writer::xlsx::write(&book, path).unwrap();
+    }
+
+    #[test]
+    fn test_household_boundary_duplicates_and_normalization() {
+        assert_eq!(norm_id("39"), norm_id("39.0"));
+        let distinct: HashSet<String> = ["39", "39.1", "39/1", "39A"].into_iter().map(norm_id).collect();
+        assert_eq!(distinct.len(), 4);
+        assert_eq!(norm_area("500"), norm_area("500.00"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("input.xlsx");
+        make_source(&src);
+        let res = scan_duplicates(DuplicateScanConfig {
+            source: src.display().to_string(),
+            sheet_name: "Data".into(),
+            start_row: 4,
+            name_column: "B".into(),
+            sheet_column: "G".into(),
+            parcel_column: "H".into(),
+            area_column: "I".into(),
+            location_column: "J".into(),
+            clear_start_column: "G".into(),
+            clear_end_column: "X".into(),
+        })
+        .unwrap();
+
+        assert_eq!(res.summary_rows, vec![8, 12]);
+        let by_row: HashMap<usize, &ParcelDuplicateRecord> = res.records.iter().map(|r| (r.row, r)).collect();
+        for row in [4, 5, 6, 9, 10, 11] {
+            assert_eq!(by_row[&row].status, "EXACT_DUPLICATE");
+            assert!(by_row[&row].selected);
+        }
+        assert_eq!(by_row[&4].household, 1);
+        assert_eq!(by_row[&7].household, 1);
+        assert_eq!(by_row[&7].status, "OK");
+        assert_eq!(by_row[&9].household, 2);
+        let rel4: HashSet<usize> = by_row[&4].related_rows.iter().copied().collect();
+        assert_eq!(rel4, HashSet::from([5, 6, 9]));
+        let rel10: HashSet<usize> = by_row[&10].related_rows.iter().copied().collect();
+        assert_eq!(rel10, HashSet::from([11]));
+    }
+
+    #[test]
+    fn test_apply_cleanup_preserves_summary_clears_merged_cells_and_writes_5_sheet_report() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("merged.xlsx");
+        make_source(&src);
+        // Add a merged cell W4:X4 inside the clear range G..X
+        let mut book = umya_spreadsheet::reader::xlsx::read(&src).unwrap();
+        let ws = book.get_sheet_by_name_mut("Data").unwrap();
+        ws.add_merge_cells("W4:X4");
+        ws.get_cell_mut((23u32, 4u32)).set_value("merged metadata");
+        umya_spreadsheet::writer::xlsx::write(&book, &src).unwrap();
+        let original = fs::read(&src).unwrap();
+
+        let scan = scan_duplicates(DuplicateScanConfig {
+            source: src.display().to_string(),
+            sheet_name: "Data".into(),
+            start_row: 4,
+            name_column: "B".into(),
+            sheet_column: "G".into(),
+            parcel_column: "H".into(),
+            area_column: "I".into(),
+            location_column: "J".into(),
+            clear_start_column: "G".into(),
+            clear_end_column: "X".into(),
+        })
+        .unwrap();
+
+        let selected: Vec<usize> = scan.records.iter().filter(|r| r.selected).map(|r| r.row).collect();
+        let out_path = dir.path().join("cleaned.xlsx");
+        let cleanup = apply_duplicate_cleanup(scan.clone(), &out_path.display().to_string(), selected).unwrap();
+
+        // Source untouched & backup exact byte copy
+        assert_eq!(fs::read(&src).unwrap(), original);
+        assert_eq!(fs::read(&cleanup.backup_path).unwrap(), original);
+
+        // Verify cleaned cells and preserved columns / summary rows
+        let mut out_wb = open_workbook_auto(&cleanup.output_path).unwrap();
+        let range = out_wb.worksheet_range("Data").unwrap();
+        assert_eq!(range.get_value((3, 1)).map(cell_to_string).unwrap_or_default(), "Nguyễn Văn A");
+        assert_eq!(range.get_value((4, 1)).map(cell_to_string).unwrap_or_default(), "Nguyễn Thị B");
+        for row in [4usize, 5, 6, 9, 10, 11] {
+            for col in 7usize..=24 {
+                let v = range
+                    .get_value(((row - 1) as u32, (col - 1) as u32))
+                    .map(cell_to_string)
+                    .unwrap_or_default();
+                assert!(v.is_empty(), "Expected cell ({},{}) cleared, got '{}'", row, col, v);
+            }
+        }
+        assert_eq!(range.get_value((7, 6)).map(cell_to_string).unwrap_or_default(), "protected");
+        assert!(range.get_value((7, 1)).map(cell_to_string).unwrap_or_default().trim().starts_with("TỔNG"));
+
+        // Verify 5-sheet report
+        let rep_wb = open_workbook_auto(&cleanup.report_path).unwrap();
+        let sheets: HashSet<String> = rep_wb.sheet_names().iter().cloned().collect();
+        for expected in ["Summary", "Exact Duplicates", "Parcel Conflicts", "Cross Household", "Incomplete Data"] {
+            assert!(sheets.contains(expected), "Missing report sheet {}", expected);
+        }
+
+        // Reject attempting to clear a protected/non-duplicate row (e.g. row 8 TỔNG DT)
+        assert!(apply_duplicate_cleanup(scan, &dir.path().join("bad.xlsx").display().to_string(), vec![8]).is_err());
+    }
 }
