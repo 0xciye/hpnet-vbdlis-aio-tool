@@ -1,4 +1,22 @@
-# Python environments and generated caches
+# Node & Frontend
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Rust & Tauri build outputs
+src-tauri/target/
+src-tauri/resources/bin/
+src-tauri/resources/worker/
+release/
+build/
+*.exe
+*.dll
+*.msi
+*.zip
+*.7z
+*.rar
+
+# Python (server/)
 .venv/
 venv/
 __pycache__/
@@ -6,119 +24,39 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.coverage*
-htmlcov/
-*.egg-info/
 
-# Build products (publish the ZIP as a GitHub Release asset instead)
-build/
-dist/
-release/
-/artifacts/
-/.codex-qa/
-*.exe
-*.dll
-*.pyd
-*.zip
-*.7z
-*.rar
-# PyInstaller .spec files are SOURCE: intentionally not ignored.
-
-# Portable HPNet dependencies: restore from the matching clean release.
-/src/nodes_tools/**/runtime/
-node_modules/
-
-# Local configuration, authentication and processing history
+# Local secrets, state, logs, and user workbooks
 .env
 .env.*
 !.env.example
 *.pfx
 *.p12
 *.key
-/src/nodes_tools/**/cau_hinh.json
-/src/nodes_tools/**/profiles.json
-settings.json
-/src/tools/signed_pdf_cleaner/config.json
-du_lieu_dang_nhap_vneid/
-nhat_ky/
-logs/
 *.log
 *.db
-trang_thai_da_up.json
-ket_qua_quet_moi_nhat.json
-cookies.json
-storage-state.json
-storage_state.json
-Login Data*
-Cookies*
-
-# Personal workbooks, generated documents, previews and scratch data
-MAU_22_THONG_BAO_XAC_NHAN_KET_QUA_DANG_KY_DAT_DAI.docx
-*.xlsx
-*.xls
-*.xlsm
-*.csv
-*.docx
-*.doc
-*.pdf
-!src/tools/vbdlis_excel_builder/resources/BieuMauThuThapThongTinGiayChungNhan.xlsx
-# MAU_22 trong src/template/ được tạo tự động bởi tools/sync_notice_template.py khi build.
-# Nguồn thật duy nhất là research/notice_template/ — không track bản copy trong src/.
-src/tools/notice_builder/template/MAU_22_THONG_BAO_XAC_NHAN_KET_QUA_DANG_KY_DAT_DAI.docx
-!src/tools/notice_builder/template/CAM_GIANG_THONG_BAO_XAC_NHAN_KET_QUA_DANG_KY_DAT_DAI_NGAY_SINH.docx
+logs/
 tmp/
 temp/
 output/
 outputs/
-qa_runtime/
-!qa/reports/DATA_LINEAGE_REPORT.xlsx
-qa/reports/*.inspect.ndjson
-Xem_truoc/
 ~$*
 *.tmp
 *.bak
-*.part
-*.crdownload
 
-# Local design/research/audit notes, not runtime source
-/.agents/
-/graphify-out/
-/review/
-/research/*
-!/research/notice_template/
-/research/notice_template/*
-!/research/notice_template/template-evidence.json
-!/research/notice_template/MAU_22_THONG_BAO_XAC_NHAN_KET_QUA_DANG_KY_DAT_DAI.docx
-!/research/notice_template/CAM_GIANG_THONG_BAO_XAC_NHAN_KET_QUA_DANG_KY_DAT_DAI.docx
-/RESEARCH_REPORT.md
-/docs/*
-!/docs/REQUIREMENTS.txt
-!/docs/REQUIREMENTS_BUILD.txt
-!/docs/HUONG_DAN_BAN_SUA.txt
-!/docs/PDF_DOWNLOADER_PLAN.md
-!/docs/HPNET_UI_DESIGN_SYSTEM.md
-!/docs/TEMPLATE_CONFIG_REFACTOR.md
-!/docs/UPDATE_RELEASES.md
-!/docs/UI-V2-DESIGN-SYSTEM.md
-!/docs/launcher_help/
-!/docs/launcher_help/**
-!/docs/ui-v1/
-!/docs/ui-v1/launcher-1366x768.png
-!/docs/ui-v2/
-!/docs/ui-v2/*.png
-/src/tools/vbdlis_excel_builder/docs/verification-report.md
-/tools/cleanup_approved_launcher.ps1
+# Personal office files (allow bundled app templates only)
+*.xlsx
+*.xls
+*.xlsm
+*.docx
+*.doc
+*.pdf
+*.csv
+!src-tauri/resources/templates/*.xlsx
+!src-tauri/resources/templates/*.docx
 
-# Editor/OS metadata
+# Editor & OS metadata
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
 Desktop.ini
-
-# Local pytest work directories
-/.test-*/
-/.pytest-sepay-*/
-/.pytest-*/
-/.codex-*.tar
-skills-lock.json

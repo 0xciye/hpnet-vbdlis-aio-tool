@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Least-privilege capabilities for HPNET & VBDLIS Suite v4.0","local":true,"windows":["main"],"permissions":["core:default","dialog:allow-open","dialog:allow-save"]}}

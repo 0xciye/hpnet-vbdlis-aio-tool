@@ -1,69 +1,36 @@
-# Design system — D1 (light SaaS)
+# DESIGN.md — Archival Registry Workstation
 
-Chosen 2026-10-08 over three domain-specific directions; the quality bar is Stripe and Notion. One system across the public website, the admin panel and the desktop launcher with its Python tools. Product truth lives in `PRODUCT.md`.
+## Hướng thẩm mỹ (Visual Direction)
+Lấy cảm hứng từ **sổ địa chính & con dấu hành chính Việt Nam**: rõ ràng, điềm tĩnh, dứt khoát như giấy hồ sơ lưu trữ và mực đỏ dấu tròn — tuyệt đối tránh giao diện tối màu mặc định kiểu dashboard công nghệ chung chung (`slate-950` + `sky-500`), tránh thẻ lồng thẻ và tránh thuật ngữ kỹ thuật lọt ra giao diện người dùng.
 
-## Principles
+## Bảng màu (Palette — 2 Core Neutrals + 1 Accent)
+### Giao diện Sáng (Mặc định — Giấy lưu trữ ấm)
+- `--bg-canvas`: `#F7F5F0` (nền giấy ấm nhẹ, dịu mắt khi làm việc cả ngày)
+- `--bg-surface`: `#FFFFFF` (vùng nhập liệu và bảng số liệu)
+- `--bg-subtle`: `#EFECE4` (thanh tiêu đề bảng, vùng phụ)
+- `--border`: `#E2DDD0` / `--border-strong`: `#C8C0AE` (đường kẻ mảnh `1px`, không dùng bóng đổ nặng)
+- `--text-primary`: `#1C1917` (mực đen ấm)
+- `--text-secondary`: `#57534E` (ghi chú, nhãn phụ)
+- `--text-muted`: `#78716C`
 
-- The interface looks like the software working. Show real screens and real states instead of illustrations, badges or gradients.
-- Ink carries text and primary actions. Blue is reserved for focus rings, links and the "new" marker. Green, amber and red appear only where they mean ok, warning and error.
-- Hairlines, not shadows, separate regions. Shadows are reserved for things that float: the hero product window, popovers, dialogs.
-- No eyebrow labels above headings, no gradient text, no glass headers, no unicode glyphs standing in for icons.
+### Giao diện Tối (Tùy chọn qua nút chuyển Sáng/Tối — Đá phiến ấm)
+- `--bg-canvas`: `#141311`
+- `--bg-surface`: `#1C1A17`
+- `--bg-subtle`: `#26231F`
+- `--border`: `#2F2B25` / `--border-strong`: `#443E35`
+- `--text-primary`: `#F2EFE9`
+- `--text-secondary`: `#A8A29E`
+- `--text-muted`: `#78716C`
 
-## Tokens
+### Màu nhấn duy nhất (Deliberate Accent — Đỏ son con dấu)
+- `--accent`: `#B91C1C` (hover `#991B1B`, light tint `#B91C1C14`) — chỉ dùng cho **nút xác nhận/thực thi chính** và **vạch đánh dấu mục đang chọn ở thanh bên**.
+- Trạng thái ngữ nghĩa chỉ dùng cho kết quả kiểm tra thực tế:
+  - Hợp lệ / Thành công: `#15803D` (dark `#4ADE80`)
+  - Cảnh báo: `#B45309` (dark `#FBBF24`)
+  - Lỗi / Từ chối: `#B91C1C` (dark `#F87171`)
 
-Defined once per surface and kept identical: `server/static/site.css` and `server/static/admin.css` (`:root`), `src/launcher_ui/theme.py` (`LIGHT_COLORS`, `DARK_COLORS`), mirrored by `src/tools/notice_builder/presentation.py`, `src/tools/vbdlis_excel_builder/ui/theme.py` and, for the three HPNet Windows Forms tools, `HPNetUi.SetPalette` in `src/nodes_tools/hpnet_ui_common.ps1`.
-
-| Role | Light | Dark (launcher/tools only) |
-|---|---|---|
-| Ground / surface | `#FFFFFF` | `#18191C` |
-| Second layer (rails, table heads, canvas) | `#F6F7F9` | `#111214` |
-| Sunk / hover row | `#FAFBFC` | `#1D1F23` |
-| Hairline | `#E7E9EE` | `#2E3035` |
-| Control border | `#D4D8DF` (web) / `#DCDFE5` (Qt) | `#2E3035` |
-| Ink (text, primary button) | `#0F1115` | `#F2F3F5` |
-| Secondary text | `#3F4654` | `#C4C8D0` |
-| Muted text (≥4.5:1 on both light grounds) | `#646B78` web / `#5C6370` Qt | `#A3A8B2` |
-| Accent (focus, links, "new") | `#1F5EFF`, ink `#1748D1`, soft `#EEF3FF` | `#7C9CFF` |
-| Ok | `#0F7A57` on `#E6F5EE` | `#4CC38A` on `#17291F` |
-| Warning | `#93560A` on `#FDF2E1` | `#F0B44C` on `#2E2516` |
-| Error | `#BE3220` on `#FDEBE8` | `#F2685A` on `#2E1A18` |
-
-Radius: 6px chips, 8px controls, 12px panels and windows, 16px the CTA band. Focus: 2px accent ring with 2px offset (web), 2px accent border (Qt).
-
-## Type
-
-Be Vietnam Pro, self-hosted: `server/static/fonts` (woff2, latin + latin-ext + vietnamese, 400–700) and `src/launcher_ui/fonts` (TTF, registered by `launcher_ui.theme.ensure_fonts`). SIL OFL 1.1, licence beside the files. Numbers in tables, prices and metrics use tabular figures.
-
-- Web display: clamp(2.375rem → 4rem), weight 700, tracking −0.035em, line-height 1.12 (Vietnamese stacked diacritics need the room).
-- Web section heading: clamp(1.75rem → 2.375rem), 700. Body 16px/1.6.
-- Admin: page title 24px/700, body 14px, labels 13px/600, table head 12.5px muted.
-- Qt: body 9.5pt, heading 12pt, display 20pt.
-
-## Components
-
-- **Buttons**: primary is ink on white text; secondary is white with a control border and a 1px shadow; `.inverse` (white on ink) and `.ghost` exist only inside the ink CTA band. Heights 34/40/48px on the web, 36px in admin.
-- **Status pill**: 6px dot plus label on the status's soft fill (`.status` web, `.pill.status-*` admin).
-- **Bordered grid lists** replace card grids for tool lists (`.tool-list`, `.help-tools`): cells share hairlines and lighten on hover.
-- **Metric strip** (admin): one bordered row of cells divided by hairlines, not separate cards.
-- **Row menu** (admin): `details.row-menu` floats as a popover at ≥1100px; one open at a time, closes on outside click or Escape.
-- **HPNet tool steps** (Downloader, Upload, Duyệt): each group becomes a numbered step (hairline above, outlined number, 11pt title); actions sit in a fixed bar under the steps with the next action in ink and Stop as danger; the run log follows the theme and colours lines by status.
-- **Help marker**: a 16px outlined "?" after a field label; hover shows a tooltip, click/Enter opens the full explanation (`src/tools/help_tips.py`, `HPNetHelpTip`).
-- **Product window** (home hero): an HTML rendering of the TBXN "Kiểm tra dữ liệu" step with demonstration data, labelled as such below it.
-- **Icons**: web uses `server/templates/public/_icons.html` (24px, 1.75 stroke). The launcher uses `src/launcher_ui/icons.py` with the same stroke language, rendered per mode.
-- **App icons**: an ink rounded tile; the suite, updater and installer carry a white "H", and each tool carries its launcher-card glyph. Generated by `tools/create_hpnet_icons.py`; edit there, never by hand.
-
-## Layout
-
-- Web container 1180px; sections 96px apart (64px on mobile); headings left-aligned, except the centred home hero.
-- Admin: 240px light rail, 56px sticky top bar, content up to 1440px; the rail becomes a drawer below 900px.
-- Launcher: flat white header with a hairline, page padding 32px, tool grid 3/2/1 columns at 1120/620px.
-
-## Motion
-
-One authored moment: the hero product window rises 18px on load (exponential ease-out, starting visible). Everything else is a 150–220ms state change. `prefers-reduced-motion` removes all of it.
-
-## Do not
-
-- Re-introduce navy sidebars, blue gradient marks, eyebrow labels, or icon-plus-title card grids.
-- Hard-code prices, customers or performance claims.
-- Change form actions, field names, IDs, `data-*` hooks or CSRF fields for visual work.
+## Kiểu chữ & Nhịp bố cục
+- **Font:** Self-hosted `Be Vietnam Pro` (400, 500, 600, 700) — hiển thị chuẩn dấu tiếng Việt.
+- **Bảng & Số liệu:** Bắt buộc `font-variant-numeric: tabular-nums` cho cột dòng, số tờ, số thửa, diện tích, CCCD.
+- **Cấu trúc phẳng:** Chia khối bằng đường kẻ `1px` và khoảng trống rõ ràng thay vì bo tròn lớn hay lồng card trong card.
+- **Ngôn ngữ giao diện:** 100% tiếng Việt tự nhiên, súc tích; không hiển thị tên framework/ngôn ngữ lập trình hay từ khóa kỹ thuật (`PII-Safe`, `Dry-run`, `Sidecar`, `Ephemeral`) trên nhãn UI.

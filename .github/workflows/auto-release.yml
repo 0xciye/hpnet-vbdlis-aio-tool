@@ -1,9 +1,12 @@
-name: Build and publish Windows update
+name: CI & Windows Release (v4)
 
 on:
-  # Every commit to main gets a reproducible Windows build. GitHub stays private;
-  # customer downloads are uploaded to the VPS control plane below.
   push:
+    branches: [main]
+    paths-ignore:
+      - "server/**"
+      - "README.md"
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -11,207 +14,72 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip release]') }}
-    # Job-level so a skipped '[skip release]' push never cancels a real build.
-    concurrency:
-      group: hpnet-auto-release
-      cancel-in-progress: true
+  verify:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          fetch-depth: 0
+          node-version: "22"
+          cache: "npm"
 
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Node dependencies
+        shell: pwsh
+        run: |
+          npm ci
+          npm --prefix hpnet-worker ci
+
+      - name: Typecheck & test hpnet-worker
+        shell: pwsh
+        run: |
+          Push-Location hpnet-worker
+          node node_modules/typescript/bin/tsc --noEmit
+          node node_modules/vitest/vitest.mjs run
+          Pop-Location
+
+      - name: Typecheck, test & build frontend
+        shell: pwsh
+        run: |
+          node node_modules/typescript/bin/tsc --noEmit
+          node node_modules/vitest/vitest.mjs run
+          node node_modules/vite/bin/vite.js build
+
+      - name: Run Rust unit & integration tests
+        shell: pwsh
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  build-release:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.14"
-          architecture: x64
-          cache: pip
-          cache-dependency-path: docs/REQUIREMENTS_BUILD.txt
+          node-version: "22"
+          cache: "npm"
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: "24.19.0"
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install build dependencies
+      - name: Install Node dependencies
         shell: pwsh
         run: |
-          python -m venv .venv
-          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check -r docs\REQUIREMENTS_BUILD.txt
+          npm ci
+          npm --prefix hpnet-worker ci
 
-      - name: Prepare portable Node runtime
+      - name: Build Windows installer & portable archive
         shell: pwsh
-        run: |
-          $runtime = Join-Path $PWD 'src\nodes_tools\runtime'
-          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
-          Copy-Item -LiteralPath (Get-Command node.exe).Source -Destination (Join-Path $runtime 'node.exe')
-          npm install --prefix '.github\runtime' --ignore-scripts --omit=optional --no-audit --no-fund
-          Copy-Item -LiteralPath '.github\runtime\node_modules' -Destination $runtime -Recurse
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1 -SkipTests
 
-      - name: Choose semantic version
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $releaseTags = @(gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' |
-            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' })
-          $latestTag = $releaseTags |
-            Sort-Object { [version]$_.Substring(1) } -Descending |
-            Select-Object -First 1
-          $latest = if ($latestTag) { [version]$latestTag.Substring(1) } else { $null }
-          $tagVersion = if ($env:GITHUB_REF -match '^refs/tags/v\d+\.\d+\.\d+$') {
-            $env:GITHUB_REF.Substring(10)
-          } else { $null }
-          # Release line floor: the commercial platform started at v2.1.0; the D1
-          # redesign starts the v3.0.0 line. Raise the floor to start a new line,
-          # otherwise patches increment from the latest release.
-          $releaseFloor = 'v3.0.0'
-          $releaseId = if ($tagVersion) {
-            $tagVersion
-          } elseif (-not $latest -or $latest -lt [version]$releaseFloor.Substring(1)) {
-            $releaseFloor
-          } else {
-            "v$($latest.Major).$($latest.Minor).$($latest.Build + 1)"
-          }
-          "RELEASE_ID=$releaseId" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "PREVIOUS_RELEASE_TAG=$latestTag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Build and verify release
-        shell: pwsh
-        env:
-          AUTHENTICODE_PFX_B64: ${{ secrets.AUTHENTICODE_PFX_B64 }}
-          AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
-          REQUIRE_AUTHENTICODE: ${{ vars.REQUIRE_AUTHENTICODE }}
-        run: |
-          try {
-            $requireSigning = $env:REQUIRE_AUTHENTICODE -eq 'true'
-            .\build_release.ps1 -ReleaseId $env:RELEASE_ID -SkipDesktopCopy `
-              -RequireAuthenticode:$requireSigning
-          } catch {
-            Write-Output "::error title=Release build failed::$($_.Exception.Message)"
-            throw
-          }
-
-      - name: Create checksum
-        shell: pwsh
-        run: |
-          $builtZip = Join-Path $PWD 'release\HPNet VBDLIS AIO Tool.zip'
-          $zip = Join-Path $PWD 'release\HPNet.VBDLIS.AIO.Tool.zip'
-          Copy-Item -LiteralPath $builtZip -Destination $zip
-          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  HPNet.VBDLIS.AIO.Tool.zip" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
-
-      - name: Build Windows installer
-        shell: pwsh
-        run: |
-          choco install nsis --yes --no-progress
-          $source = Join-Path $env:RUNNER_TEMP 'hpnet-installer-source'
-          Expand-Archive -LiteralPath 'release\HPNet.VBDLIS.AIO.Tool.zip' -DestinationPath $source
-          $version = $env:RELEASE_ID.Substring(1)
-          .\installer\build-installer.ps1 -Version $version `
-            -AppFolder (Join-Path $source 'HPNET & VBDLIS Tools')
-          $installer = Get-ChildItem -LiteralPath "release\$version" -Filter '*.exe' | Select-Object -First 1
-          if (-not $installer) { throw 'Không tìm thấy bộ cài sau khi build.' }
-          "INSTALLER_PATH=$($installer.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "INSTALLER_NAME=$($installer.Name)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "INSTALLER_SIZE=$($installer.Length)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "INSTALLER_SHA256=$((Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" |
-            Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Keep build artifacts on the workflow run
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hpnet-windows-${{ env.RELEASE_ID }}
-          if-no-files-found: error
+          name: hpnet-vbdlis-suite-v4-windows
           path: |
-            release/HPNet.VBDLIS.AIO.Tool.zip
-            release/**/*.exe
-
-      - name: Prepare release notes
-        shell: pwsh
-        run: |
-          $notesPath = Join-Path $env:RUNNER_TEMP 'hpnet-release-notes.md'
-          $notes = @('## Thay đổi', '')
-          if ($env:PREVIOUS_RELEASE_TAG) {
-            $previousExists = $env:PREVIOUS_RELEASE_TAG -in @(git tag --list)
-            if ($previousExists) {
-              $subjects = @(git log --pretty=format:'- %s' "$env:PREVIOUS_RELEASE_TAG..$env:GITHUB_SHA")
-              if ($subjects.Count) { $notes += $subjects }
-            } else {
-              $notes += "- Không tìm thấy tag phát hành trước; build từ commit $env:GITHUB_SHA."
-            }
-          }
-          if ($notes.Count -eq 2) { $notes += "- Cập nhật từ commit $env:GITHUB_SHA." }
-          $notes | Set-Content -LiteralPath $notesPath -Encoding utf8
-          "RELEASE_NOTES_PATH=$notesPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Generate and verify signed update manifest
-        shell: pwsh
-        env:
-          UPDATE_SIGNING_PRIVATE_KEY_B64: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY_B64 }}
-        run: |
-          $zip = Join-Path $PWD 'release\HPNet.VBDLIS.AIO.Tool.zip'
-          $manifest = Join-Path $PWD 'release\update-manifest.json'
-          $packageUrl = "https://license.ciyetools.me/releases/by-version/HPNET-VBDLIS/stable/$($env:RELEASE_ID)/update"
-          .\.venv\Scripts\python.exe tools\sign_update_manifest.py `
-            --package $zip --package-url $packageUrl `
-            --notes-file $env:RELEASE_NOTES_PATH --output $manifest `
-            --version $env:RELEASE_ID --minimum-launcher-version '1.0.0' `
-            --minimum-supported-version '1.0.0'
-
-      - name: Verify release key matches bundled launcher key
-        shell: pwsh
-        run: |
-          $env:PYTHONPATH = Join-Path $PWD 'src'
-          .\.venv\Scripts\python.exe -X utf8 -c @'
-          import json
-          from pathlib import Path
-          from update_manifest import UpdateManifest
-          manifest = json.loads(Path("release/update-manifest.json").read_text(encoding="utf-8"))
-          public_key = json.loads(Path("src/update_config.json").read_text(encoding="utf-8"))["public_key"]
-          UpdateManifest.from_dict(manifest).verify(public_key)
-          print("RELEASE_PUBLIC_KEY_MATCH_PASS")
-          '@
-
-      - name: Publish package before manifest (private GitHub release assets)
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create $env:RELEASE_ID `
-            'release\HPNet.VBDLIS.AIO.Tool.zip' `
-            'release\HPNet.VBDLIS.AIO.Tool.zip.sha256' `
-            $env:INSTALLER_PATH `
-            --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA `
-            --title "HPNet VBDLIS AIO Tool $env:RELEASE_ID" `
-            --notes-file $env:RELEASE_NOTES_PATH --draft
-          $assets = gh release view $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
-          if ($assets -notcontains 'HPNet.VBDLIS.AIO.Tool.zip' -or
-              $assets -notcontains 'HPNet.VBDLIS.AIO.Tool.zip.sha256' -or
-              $assets -notcontains $env:INSTALLER_NAME) {
-            throw 'Package/checksum/installer chưa sẵn sàng; không được phát hành manifest.'
-          }
-          gh release upload $env:RELEASE_ID 'release\update-manifest.json' `
-            --repo $env:GITHUB_REPOSITORY --clobber
-          $assets = gh release view $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
-          if ($assets -notcontains 'update-manifest.json') { throw 'Manifest chưa được tải lên.' }
-      - name: Upload verified release to VPS customer update channel
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
-        run: |
-          $manifestPath = Join-Path $PWD 'release\update-manifest.json'
-          $zip = Join-Path $PWD 'release\HPNet.VBDLIS.AIO.Tool.zip'
-          $installer = $env:INSTALLER_PATH
-          $form = @{
-            manifest = Get-Content -LiteralPath $manifestPath -Raw
-            installer = Get-Item -LiteralPath $installer
-            update_package = Get-Item -LiteralPath $zip
-          }
-          $headers = @{ Authorization = "Bearer $env:RELEASE_PUBLISH_TOKEN" }
-          Invoke-RestMethod -Method Post `
-            -Uri 'https://license.ciyetools.me/api/v1/updates/releases/upload' `
-            -Headers $headers -Form $form | Out-Null
-          gh release edit $env:RELEASE_ID --repo $env:GITHUB_REPOSITORY --draft=false --latest
+            release/*-setup.exe
+            release/*-Portable.zip
+            release/SHA256SUMS.txt

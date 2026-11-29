@@ -1,136 +1,68 @@
-# 🏢 HPNet VBDLIS AIO Tool
+# HPNET & VBDLIS Suite v4.0
 
-## 📄 Bộ công cụ hỗ trợ xử lý hồ sơ đất đai
+Bộ công cụ desktop hợp nhất (Windows 64-bit) viết lại hoàn toàn trên **Rust + Tauri v2 + React 19 + TypeScript + Playwright sidecar**, giúp xử lý trọn chu trình hồ sơ đất đai VBDLIS và tự động hóa tác vụ trên cổng HPNet.
 
-**HPNet VBDLIS AIO Tool** là ứng dụng dành cho cán bộ và người dùng nghiệp vụ cần chuẩn bị hồ sơ, xử lý Excel, tạo văn bản và làm việc với hệ thống HPNet.
-
-Ứng dụng tập hợp nhiều công cụ trong một giao diện duy nhất, giúp giảm thao tác thủ công và hạn chế sai sót khi xử lý hồ sơ.
-
-> ✅ Không cần cài Python hoặc Node.js  
-> ✅ Chạy trực tiếp trên Windows  
-> ✅ Có hướng dẫn sử dụng tích hợp  
-> ✅ Có bước kiểm tra trước khi thực hiện thao tác thật  
-> ✅ Có thể cập nhật phiên bản ngay trong ứng dụng  
+> - **Không cần cài Python hay Node.js** — bản cài đặt (`-setup.exe`) và bản Portable đã đóng gói sẵn runtime tối giản.
+> - **Không còn thư mục `_internal`**, không quảng cáo, không hệ thống license/tự động tải mã từ xa.
+> - **Phiên trình duyệt trắng (ephemeral)** — không lưu cookie/mật khẩu/phiên đăng nhập VNeID trên ổ cứng.
+> - **Tích hợp đầy đủ 10 công cụ nghiệp vụ** chia theo 4 chặng liền mạch, hỗ trợ Light / Dark / System theme và dấu `?` giải thích ngữ cảnh trên các trường nhập liệu.
 
 ---
 
-## 🧰 Các công cụ có trong ứng dụng
+## 10 công cụ theo 4 chặng nghiệp vụ
 
-### 📁 Chuẩn bị hồ sơ và dữ liệu
+### Chặng 1 — Chuẩn hóa dữ liệu nguồn
+1. **Kiểm tra thửa đất trùng**: Quét trùng theo `(Số tờ, Số thửa)`, nhận diện ranh giới hộ, bảo toàn dòng `TỔNG DT`, sao lưu bản gốc trước khi dọn sạch và xuất báo cáo Excel 5 sheet.
+2. **Chuẩn bị hồ sơ VBDLIS**: Ánh xạ 61 trường chuẩn biểu mẫu VBDLIS, quản lý cấu hình (Profiles) theo từng xã, tách/xóa sheet tham chiếu phụ, tự suy ra giới tính từ CCCD 12 số, đồng bộ xử lý thửa lặp/xung đột giữa các hộ với công cụ TBXN.
 
-| Công cụ | Công dụng |
-| --- | --- |
-| 📝 **Tạo thông báo đất đai** | Nhập dữ liệu từ Excel, kiểm tra nội dung và tạo thông báo Word theo Mẫu 22. |
-| 📊 **Chuẩn bị hồ sơ VBDLIS** | Sắp xếp dữ liệu Excel vào đúng cột để tạo hồ sơ VBDLIS. |
-| ✅ **Kiểm tra dữ liệu upload VBDLIS** | Chạy được với hoặc không có Excel nguồn, hỗ trợ tiêu đề 1–2 tầng, quét TBXN/DDK đệ quy và tách rõ đủ tài liệu, cần ký, thiếu/lỗi, sẵn sàng upload. |
-| 🔍 **Kiểm tra thửa đất trùng** | Tìm các thửa đất bị trùng và xem trước dữ liệu trước khi xử lý. |
-| 🗂️ **Đặt tên hồ sơ tự động** | Đặt tên file Word và PDF theo thông tin hộ dân, tờ bản đồ và thửa đất. |
-| 📄 **Làm sạch tệp PDF** | Kiểm tra, ghép cặp và chuẩn hóa tên các file PDF đã ký. |
+### Chặng 2 — Sinh hồ sơ Word & đặt tên chuẩn
+3. **Tạo Thông báo xác nhận (Mẫu 22 & Mẫu Cẩm Giang)**: Hỗ trợ tiêu đề 2 tầng, ràng buộc ranh giới hộ theo ô STT gộp dọc, 2 cột thửa dự phòng, cấp số liên tục hoặc theo danh sách số kèm ngày riêng từng nhóm, bắt buộc xem trước bản Word mẫu trước khi xuất hàng loạt.
+4. **Tạo Đơn đăng ký đất đai (Mẫu số 21)**: Tự nhận diện cột từ Excel, xuất từng file riêng theo từng thửa và/hoặc gộp thành một file `don_dang_ky_gop.docx` để in hàng loạt.
+5. **Đặt tên hồ sơ tự động**: Đối chiếu họ tên + STT từ Excel với tệp PDF/Word nguồn để sao chép sang chuẩn `CHUACOGIAY_<Mã ĐVHC>_<Tờ>_<Thửa>-<Hậu tố>.pdf`, phát hiện mơ hồ/xung đột tên.
 
-### 🌐 Làm việc với HPNet
+### Chặng 3 — Tự động hóa cổng HPNet
+6. **Upload Dự Thảo**: Tải nhiều thư mục dự thảo (chung hoặc riêng trích yếu), chống trùng theo đầy đủ `(Mã ĐVHC, Số tờ, Số thửa, Hậu tố)`, hỗ trợ tải lại file mới chỉnh sửa, chế độ kiểm tra khô (`dryRun`) và quản lý cấu hình theo đợt.
+7. **Duyệt Dự Thảo**: Quét danh sách dự thảo đang trình theo cụm từ trích yếu/người trình, chọn từng hồ sơ trong bảng xem trước rồi mới xác nhận chuyển duyệt.
+8. **PDF Downloader**: Lọc theo phạm vi, trạng thái đọc, nhiều trích yếu, dải số, ký hiệu, ngày ban hành; phân trang chống lặp khi danh sách HPNet tăng trong lúc quét; lưu chung, theo từng trích yếu hoặc thư mục riêng + tự chia thư mục con theo giới hạn và xuất sẵn 2 file CSV đối soát (UTF-8 BOM).
 
-| Công cụ | Công dụng |
-| --- | --- |
-| ⬇️ **Tải văn bản PDF** | Tìm và tải các văn bản PDF từ mục Văn bản đi trên HPNet. |
-| ⬆️ **Tải văn bản dự thảo** | Tải nhiều thư mục và nhiều file dự thảo lên HPNet, chọn người duyệt và kiểm tra file trùng. |
-| ✅ **Duyệt văn bản dự thảo** | Kiểm tra danh sách văn bản và chuyển duyệt theo người nhận đã chọn. |
-
----
-
-## 🚀 Cách cài đặt và sử dụng
-
-### 1. Tải ứng dụng
-
-Truy cập trang [Releases](https://github.com/0xciye/hpnet-vbdlis-aio-tool/releases) và tải file:
-
-`HPNet VBDLIS AIO Tool.zip`
-
-### 2. Giải nén
-
-Giải nén **toàn bộ file ZIP** vào một thư mục riêng.
-
-Không chạy ứng dụng trực tiếp bên trong cửa sổ ZIP.
-
-### 3. Mở ứng dụng
-
-Chạy file:
-
-`HPNET & VBDLIS Tools.exe`
-
-Giữ nguyên thư mục `_internal` bên cạnh file EXE.
-
-### 4. Đọc hướng dẫn
-
-Mở mục **Hướng dẫn sử dụng** trong ứng dụng hoặc nhấn phím **F1**.
+### Chặng 4 — Hậu kiểm VBDLIS & Chữ ký số
+9. **Làm sạch tệp PDF**: Dọn cặp tệp chưa ký + đã ký hoặc đổi tên tệp ký đơn độc với nhiều hậu tố (`.signed, .ldsigned`), xác thực cấu trúc chữ ký số nhúng và đưa bản cũ vào Recycle Bin.
+10. **Đối soát upload VBDLIS & Chữ ký số**: Hỗ trợ đối soát đầy đủ (Excel nguồn + Excel upload + PDF) hoặc chỉ kiểm tra VBDLIS & PDF, đọc tiêu đề 2 tầng, kiểm tra cột AX và chữ ký PKCS#7 ByteRange, xuất bộ 4 file Excel phân loại (`READY_TO_UPLOAD`, `NEED_SIGNATURE`, `MISSING_OR_INVALID`, `DOCUMENT_COMPLETE`) cùng thư mục `DOCUMENT_ACTIONS/`.
 
 ---
 
-## 💻 Yêu cầu máy tính
+## Cài đặt & Sử dụng (Windows 10/11 64-bit)
 
-- Windows 10 hoặc Windows 11 bản 64-bit.
-- Microsoft Edge đối với các công cụ HPNet.
-- Kết nối Internet khi sử dụng HPNet hoặc cập nhật phần mềm.
-- Tài khoản HPNet có đúng quyền nghiệp vụ.
-- Microsoft Word hoặc phần mềm có thể mở file DOCX.
+Tải từ trang [GitHub Releases](https://github.com/0xciye/hpnet-vbdlis-aio-tool/releases):
 
----
+- **Bản cài đặt chuẩn**: Chạy `HPNET VBDLIS Suite_4.0.0_x64-setup.exe`.
+- **Bản Portable (không cần cài)**: Giải nén `HPNET-VBDLIS-Suite-v4.0.0-Portable.zip` ra một thư mục riêng rồi chạy `hpnet-vbdlis-suite.exe`.
 
-## 🔄 Cập nhật phần mềm
-
-Ứng dụng có nút **Cập nhật ngay** ở góc dưới màn hình.
-
-Khi bấm nút:
-
-1. Ứng dụng kiểm tra phiên bản mới trên GitHub.
-2. Nếu đã là phiên bản mới nhất, ứng dụng sẽ thông báo rõ ràng.
-3. Nếu có phiên bản mới, ứng dụng hỏi trước khi tải xuống.
-4. Thanh tiến độ hiển thị trong lúc tải và cài đặt.
-5. Dữ liệu cá nhân, cấu hình và lịch sử làm việc được giữ lại.
-
-> Lần đầu tiên cần tải và giải nén ứng dụng thủ công. Các phiên bản sau có thể cập nhật ngay trong ứng dụng.
+**Yêu cầu máy tính**:
+- Windows 10 hoặc Windows 11 (64-bit), có sẵn Microsoft Edge WebView2 (mặc định có trên Windows 10/11).
+- Một trình duyệt bất kỳ (Edge, Chrome, Cốc Cốc, Brave, Firefox…) cho các tác vụ HPNet.
 
 ---
 
-## 🔐 An toàn dữ liệu
+## Phát triển, Kiểm thử & Đóng gói từ mã nguồn
 
-- Ứng dụng không yêu cầu nhập mật khẩu hoặc mã OTP vào mã nguồn.
-- Việc đăng nhập HPNet được thực hiện trực tiếp trên Microsoft Edge.
-- Cấu hình, lịch sử và phiên đăng nhập được lưu riêng trên máy tính.
-- Không chia sẻ các file chứa thông tin cá nhân, token, cookies hoặc dữ liệu nghiệp vụ.
-- Luôn kiểm tra dữ liệu và danh sách xem trước trước khi xác nhận.
-- Nên sao lưu dữ liệu trước khi đổi tên, xóa hoặc ghi đè nhiều file.
-
----
-
-## ⚠️ Một số lưu ý
-
-- Không đổi tên hoặc di chuyển riêng file EXE ra khỏi thư mục ứng dụng.
-- Khi chuyển ứng dụng sang máy khác, hãy sao chép toàn bộ thư mục đã giải nén.
-- Không tắt Microsoft Edge trong khi công cụ HPNet đang hoạt động.
-- Không thực hiện thao tác thật nếu chưa kiểm tra dữ liệu xem trước.
-- PDF Cleaner hỗ trợ nhiều hậu tố, nhập cách nhau bằng dấu phẩy (ví dụ `.signed, .ldsigned` và `.signed.signed, .ldsigned.signed`). Công cụ xóa file cũ rồi bỏ toàn bộ hậu tố của file giữ lại để trả về tên gốc `.pdf`. Công cụ kiểm tra cấu trúc chữ ký trong file PDF khi bật chế độ xác thực, nhưng không thay thế việc kiểm tra giá trị pháp lý của chữ ký.
-
----
-
-## 🆘 Khi gặp lỗi
-
-Bạn có thể thực hiện các bước sau:
-
-1. Đóng ứng dụng và mở lại.
-2. Kiểm tra kết nối Internet.
-3. Kiểm tra Microsoft Edge đã được cài đặt chưa.
-4. Đảm bảo đã giải nén đầy đủ file ZIP.
-5. Mở lại hướng dẫn sử dụng trong ứng dụng.
-6. Gửi thông tin lỗi kèm ảnh chụp màn hình tại mục [Issues](https://github.com/0xciye/hpnet-vbdlis-aio-tool/issues).
-
-Không gửi kèm mật khẩu, mã OTP, cookies hoặc dữ liệu cá nhân.
-
----
-
-## 👨‍💻 Dành cho người phát triển
-
-Nếu bạn muốn chạy phần mềm từ source:
+Yêu cầu môi trường build: **Node.js 20+** và **Rust (stable MSVC)**.
 
 ```powershell
-git clone https://github.com/0xciye/hpnet-vbdlis-aio-tool.git
-Set-Location hpnet-vbdlis-aio-tool
+# 1. Cài đặt dependencies
+npm install
+npm --prefix hpnet-worker install
+
+# 2. Chạy toàn bộ test (Worker + Frontend + Rust)
+npm --prefix hpnet-worker test
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml
+
+# 3. Build bộ cài đặt NSIS + Portable ZIP + SHA256SUMS.txt
+powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
+```
+
+Sản phẩm sau khi build nằm tại thư mục `release/`:
+- `HPNET VBDLIS Suite_4.0.0_x64-setup.exe`
+- `HPNET-VBDLIS-Suite-v4.0.0-Portable.zip`
+- `SHA256SUMS.txt`
