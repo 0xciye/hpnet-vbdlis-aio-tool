@@ -341,26 +341,73 @@ pub fn read_excel_rows(
     let range = wb
         .worksheet_range(sheet)
         .map_err(|e| format!("Không đọc được sheet '{}': {}", sheet, e))?;
+    let formulas = wb.worksheet_formula(sheet).ok();
+    let formatted = if matches!(path.extension().and_then(|s| s.to_str()), Some("xlsx" | "xlsm")) {
+        umya_spreadsheet::reader::xlsx::read(path).ok()
+    } else { None };
+    let formatted_sheet = formatted.as_ref().and_then(|book| book.get_sheet_by_name(sheet));
     let Some((end_r, end_c)) = range.end() else {
         return Ok(Vec::new());
     };
     let row_count = end_r as usize + 1;
     let col_count = end_c as usize + 1;
     let mut rows = Vec::new();
-    for r in start_row.max(1)..=row_count {
+    let mut resolved: HashMap<(usize, usize), String> = HashMap::new();
+    let literal = Regex::new(r"^([0-9]+(?:[.,][0-9]+)?)\s*-\s*([0-9]+(?:[.,][0-9]+)?)$").unwrap();
+    let quoted = Regex::new(r#"^"(?:[^"]|"")*"$"#).unwrap();
+    let running_max = Regex::new(r"(?i)^MAX\(\$?([A-Z]+)\$?([0-9]+):\$?([A-Z]+)\$?([0-9]+)\)\+1$").unwrap();
+    for r in 1..=row_count {
         let mut map = HashMap::new();
         let mut nonblank = false;
         for c in 1..=col_count {
-            let val = range
+            let mut val = range
                 .get_value(((r - 1) as u32, (c - 1) as u32))
                 .map(cell_to_string)
                 .unwrap_or_default();
+            if matches!(range.get_value(((r - 1) as u32, (c - 1) as u32)), Some(Data::Int(_) | Data::Float(_))) {
+                if let Some(format) = formatted_sheet.and_then(|s| s.get_cell((c as u32, r as u32)))
+                    .and_then(|cell| cell.get_style().get_number_format()) {
+                    let code = format.get_format_code();
+                    if !code.is_empty() && code.bytes().all(|b| b == b'0') && val.bytes().all(|b| b.is_ascii_digit()) && val.len() < code.len() {
+                        val = format!("{:0>width$}", val, width = code.len());
+                    }
+                }
+            }
+            if val.is_empty() {
+                if let Some(formula) = formulas.as_ref().and_then(|f| f.get_value(((r - 1) as u32, (c - 1) as u32))).filter(|f| !f.is_empty()) {
+                    let formula = formula.trim().trim_start_matches('=');
+                    let compact = formula.split_whitespace().collect::<String>();
+                    let evaluated = if quoted.is_match(formula) {
+                        Some(formula[1..formula.len() - 1].replace("\"\"", "\""))
+                    } else if let Some(parts) = literal.captures(formula) {
+                        let left = parts[1].replace(',', ".").parse::<f64>().ok();
+                        let right = parts[2].replace(',', ".").parse::<f64>().ok();
+                        left.zip(right).map(|(a,b)| (a-b).to_string())
+                    } else if let Some(parts) = running_max.captures(&compact) {
+                        let first = parts[2].parse::<usize>().unwrap_or(0);
+                        let last = parts[4].parse::<usize>().unwrap_or(0);
+                        let col = col_letter_to_index(&parts[1]).unwrap_or(0);
+                        if parts[1].eq_ignore_ascii_case(&parts[3]) && col == c && first > 0 && last == r - 1 && first <= last {
+                            let mut maximum = 0u64;
+                            let mut valid = true;
+                            for prior in first..=last {
+                                if let Some(text) = resolved.get(&(prior, c)).filter(|s| !s.trim().is_empty()) {
+                                    if let Ok(n) = text.parse::<u64>() { maximum = maximum.max(n); } else { valid = false; }
+                                }
+                            }
+                            valid.then(|| (maximum + 1).to_string())
+                        } else { None }
+                    } else { None };
+                    val = evaluated.unwrap_or_else(|| format!("#FORMULA_UNCACHED:{}{}", index_to_col_letter(c), r));
+                }
+            }
             if !val.trim().is_empty() {
                 nonblank = true;
             }
+            resolved.insert((r, c), val.clone());
             map.insert(index_to_col_letter(c), val);
         }
-        if nonblank {
+        if nonblank && r >= start_row.max(1) {
             rows.push((r, map));
         }
     }
@@ -370,6 +417,28 @@ pub fn read_excel_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uncached_formulas_are_resolved_only_for_supported_literals_and_running_max() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("formulas.xlsx");
+        let mut book = umya_spreadsheet::new_file();
+        let sheet = book.get_sheet_mut(&0).unwrap();
+        sheet.get_cell_mut("A2").set_value_number(1);
+        sheet.get_cell_mut("B2").set_value_number(30146001188f64);
+        sheet.get_style_mut("B2").get_number_format_mut().set_format_code("000000000000");
+        sheet.get_cell_mut("C2").set_formula("100-20");
+        sheet.get_cell_mut("A3").set_formula("MAX($A$2:A2)+1");
+        sheet.get_cell_mut("B3").set_formula("\"Nguyễn Văn A\"");
+        sheet.get_cell_mut("C3").set_formula("SUM(1,2)");
+        umya_spreadsheet::writer::xlsx::write(&book, &source).unwrap();
+        let rows = read_excel_rows(&source, "Sheet1", 2).unwrap();
+        assert_eq!(rows[0].1["B"], "030146001188");
+        assert_eq!(rows[0].1["C"], "80");
+        assert_eq!(rows[1].1["A"], "2");
+        assert_eq!(rows[1].1["B"], "Nguyễn Văn A");
+        assert!(rows[1].1["C"].starts_with("#FORMULA_UNCACHED"));
+    }
 
     #[test]
     fn test_land_identifier_and_cccd() {

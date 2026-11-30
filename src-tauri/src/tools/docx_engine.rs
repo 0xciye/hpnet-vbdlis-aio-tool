@@ -4,13 +4,32 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{Cursor, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 const MAX_ZIP_ENTRIES: usize = 2000;
 const MAX_UNCOMPRESSED: u64 = 104_857_600; // 100 MB
 const BLANK_NOTICE_NUMBER: &str = "\u{2007}\u{2007}\u{2007}\u{2007}\u{2007}\u{2007}";
+
+pub fn publish_docx_unique(target: &Path, payload: &[u8]) -> Result<PathBuf, String> {
+    WordTemplate::verify(payload)?;
+    let parent = target.parent().ok_or("Đường dẫn xuất không hợp lệ.")?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    for index in 1..100_000 {
+        let candidate = if index == 1 { target.to_path_buf() } else {
+            parent.join(format!("{}_{}.docx", target.file_stem().unwrap_or_default().to_string_lossy(), index))
+        };
+        let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+        temp.write_all(payload).map_err(|e| e.to_string())?;
+        match temp.persist_noclobber(&candidate) {
+            Ok(_) => return Ok(candidate),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Err("Không thể tạo tên file không trùng.".into())
+}
 
 #[derive(Debug, Clone)]
 pub struct DocxEntry {

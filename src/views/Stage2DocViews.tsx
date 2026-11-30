@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, pickFile, pickFolder, pickSaveFile } from "../api";
 import { ColumnSelect, ExcelSourceBar } from "../components/ExcelSourceBar";
 import { FieldHelp } from "../components/FieldHelp";
+import { ToolProfileBar } from "../components/ToolProfileBar";
 import { FIELD_HELP } from "../lib/fieldHelpTexts";
 import type { HeaderColumn, NoticeInspection, ToolId, WorkspaceState } from "../types";
 
@@ -39,7 +40,7 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
   const [idCol, setIdCol] = useState(workspace.source_mapping.cccd || "C");
   const [hhCol, setHhCol] = useState(workspace.source_mapping.household_stt || "A");
   const [birthCol, setBirthCol] = useState(workspace.source_mapping.birth_date || "");
-  const [requireIdentity, setRequireIdentity] = useState(false);
+  const [requireIdentity, setRequireIdentity] = useState(true);
 
   const [templateId, setTemplateId] = useState<"MAO_DIEN" | "CAM_GIANG">("MAO_DIEN");
   const [customTplPath, setCustomTplPath] = useState("");
@@ -59,16 +60,19 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
   const [suffix, setSuffix] = useState("TBXN");
   const [optionalEmpty, setOptionalEmpty] = useState<"blank" | "dots">("blank");
   const [emptyLocation, setEmptyLocation] = useState<"village" | "blank">("village");
+  const [landAdministrativeAddress, setLandAdministrativeAddress] = useState<string | null>(null);
+  const [locationFallback, setLocationFallback] = useState<string | null>(null);
 
   const [nguoiKy, setNguoiKy] = useState("Lê Văn Định");
-  const [nguonGoc, setNguonGoc] = useState("Nhận chuyển nhượng / sử dụng ổn định");
+  const [nguonGoc, setNguonGoc] = useState("Nhà nước giao đất không thu tiền sử dụng đất.");
   const [taiSan, setTaiSan] = useState("Không");
   const [giayToNop, setGiayToNop] = useState("Đơn đăng ký đất đai");
   const [tenXa, setTenXa] = useState(workspace.commune_name || "MAO ĐIỀN");
   const [diaDiem, setDiaDiem] = useState("Mao Điền");
   const [chiNhanh, setChiNhanh] = useState("Cẩm Giàng");
-  const [coQuanThue, setCoQuanThue] = useState("Thuế cơ sở");
-  const [donViLuu, setDonViLuu] = useState("VT.");
+  const [coQuanThue, setCoQuanThue] = useState("Thuế Cơ sở 11 TP Hải Phòng");
+  const [donViLuu, setDonViLuu] = useState("XDNN&MT");
+  const [optionalFields, setOptionalFields] = useState<Record<string, string>>({});
 
   const [outDir, setOutDir] = useState(
     workspace.generated_docs_dir || workspace.work_dir || parentDirOf(workspace.source_excel),
@@ -77,8 +81,18 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
   const [previewIdx, setPreviewIdx] = useState(0);
   const [approvalSig, setApprovalSig] = useState("");
   const [previewPath, setPreviewPath] = useState("");
+  const [previewDigest, setPreviewDigest] = useState("");
   const [lastResult, setLastResult] = useState<{ txt_log: string; xlsx_log: string; output_dir: string } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setInspection(null);
+    setApprovalSig("");
+    setPreviewPath("");
+    setLastResult(null);
+  }, [workspace.source_excel, workspace.sheet_name, workspace.header_row, headerRow2,
+    startRow, endRow, ownerCol, sheetCol, parcelCol, parcelFb1, parcelFb2, areaCol, locCol,
+    idCol, hhCol, birthCol, requireIdentity]);
 
   useEffect(() => {
     if (!outDir.trim()) {
@@ -106,6 +120,9 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
     suffix,
     optionalEmpty,
     emptyLocation,
+    landAdministrativeAddress,
+    locationFallback,
+    optionalFields,
     nguoiKy,
     nguonGoc,
     taiSan,
@@ -139,8 +156,8 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
     commune_code: workspace.commune_code,
     owner_address: workspace.address,
     village: workspace.village_name,
-    administrative_address: workspace.address,
-    location_fallback: workspace.village_name,
+    administrative_address: landAdministrativeAddress ?? workspace.address,
+    location_fallback: locationFallback ?? "",
     day,
     month,
     year,
@@ -158,6 +175,7 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
     optional_empty: optionalEmpty,
     empty_location: emptyLocation,
     template_fields: {
+      ...optionalFields,
       NGUOI_KY: nguoiKy,
       NGUON_GOC_SU_DUNG_DAT: nguonGoc,
       TAI_SAN_DANG_KY: taiSan,
@@ -169,6 +187,33 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
       DON_VI_LUU: donViLuu,
     },
   });
+
+  const applyNoticeProfile = (profile: Record<string, unknown>) => {
+    const config = profile.config as ReturnType<typeof buildCfg> | undefined;
+    if (!config) return;
+    setTemplateId(config.template_id); setCustomTplPath(config.template_path);
+    setIncludeNoticeNumber(config.include_notice_number); setNumberMode(config.number_mode);
+    setStartNumber(config.start_number); setNumberList(config.number_list);
+    setContinueAfterList(config.continue_after_list); setContinueNumber(config.continue_number == null ? "" : String(config.continue_number));
+    setDateRules(config.number_date_rules); setDay(config.day); setMonth(config.month); setYear(config.year);
+    setPrefix(config.prefix); setSuffix(config.suffix); setOptionalEmpty(config.optional_empty); setEmptyLocation(config.empty_location);
+    setLandAdministrativeAddress(config.administrative_address); setLocationFallback(config.location_fallback);
+    const fields = config.template_fields;
+    setNguoiKy(fields.NGUOI_KY); setNguonGoc(fields.NGUON_GOC_SU_DUNG_DAT);
+    setTaiSan(fields.TAI_SAN_DANG_KY); setGiayToNop(fields.GIAY_TO_DA_NOP);
+    setTenXa(fields.TEN_XA); setDiaDiem(fields.DIA_DIEM); setChiNhanh(fields.CHI_NHANH_VP_DKDD);
+    setCoQuanThue(fields.CO_QUAN_THUE); setDonViLuu(fields.DON_VI_LUU); setOptionalFields(fields);
+    const mapping = profile.mapping as Record<string, string> | undefined;
+    if (mapping) {
+      setOwnerCol(mapping.owner); setSheetCol(mapping.sheet); setParcelCol(mapping.parcel);
+      setParcelFb1(mapping.parcel_fallback_1 || ""); setParcelFb2(mapping.parcel_fallback_2 || "");
+      setAreaCol(mapping.area); setLocCol(mapping.location || ""); setIdCol(mapping.identity || "");
+      setHhCol(mapping.household_index || ""); setBirthCol(mapping.birth_date || "");
+    }
+    if (typeof profile.requireIdentity === "boolean") setRequireIdentity(profile.requireIdentity);
+    if (typeof profile.outDir === "string") setOutDir(profile.outDir);
+    void onUpdateWorkspace({ commune_code: config.commune_code, address: config.owner_address, village_name: config.village });
+  };
 
   const handleInspect = async () => {
     setBusy(true);
@@ -217,7 +262,7 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
     }
     setBusy(true);
     try {
-      const res = await api.invokeCommand<{ preview_path: string; signature: string; assigned_number?: number }>(
+      const res = await api.invokeCommand<{ preview_path: string; preview_digest: string; signature: string; assigned_number?: number }>(
         "preview_notice_doc",
         {
           inspection,
@@ -227,6 +272,7 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
         },
       );
       setPreviewPath(res.preview_path);
+      setPreviewDigest(res.preview_digest);
       setApprovalSig(res.signature);
       onLog("notice_builder", "info", `Đã xuất bản xem trước (#${res.assigned_number ?? "?"}): ${res.preview_path}`);
     } catch (e) {
@@ -256,7 +302,10 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
         config: buildCfg(),
         outputDir: effOutDir,
         approvalSignature: approvalSig,
+        previewPath,
+        previewDigest,
       });
+      setApprovalSig("");
       setLastResult({ txt_log: res.txt_log, xlsx_log: res.xlsx_log, output_dir: res.output_dir });
       onLog("notice_builder", "info", `Đã tạo ${res.success} tệp TBXN (lỗi: ${res.failed}) tại ${res.output_dir}`);
       await onUpdateWorkspace({ generated_docs_dir: res.output_dir });
@@ -295,6 +344,12 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
         headerRow2={headerRow2}
         onChangeHeaderRow2={setHeaderRow2}
       />
+
+      <ToolProfileBar toolKey="notice_builder" onLog={onLog} onApplyProfile={applyNoticeProfile}
+        getCurrentState={() => ({ config: buildCfg(), outDir, requireIdentity,
+          mapping: { owner: ownerCol, sheet: sheetCol, parcel: parcelCol, area: areaCol,
+            location: locCol, identity: idCol, household_index: hhCol, birth_date: birthCol,
+            parcel_fallback_1: parcelFb1, parcel_fallback_2: parcelFb2 } })} />
 
       <section
         className="rounded-lg border p-4 space-y-4"
@@ -401,6 +456,9 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
             <input
               value={workspace.commune_code}
               onChange={(e) => void onUpdateWorkspace({ commune_code: e.target.value })}
+              inputMode="numeric"
+              maxLength={5}
+              placeholder="10930"
               className="field-input tabular-nums text-xs"
             />
           </div>
@@ -526,6 +584,30 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
         <div className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
           3. Nội dung pháp lý trong văn bản & Thư mục xuất
         </div>
+        <fieldset className="space-y-3">
+          <legend className="field-label">Địa chỉ trong thông báo</legend>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="notice-owner-address" className="field-label">Địa chỉ người sử dụng đất</label>
+              <input id="notice-owner-address" value={workspace.address} onChange={(e) => void onUpdateWorkspace({ address: e.target.value })} className="field-input text-xs" />
+            </div>
+            <div>
+              <label htmlFor="notice-village" className="field-label">Tên thôn của thửa đất</label>
+              <input id="notice-village" value={workspace.village_name} onChange={(e) => void onUpdateWorkspace({ village_name: e.target.value })} className="field-input text-xs" />
+            </div>
+            <div>
+              <label htmlFor="notice-land-address" className="field-label">Địa chỉ hành chính của thửa đất (xã, tỉnh/thành phố)</label>
+              <input id="notice-land-address" value={landAdministrativeAddress ?? workspace.address} onChange={(e) => setLandAdministrativeAddress(e.target.value)} className="field-input text-xs" />
+            </div>
+            <div>
+              <label htmlFor="notice-location-fallback" className="field-label">Xứ đồng dự phòng (khi Excel trống)</label>
+              <input id="notice-location-fallback" value={locationFallback ?? ""} onChange={(e) => setLocationFallback(e.target.value)} aria-describedby="notice-land-address-help" className="field-input text-xs" />
+            </div>
+          </div>
+          <p id="notice-land-address-help" className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            Dòng c) Địa chỉ gồm: xứ đồng, thôn và địa chỉ hành chính. Xứ đồng lấy từ cột Excel đã chọn ở mục 1; nếu trống thì dùng giá trị dự phòng, sau đó áp dụng lựa chọn “Nếu trống Xứ đồng”.
+          </p>
+        </fieldset>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
             <label className="field-label">Người ký</label>
@@ -564,6 +646,21 @@ export function NoticeBuilderView({ workspace, onUpdateWorkspace, onLog, onHando
             <input value={donViLuu} onChange={(e) => setDonViLuu(e.target.value)} className="field-input text-xs" />
           </div>
         </div>
+
+        <details>
+          <summary className="field-label cursor-pointer">Diện tích sử dụng riêng và quyền đối với thửa liền kề</summary>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3">
+            {Object.entries({ SU_DUNG_RIENG: "Diện tích sử dụng riêng", THUA_LIEN_KE: "Số thửa liền kề",
+              TO_LIEN_KE: "Tờ bản đồ liền kề", CHU_SU_HUU_LIEN_KE: "Chủ sử dụng thửa liền kề",
+              NOI_DUNG_QUYEN_LIEN_KE: "Nội dung quyền đối với thửa liền kề" }).map(([key, label]) => (
+              <div key={key}>
+                <label htmlFor={`notice-${key}`} className="field-label">{label}</label>
+                <input id={`notice-${key}`} className="field-input text-xs" value={optionalFields[key] || ""}
+                  onChange={(e) => setOptionalFields((previous) => ({ ...previous, [key]: e.target.value }))} />
+              </div>
+            ))}
+          </div>
+        </details>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
           <div>
@@ -760,6 +857,7 @@ export function RegistrationBuilderView({ workspace, onUpdateWorkspace, onLog }:
   const [headers, setHeaders] = useState<HeaderColumn[]>([]);
   const [headerRow2, setHeaderRow2] = useState<number | null>(null);
   const [startRow, setStartRow] = useState<number>(Math.max(2, workspace.header_row + 1));
+  const [endRow, setEndRow] = useState("");
   const [tplPath, setTplPath] = useState("");
   const [placeholders, setPlaceholders] = useState<string[]>([]);
   const [sysMapping, setSysMapping] = useState<Record<string, string>>({});
@@ -818,6 +916,7 @@ export function RegistrationBuilderView({ workspace, onUpdateWorkspace, onLog }:
         excelPath: workspace.source_excel,
         sheetName: workspace.sheet_name,
         headerRow: workspace.header_row,
+        headerRow2,
       });
       if (cols.household_id) setHhCol(cols.household_id);
       if (cols.full_name) setNameCol(cols.full_name);
@@ -840,6 +939,7 @@ export function RegistrationBuilderView({ workspace, onUpdateWorkspace, onLog }:
     header_row: workspace.header_row,
     header_row_2: headerRow2,
     start_row: startRow,
+    end_row: endRow.trim() ? Number(endRow) : null,
     template_path: tplPath,
     output_dir: (outDir || workspace.generated_docs_dir || workspace.work_dir || parentDirOf(workspace.source_excel)).trim(),
     filename_pattern: pattern,
@@ -860,6 +960,9 @@ export function RegistrationBuilderView({ workspace, onUpdateWorkspace, onLog }:
     system_to_placeholder: sysMapping,
     custom_values: customValues,
   });
+
+  const registrationConfigKey = JSON.stringify(buildRegConfig());
+  useEffect(() => { setPreviews([]); setLastRegResult(null); }, [registrationConfigKey]);
 
   const handlePreview = async () => {
     setBusy(true);
@@ -923,6 +1026,18 @@ export function RegistrationBuilderView({ workspace, onUpdateWorkspace, onLog }:
         onChangeHeaderRow2={setHeaderRow2}
       />
 
+      <ToolProfileBar toolKey="registration_builder" onLog={onLog} getCurrentState={() => ({ config: buildRegConfig() })}
+        onApplyProfile={({ config }) => {
+          setTplPath(config.template_path); setOutDir(config.output_dir); setPattern(config.filename_pattern);
+          setHeaderRow2(config.header_row_2); setStartRow(config.start_row); setEndRow(config.end_row == null ? "" : String(config.end_row));
+          setGenerateSeparate(config.generate_separate); setGenerateMerged(config.generate_merged); setMergedFilename(config.merged_filename);
+          setSysMapping(config.system_to_placeholder); setCustomValues(config.custom_values);
+          const columns = config.columns;
+          setHhCol(columns.household_id); setNameCol(columns.full_name); setBirthCol(columns.birth_date); setIdCol(columns.identity_number);
+          setSheetCol(columns.map_sheet_number); setParcelCol(columns.parcel_number_primary); setParcelFb(columns.parcel_number_fallback);
+          setAreaCol(columns.area); setFieldCol(columns.field_name);
+        }} />
+
       <section
         className="rounded-lg border p-4 space-y-4"
         style={{ backgroundColor: "var(--bg-surface)", borderColor: "var(--border)" }}
@@ -960,6 +1075,11 @@ export function RegistrationBuilderView({ workspace, onUpdateWorkspace, onLog }:
               onChange={(e) => setStartRow(Math.max(1, Number(e.target.value) || 2))}
               className="field-input tabular-nums text-xs"
             />
+          </div>
+          <div>
+            <label htmlFor="registration-end-row" className="field-label">Đến dòng (trống = hết)</label>
+            <input id="registration-end-row" type="number" min={startRow} value={endRow}
+              onChange={(e) => setEndRow(e.target.value)} className="field-input tabular-nums text-xs" />
           </div>
         </div>
 
@@ -1044,7 +1164,7 @@ export function RegistrationBuilderView({ workspace, onUpdateWorkspace, onLog }:
         <button onClick={handlePreview} disabled={busy || !workspace.source_excel || !workspace.sheet_name} className="btn-secondary">
           <Eye className="w-3.5 h-3.5" /> Bước 1: Xem trước danh sách thửa
         </button>
-        <button onClick={runGenerate} disabled={busy || !workspace.source_excel || !workspace.sheet_name || !outDir.trim()} className="btn-primary">
+        <button onClick={runGenerate} disabled={busy || !previews.some((row) => row.valid) || !outDir.trim()} className="btn-primary">
           <Sparkles className="w-3.5 h-3.5" /> Bước 2: Tạo Đơn đăng ký
         </button>
       </div>
@@ -1139,6 +1259,7 @@ interface PlannedAction {
 
 export function FileGeneratorView({ workspace, onUpdateWorkspace, onLog, onHandoff }: Stage2Props) {
   const [headers, setHeaders] = useState<HeaderColumn[]>([]);
+  const [headerRow2, setHeaderRow2] = useState<number | null>(null);
   const [sttCol, setSttCol] = useState(workspace.source_mapping.household_stt || "A");
   const [nameCol, setNameCol] = useState(workspace.source_mapping.person_name || "B");
   const [sheetCol, setSheetCol] = useState(workspace.source_mapping.sheet_number || "D");
@@ -1156,6 +1277,9 @@ export function FileGeneratorView({ workspace, onUpdateWorkspace, onLog, onHando
   const [plan, setPlan] = useState<{ ready_count: number; conflict_count: number; unmatched_count: number; actions: PlannedAction[] } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => { setPlan(null); }, [workspace.source_excel, workspace.sheet_name, workspace.header_row,
+    headerRow2, sttCol, nameCol, sheetCol, parcelCol, srcDir, outDir, prefix, maDvhc, suffix, template, recursive, overwrite]);
+
   const previewPlan = async () => {
     setBusy(true);
     try {
@@ -1166,6 +1290,7 @@ export function FileGeneratorView({ workspace, onUpdateWorkspace, onLog, onHando
             excel_path: workspace.source_excel,
             sheet_name: workspace.sheet_name,
             header_row: workspace.header_row,
+            header_row_2: headerRow2,
             stt_column: sttCol,
             name_column: nameCol,
             sheet_column: sheetCol,
@@ -1241,7 +1366,19 @@ export function FileGeneratorView({ workspace, onUpdateWorkspace, onLog, onHando
         onHeadersLoaded={setHeaders}
         onLog={onLog}
         toolId="file_generator"
+        showHeaderRow2
+        headerRow2={headerRow2}
+        onChangeHeaderRow2={setHeaderRow2}
       />
+
+      <ToolProfileBar toolKey="file_generator" onLog={onLog}
+        getCurrentState={() => ({ headerRow2, sttCol, nameCol, sheetCol, parcelCol, srcDir, outDir, prefix, maDvhc, suffix, template, recursive, overwrite })}
+        onApplyProfile={(profile) => {
+          setHeaderRow2(profile.headerRow2); setSttCol(profile.sttCol); setNameCol(profile.nameCol);
+          setSheetCol(profile.sheetCol); setParcelCol(profile.parcelCol); setSrcDir(profile.srcDir); setOutDir(profile.outDir);
+          setPrefix(profile.prefix); setMaDvhc(profile.maDvhc); setSuffix(profile.suffix); setTemplate(profile.template);
+          setRecursive(profile.recursive); setOverwrite(profile.overwrite);
+        }} />
 
       <section
         className="rounded-lg border p-4 space-y-4"
@@ -1297,7 +1434,7 @@ export function FileGeneratorView({ workspace, onUpdateWorkspace, onLog, onHando
             <input value={maDvhc} onChange={(e) => setMaDvhc(e.target.value)} className="field-input tabular-nums text-xs" />
           </div>
           <div>
-            <label className="field-label">Hậu tố (HAU_TO)</label>
+            <label className="field-label">Hậu tố (nhiều hậu tố cách nhau bằng dấu phẩy)</label>
             <input value={suffix} onChange={(e) => setSuffix(e.target.value)} className="field-input text-xs" />
           </div>
           <div>
@@ -1385,7 +1522,7 @@ export function FileGeneratorView({ workspace, onUpdateWorkspace, onLog, onHando
                 {plan.actions.map((a) => (
                   <tr key={a.id}>
                     <td className="p-2.5">
-                      <input type="checkbox" checked={a.selected} onChange={() => toggleAction(a.id)} />
+                      <input type="checkbox" checked={a.selected} disabled={!['READY', 'CONFLICT'].includes(a.status)} onChange={() => toggleAction(a.id)} />
                     </td>
                     <td className="p-2.5 font-mono">{a.source_name}</td>
                     <td className="p-2.5">{a.matched_person || "—"}</td>

@@ -16,6 +16,7 @@ export interface ApproveDraftParams {
   submitter: string;
   nextReviewer: string;
   approvedIds?: string[];
+  approvedCandidates?: ApprovalCandidate[];
 }
 
 export interface ApprovalCandidate {
@@ -24,6 +25,24 @@ export interface ApprovalCandidate {
   title: string;
   status: string;
   createDate: string;
+}
+
+export function selectConfirmedCandidates(live: ApprovalCandidate[], ids: string[], snapshots: ApprovalCandidate[]): ApprovalCandidate[] {
+  if (!ids.length || !snapshots.length) {
+    throw new Error("Hãy quét danh sách và chọn văn bản cần duyệt trước khi xác nhận.");
+  }
+  const approved = new Set(ids.map(String));
+  const originals = new Map(snapshots.map((candidate) => [String(candidate.id), candidate]));
+  if ([...approved].some((id) => !originals.has(id))) {
+    throw new Error("Danh sách xác nhận không khớp bản đã quét. Hãy quét lại.");
+  }
+  return live.filter((candidate) => {
+    const original = originals.get(candidate.id);
+    return approved.has(candidate.id) && original &&
+      normalizeText(candidate.title) === normalizeText(original.title) &&
+      normalizeText(candidate.status) === normalizeText(original.status) &&
+      candidate.createDate === original.createDate;
+  });
 }
 
 export function matchingCandidate(
@@ -196,6 +215,9 @@ export async function runApproveDraft(
   if (!normalizePersonName(params.submitter)) throw new Error("Vui lòng nhập Người trình duyệt hiện tại.");
   if (!normalizePersonName(params.nextReviewer)) throw new Error("Vui lòng nhập Người nhận chuyển tiếp.");
   const expectedStatus = `Đang trình [${params.submitter.trim()}] duyệt`;
+  if (params.mode === "approve") {
+    selectConfirmedCandidates([], params.approvedIds ?? [], params.approvedCandidates ?? []);
+  }
 
   const { context, closeBrowser } = await launchManagedBrowser(params.browser, false, log);
   try {
@@ -224,8 +246,9 @@ export async function runApproveDraft(
       return { mode: "scan", totalScanned: records.length, candidates };
     }
 
-    const approvedSet = new Set((params.approvedIds ?? []).map(String));
-    const targets = approvedSet.size > 0 ? candidates.filter((c) => approvedSet.has(c.id)) : candidates;
+    const targets = selectConfirmedCandidates(candidates, params.approvedIds ?? [], params.approvedCandidates ?? []);
+    const missing = (params.approvedIds ?? []).length - targets.length;
+    if (missing > 0) log("warn", `Bỏ qua ${missing} văn bản đã đổi trích yếu, trạng thái hoặc không còn trong danh sách xác nhận.`);
     let completed = 0;
 
     for (let i = 0; i < targets.length; i += 1) {

@@ -18,6 +18,7 @@ interface UploadBatchRow {
 }
 
 export function HpnetUploadView({ workspace, onLog, onHandoff }: Stage3Props) {
+  const [runLogs, setRunLogs] = useState<{ txt?: string; csv?: string }>({});
   const [batches, setBatches] = useState<UploadBatchRow[]>([
     {
       folder: workspace.generated_docs_dir || workspace.work_dir || "",
@@ -75,6 +76,7 @@ export function HpnetUploadView({ workspace, onLog, onHandoff }: Stage3Props) {
           dryRun,
         },
       });
+      setRunLogs({ txt: typeof res.txt_log === "string" ? res.txt_log : undefined, csv: typeof res.csv_log === "string" ? res.csv_log : undefined });
       onLog("hpnet_upload", "info", `Hoàn tất tải lên: ${JSON.stringify(res)}`);
     } catch (e) {
       onLog("hpnet_upload", "error", String(e));
@@ -241,6 +243,11 @@ export function HpnetUploadView({ workspace, onLog, onHandoff }: Stage3Props) {
       <button onClick={runUpload} disabled={busy || validBatches.length === 0 || !reviewer.trim()} className="btn-primary">
         <Upload className="w-3.5 h-3.5" /> Bắt đầu Upload Dự Thảo ({validBatches.length} thư mục)
       </button>
+      <div className="flex gap-2">
+        {Object.entries(runLogs).filter(([, file]) => file).map(([kind, file]) => (
+          <button key={kind} className="btn-secondary" onClick={() => void api.invokeCommand("open_local_file", { path: file })}>Mở nhật ký {kind.toUpperCase()}</button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -254,6 +261,7 @@ interface CandidateRow {
 }
 
 export function HpnetApproveView({ workspace, onLog, onHandoff }: Stage3Props) {
+  const [runLogs, setRunLogs] = useState<{ txt?: string; csv?: string }>({});
   const [titleFilters, setTitleFilters] = useState("Thông báo xác nhận kết quả đăng ký đất đai");
   const [submitter, setSubmitter] = useState("");
   const [nextReviewer, setNextReviewer] = useState("");
@@ -261,10 +269,13 @@ export function HpnetApproveView({ workspace, onLog, onHandoff }: Stage3Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => { setCandidates([]); setSelectedIds([]); },
+    [titleFilters, submitter, nextReviewer, workspace.selected_browser_id, workspace.custom_browser_path]);
+
   const runMode = async (mode: "scan" | "approve") => {
     setBusy(true);
     try {
-      const res = await api.invokeCommand<{ candidates?: CandidateRow[]; completed?: number }>("run_hpnet_approve", {
+      const res = await api.invokeCommand<{ candidates?: CandidateRow[]; completed?: number; txt_log?: string; csv_log?: string }>("run_hpnet_approve", {
         browserId: workspace.selected_browser_id,
         customBrowserPath: workspace.custom_browser_path || null,
         params: {
@@ -273,8 +284,10 @@ export function HpnetApproveView({ workspace, onLog, onHandoff }: Stage3Props) {
           submitter,
           nextReviewer,
           approvedIds: selectedIds,
+          approvedCandidates: candidates.filter((candidate) => selectedIds.includes(candidate.id)),
         },
       });
+      setRunLogs({ txt: res.txt_log, csv: res.csv_log });
       if (mode === "scan" && res.candidates) {
         setCandidates(res.candidates);
         setSelectedIds(res.candidates.map((c) => c.id));
@@ -363,6 +376,11 @@ export function HpnetApproveView({ workspace, onLog, onHandoff }: Stage3Props) {
         </button>
       </div>
 
+      <div className="flex gap-2">
+        {Object.entries(runLogs).filter(([, file]) => file).map(([kind, file]) => (
+          <button key={kind} className="btn-secondary" onClick={() => void api.invokeCommand("open_local_file", { path: file })}>Mở nhật ký {kind.toUpperCase()}</button>
+        ))}
+      </div>
       {candidates.length > 0 && (
         <section
           className="rounded-lg border overflow-hidden"

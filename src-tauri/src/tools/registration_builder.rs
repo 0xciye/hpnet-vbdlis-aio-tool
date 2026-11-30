@@ -1,5 +1,5 @@
 use crate::security::{atomic_write, ensure_within_base, safe_existing_path, safe_output_path, sanitize_excel_cell};
-use crate::tools::docx_engine::{merge_docx_payloads, WordTemplate};
+use crate::tools::docx_engine::{merge_docx_payloads, publish_docx_unique, WordTemplate};
 use crate::tools::land_id::{
     fold_vietnamese, is_summary_label, normalize_land_identifier, normalize_whitespace, read_excel_headers,
     read_excel_rows, sanitize_windows_filename,
@@ -43,6 +43,7 @@ pub struct RegistrationConfig {
     pub header_row: usize,
     pub header_row_2: Option<usize>,
     pub start_row: usize,
+    pub end_row: Option<usize>,
     pub template_path: String,
     pub output_dir: String,
     pub filename_pattern: String,
@@ -79,6 +80,7 @@ impl Default for RegistrationConfig {
             header_row: 1,
             header_row_2: None,
             start_row: 2,
+            end_row: None,
             template_path: String::new(),
             output_dir: String::new(),
             filename_pattern: "{STT}_{HO_TEN}_To_{SO_TO}_Thua_{SO_THUA}".to_string(),
@@ -164,31 +166,50 @@ pub fn inspect_registration_template(
 }
 
 pub fn auto_recognize_excel_columns(excel_path: &str, sheet_name: &str, header_row: usize) -> Result<RegistrationColumnMapping, String> {
+    auto_recognize_excel_columns_ex(excel_path, sheet_name, header_row, None)
+}
+
+pub fn auto_recognize_excel_columns_ex(excel_path: &str, sheet_name: &str, header_row: usize, header_row_2: Option<usize>) -> Result<RegistrationColumnMapping, String> {
     let path = safe_existing_path(excel_path).map_err(|e| e.to_string())?;
-    let headers = read_excel_headers(&path, sheet_name, header_row, None)?;
-    let find = |patterns: &[&str]| -> String {
+    let headers = read_excel_headers(&path, sheet_name, header_row, header_row_2)?;
+    let find = |patterns: &[&str], negatives: &[&str], preferred: &[&str]| -> String {
+        let mut best = (0, String::new());
         for h in &headers {
             let f = fold_vietnamese(&h.label);
-            if patterns.iter().any(|p| f == *p || f.contains(p)) {
-                return h.letter.clone();
+            let mut score = patterns.iter().map(|p| if f == *p { 110 } else if f.contains(p) { 80 } else { 0 }).max().unwrap_or(0);
+            if score == 0 { continue; }
+            if negatives.iter().any(|word| f.contains(word)) { score -= 100; }
+            if preferred.iter().any(|word| f.contains(word)) { score += 30; }
+            if score > best.0 {
+                best = (score, h.letter.clone());
             }
         }
-        String::new()
+        best.1
     };
     Ok(RegistrationColumnMapping {
-        household_id: find(&["stt", "ma ho"]),
-        full_name: find(&["ho ten", "ten chu ho", "chu su dung"]),
-        birth_date: find(&["ngay sinh", "nam sinh"]),
-        identity_number: find(&["cccd", "cmnd", "so dinh danh"]),
-        map_sheet_number: find(&["to bd", "so to", "to ban do"]),
-        parcel_number_primary: find(&["thua bd", "so thua"]),
-        parcel_number_fallback: find(&["thua"]),
-        area: find(&["dien tich"]),
-        field_name: find(&["xu dong", "dia chi thua", "vi tri"]),
+        household_id: find(&["stt", "ma ho", "ma chu"], &[], &[]),
+        full_name: find(&["ho ten", "ho va ten", "ten chu ho", "chu su dung"], &["dia chi"], &[]),
+        birth_date: find(&["ngay sinh", "nam sinh", "date of birth"], &["ngay cap"], &[]),
+        identity_number: find(&["cccd", "cmnd", "so dinh danh", "can cuoc"], &["ngay cap", "noi cap"], &[]),
+        map_sheet_number: find(&["to bd", "so to", "to ban do", "map sheet"], &["cu", "thua", "cccd"], &["moi"]),
+        parcel_number_primary: find(&["thua bd", "so thua", "parcel"], &["cu"], &["moi"]),
+        parcel_number_fallback: find(&["so thua cu", "thua cu", "old parcel"], &[], &[]),
+        area: find(&["dien tich", "dt ban do", "area"], &[], &["theo ban do", "dien tich ban do", "moi"]),
+        field_name: find(&["xu dong", "dia chi thua", "vi tri", "dia danh", "ten dong"], &[], &[]),
     })
 }
 
 pub fn preview_registration_records(cfg: &RegistrationConfig) -> Result<Vec<RegistrationRecordPreview>, String> {
+    for col in [&cfg.columns.household_id, &cfg.columns.full_name, &cfg.columns.birth_date,
+        &cfg.columns.identity_number, &cfg.columns.map_sheet_number, &cfg.columns.area] {
+        crate::tools::land_id::col_letter_to_index(col)?;
+    }
+    if cfg.columns.parcel_number_primary.is_empty() && cfg.columns.parcel_number_fallback.is_empty() {
+        return Err("Chưa chọn cột số thửa chính hoặc dự phòng.".into());
+    }
+    if cfg.end_row.is_some_and(|end| end > 0 && end < cfg.start_row) {
+        return Err("Dòng kết thúc phải lớn hơn hoặc bằng dòng bắt đầu.".into());
+    }
     let path = safe_existing_path(&cfg.excel_path).map_err(|e| e.to_string())?;
     let eff_header = cfg.header_row_2.unwrap_or(cfg.header_row).max(1);
     let rows = read_excel_rows(&path, &cfg.sheet_name, cfg.start_row.max(eff_header + 1))?;
@@ -209,6 +230,7 @@ pub fn preview_registration_records(cfg: &RegistrationConfig) -> Result<Vec<Regi
     let mut out = Vec::new();
 
     for (rnum, map) in rows {
+        if cfg.end_row.is_some_and(|end| end > 0 && rnum > end) { break; }
         let name_val = normalize_whitespace(map.get(&name_col).map(|s| s.as_str()).unwrap_or(""));
         if is_summary_label(&name_val) {
             continue;
@@ -216,6 +238,9 @@ pub fn preview_registration_records(cfg: &RegistrationConfig) -> Result<Vec<Regi
         let hh_val = normalize_whitespace(map.get(&hh_col).map(|s| s.as_str()).unwrap_or(""));
         if !hh_val.is_empty() {
             cur_hh = hh_val;
+            cur_name.clear();
+            cur_birth.clear();
+            cur_id.clear();
         }
         if !name_val.is_empty() {
             cur_name = name_val;
@@ -242,8 +267,17 @@ pub fn preview_registration_records(cfg: &RegistrationConfig) -> Result<Vec<Regi
         };
 
         let mut errs = Vec::new();
+        if cur_hh.is_empty() { errs.push("Không xác định được hộ/STT."); }
         if cur_name.is_empty() {
             errs.push("Thiếu họ tên.");
+        }
+        if cur_birth.is_empty() { errs.push("Thiếu ngày sinh của chủ hộ."); }
+        if cur_id.is_empty() { errs.push("Thiếu số CCCD của chủ hộ."); }
+        if !area.replace(',', ".").parse::<f64>().is_ok_and(|a| a.is_finite() && a > 0.0) {
+            errs.push("Diện tích phải là số dương.");
+        }
+        if [&cur_name, &cur_birth, &cur_id, &area, &field_name].iter().any(|v| v.starts_with('#')) {
+            errs.push("Ô Excel báo lỗi hoặc công thức chưa có kết quả. Tính lại và lưu file Excel.");
         }
         if sheet.is_empty() {
             errs.push("Số tờ không hợp lệ.");
@@ -358,11 +392,10 @@ pub fn generate_registrations(
                     merged_payloads.push(bytes.clone());
                 }
                 if do_separate {
-                    if let Err(e) = atomic_write(&target, &bytes) {
-                        errors.push(format!("{}: {}", fname, e));
-                        continue;
+                    match publish_docx_unique(&target, &bytes) {
+                        Ok(actual) => files.push(actual.display().to_string()),
+                        Err(e) => { errors.push(format!("{}: {}", fname, e)); continue; }
                     }
-                    files.push(target.display().to_string());
                 }
                 success += 1;
                 log_rows.push((
@@ -370,7 +403,7 @@ pub fn generate_registrations(
                     rec.full_name,
                     rec.sheet,
                     rec.parcel,
-                    if do_separate { fname } else { "(Trong file gộp)".to_string() },
+                    if do_separate { Path::new(files.last().unwrap()).file_name().unwrap().to_string_lossy().to_string() } else { "(Trong file gộp)".to_string() },
                     "Thành công".to_string(),
                 ));
             }
@@ -394,8 +427,7 @@ pub fn generate_registrations(
         let merged_target = ensure_within_base(&out_dir, &out_dir.join(&clean_merged))
             .map_err(|e| e.to_string())?;
         let merged_bytes = merge_docx_payloads(&merged_payloads)?;
-        atomic_write(&merged_target, &merged_bytes).map_err(|e| e.to_string())?;
-        merged_file = merged_target.display().to_string();
+        merged_file = publish_docx_unique(&merged_target, &merged_bytes)?.display().to_string();
     }
 
     let log_xlsx = out_dir.join("NhatKy_TaoDDK.xlsx");
@@ -432,6 +464,38 @@ pub fn generate_registrations(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_household_does_not_inherit_previous_identity_and_row_range_is_honored() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.xlsx");
+        let mut book = Workbook::new();
+        let sheet = book.add_worksheet();
+        for (column, value) in ["1", "Nguyễn Văn A", "01/01/1990", "030065008662", "61", "24", "118"].iter().enumerate() {
+            sheet.write_string(1, column as u16, *value).unwrap();
+        }
+        for (column, value) in [(0, "2"), (1, "Nguyễn Văn B"), (4, "61"), (5, "25"), (6, "100")] {
+            sheet.write_string(2, column, value).unwrap();
+        }
+        book.save(&source).unwrap();
+        let mut config = RegistrationConfig { excel_path: source.display().to_string(), sheet_name: "Sheet1".into(),
+            columns: RegistrationColumnMapping { household_id: "A".into(), full_name: "B".into(), birth_date: "C".into(),
+                identity_number: "D".into(), map_sheet_number: "E".into(), parcel_number_primary: "F".into(), area: "G".into(),
+                ..Default::default() }, ..Default::default() };
+        let records = preview_registration_records(&config).unwrap();
+        assert!(records[0].valid);
+        assert!(!records[1].valid);
+        assert!(records[1].birth_date.is_empty() && records[1].identity_number.is_empty());
+        config.end_row = Some(2);
+        assert_eq!(preview_registration_records(&config).unwrap().len(), 1);
+        let template = WordTemplate::load(&default_registration_template(None).unwrap(), &[]).unwrap();
+        let payload = template.render(&HashMap::new(), None, false).unwrap();
+        let target = dir.path().join("one.docx");
+        let first = publish_docx_unique(&target, &payload).unwrap();
+        let second = publish_docx_unique(&target, &payload).unwrap();
+        assert_ne!(first, second);
+        assert!(first.is_file() && second.is_file());
+    }
 
     #[test]
     fn test_mau_so_21_placeholders() {
@@ -499,6 +563,7 @@ mod tests {
                 header_row: 1,
                 header_row_2: Some(2),
                 start_row: 3,
+                end_row: None,
                 columns: RegistrationColumnMapping {
                     household_id: "A".into(),
                     full_name: "B".into(),

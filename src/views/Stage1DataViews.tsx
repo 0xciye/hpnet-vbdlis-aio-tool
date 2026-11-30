@@ -359,6 +359,8 @@ export function DuplicateParcelView({ workspace, onUpdateWorkspace, onLog, onHan
 type BuilderTab = "source" | "mapping" | "vbdlis" | "rules" | "export";
 
 export function ExcelBuilderView({ workspace, onUpdateWorkspace, onLog, onHandoff }: Stage1Props) {
+  const [headerRow2, setHeaderRow2] = useState<number | null>(null);
+  const [skipInvalidData, setSkipInvalidData] = useState(true);
   const [tab, setTab] = useState<BuilderTab>("source");
   const [headers, setHeaders] = useState<HeaderColumn[]>([]);
   const [profiles, setProfiles] = useState<Record<string, ExcelMappingProfile>>({});
@@ -434,6 +436,8 @@ export function ExcelBuilderView({ workspace, onUpdateWorkspace, onLog, onHandof
     setLocFallback(p.location_fallback || "address");
     setLocFallbackVal(p.location_fallback_value || "");
     setInvalidCccdAction(p.invalid_cccd_action || "keep");
+    setHeaderRow2(p.source_header_row_2 ?? null);
+    setSkipInvalidData(p.skip_invalid_data ?? true);
     setNormalizeNames(p.normalize_names);
     setHouseholdMode(p.household_mode);
     setKeepRefSheets(p.keep_reference_sheets);
@@ -461,6 +465,8 @@ export function ExcelBuilderView({ workspace, onUpdateWorkspace, onLog, onHandof
   };
 
   const buildProfile = (): ExcelMappingProfile => ({
+    source_header_row_2: headerRow2,
+    skip_invalid_data: skipInvalidData,
     profile_name: profileName.trim() || "Mặc định",
     commune_code: workspace.commune_code,
     address: workspace.address,
@@ -495,6 +501,9 @@ export function ExcelBuilderView({ workspace, onUpdateWorkspace, onLog, onHandof
     },
     field_rules: fieldRules,
   });
+
+  const previewInputKey = JSON.stringify([workspace.source_excel, workspace.sheet_name, workspace.header_row, buildProfile()]);
+  useEffect(() => { setPreview(null); }, [previewInputKey]);
 
   const autoDetectColumns = () => {
     if (headers.length === 0) return;
@@ -648,6 +657,9 @@ export function ExcelBuilderView({ workspace, onUpdateWorkspace, onLog, onHandof
         onHeadersLoaded={setHeaders}
         onLog={onLog}
         toolId="excel_builder"
+        showHeaderRow2
+        headerRow2={headerRow2}
+        onChangeHeaderRow2={setHeaderRow2}
       />
 
       <div className="flex flex-wrap gap-1.5 border-b pb-2" style={{ borderColor: "var(--border)" }}>
@@ -891,6 +903,10 @@ export function ExcelBuilderView({ workspace, onUpdateWorkspace, onLog, onHandof
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={normalizeNames} onChange={(e) => setNormalizeNames(e.target.checked)} />
               Viết HOA và chuẩn hóa khoảng trắng Họ tên
+            </label>
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input type="checkbox" checked={skipInvalidData} onChange={(e) => setSkipInvalidData(e.target.checked)} />
+              Bỏ qua thửa xung đột giữa các hộ; bỏ chọn để dừng xuất và yêu cầu xử lý
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={keepRefSheets} onChange={(e) => setKeepRefSheets(e.target.checked)} />

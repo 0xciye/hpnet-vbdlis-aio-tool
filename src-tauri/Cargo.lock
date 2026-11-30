@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "hpnet-vbdlis-suite"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "calamine",
  "chrono",

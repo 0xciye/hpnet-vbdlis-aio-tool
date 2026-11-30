@@ -92,6 +92,7 @@ pub struct ExcelMappingProfile {
     pub keep_reference_sheets: bool,
     pub custom_template_path: String,
     pub source_mapping: HashMap<String, String>,
+    pub source_header_row_2: Option<usize>,
     pub field_rules: HashMap<String, FieldRuleOverride>,
 }
 
@@ -117,6 +118,7 @@ impl Default for ExcelMappingProfile {
             keep_reference_sheets: false,
             custom_template_path: String::new(),
             source_mapping: HashMap::new(),
+            source_header_row_2: None,
             field_rules: HashMap::new(),
         }
     }
@@ -273,7 +275,7 @@ pub fn process_vbdlis_excel(
 ) -> Result<BuilderProcessResult, String> {
     let path = safe_existing_path(source_excel).map_err(|e| e.to_string())?;
     let schema = load_template_schema(resource_dir)?;
-    let raw_rows = read_excel_rows(&path, sheet_name, header_row + 1)?;
+    let raw_rows = read_excel_rows(&path, sheet_name, profile.source_header_row_2.unwrap_or(header_row) + 1)?;
     let mapping = &profile.source_mapping;
 
     let mut households: Vec<Household> = Vec::new();
@@ -331,6 +333,14 @@ pub fn process_vbdlis_excel(
     };
 
     for (rnum, row) in raw_rows {
+        let formula_errors: Vec<_> = mapping.keys().filter(|key| mapped_val(&row, mapping, key).trim().starts_with('#')).collect();
+        if !formula_errors.is_empty() {
+            issues.push(BuilderIssue { severity: "ERROR".into(), code: "SOURCE_CELL_ERROR".into(), source_row: rnum,
+                household_id: String::new(), value: String::new(),
+                message: format!("Dòng {}: ô nguồn báo lỗi hoặc công thức chưa có kết quả ({}). Mở Excel, tính lại và lưu file.",
+                    rnum, formula_errors.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")) });
+            continue;
+        }
         let name_val = mapped_val(&row, mapping, "person_name");
         let stt_val = mapped_val(&row, mapping, "household_stt");
         let cccd_raw = mapped_val(&row, mapping, "cccd");

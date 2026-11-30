@@ -1040,6 +1040,24 @@ fn copy_action_documents(items: &[ParcelValidationItem], root: &Path) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn real_rsa_signature_accepts_original_and_rejects_modified_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = include_bytes!("../../tests/fixtures/signed-rsa.pdf");
+        let valid = dir.path().join("valid.pdf");
+        fs::write(&valid, bytes).unwrap();
+        let result = validate_pdf_signature(&valid);
+        assert_eq!(result.status, "SIGNED_VALID", "{}", result.message);
+        assert!(result.cryptographic_integrity);
+        let mut modified = bytes.to_vec();
+        let position = modified.windows(b"MediaBox".len()).position(|s| s == b"MediaBox").unwrap();
+        let offset = modified[position..].windows(3).position(|s| s == b"200").unwrap() + position;
+        modified[offset] = b'3';
+        let invalid = dir.path().join("invalid.pdf");
+        fs::write(&invalid, modified).unwrap();
+        assert_eq!(validate_pdf_signature(&invalid).status, "SIGNATURE_INVALID");
+    }
     use crate::tools::land_id::read_excel_headers;
 
     #[test]
@@ -1327,6 +1345,7 @@ mod tests {
         .unwrap();
         assert_eq!(notice_insp.valid_count, 10);
         let ncfg = NoticeBatchConfig {
+            template_fields: HashMap::from([("NGUOI_KY".to_string(), "Người ký kiểm thử".to_string())]),
             commune_code: "10930".into(),
             owner_address: "Xã Kiểm Thử".into(),
             village: "Thôn 1".into(),
@@ -1355,6 +1374,7 @@ mod tests {
                 header_row: 1,
                 header_row_2: None,
                 start_row: 2,
+                end_row: None,
                 columns: RegistrationColumnMapping {
                     household_id: "A".into(),
                     full_name: "B".into(),
@@ -1397,6 +1417,7 @@ mod tests {
             excel_path: src_xlsx.display().to_string(),
             sheet_name: "Data".into(),
             header_row: 1,
+            header_row_2: None,
             stt_column: "A".into(),
             name_column: "B".into(),
             sheet_column: "E".into(),

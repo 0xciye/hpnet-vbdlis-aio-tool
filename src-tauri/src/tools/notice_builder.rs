@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -246,7 +247,10 @@ fn build_number_plan(cfg: &NoticeBatchConfig, count: usize) -> Result<Vec<(Optio
         };
         let tail_start = if cfg.continue_after_list {
             let max_explicit = *explicit.iter().max().unwrap_or(&0);
-            let cont = cfg.continue_number.unwrap_or(max_explicit + 1);
+            let cont = match cfg.continue_number {
+                Some(number) => number,
+                None => max_explicit.checked_add(1).ok_or("Số thông báo tiếp nối vượt giới hạn.")?,
+            };
             if cont <= max_explicit {
                 return Err("Số tiếp nối phải lớn hơn mọi số trong danh sách để không cấp trùng.".to_string());
             }
@@ -259,7 +263,8 @@ fn build_number_plan(cfg: &NoticeBatchConfig, count: usize) -> Result<Vec<(Optio
             let num = if i < explicit.len() {
                 explicit[i]
             } else if let Some(t) = tail_start {
-                t + (i - explicit.len()) as u32
+                t.checked_add(u32::try_from(i - explicit.len()).map_err(|_| "Số lượng thông báo vượt giới hạn.")?)
+                    .ok_or("Số thông báo tiếp nối vượt giới hạn.")?
             } else {
                 return Err(format!(
                     "Danh sách chỉ có {} số nhưng cần cấp cho {} thửa. Hãy bật «Tiếp nối sau danh sách» hoặc bổ sung số.",
@@ -272,8 +277,14 @@ fn build_number_plan(cfg: &NoticeBatchConfig, count: usize) -> Result<Vec<(Optio
         }
         return Ok(out);
     }
-    let start = cfg.start_number.max(1);
-    Ok((0..count).map(|i| (Some(start + i as u32), default_date)).collect())
+    if cfg.start_number == 0 { return Err("Số thông báo bắt đầu phải lớn hơn 0.".into()); }
+    let mut plan = Vec::with_capacity(count);
+    for index in 0..count {
+        let number = cfg.start_number.checked_add(u32::try_from(index).map_err(|_| "Số lượng thông báo vượt giới hạn.")?)
+            .ok_or("Số thông báo vượt giới hạn.")?;
+        plan.push((Some(number), default_date));
+    }
+    Ok(plan)
 }
 
 pub fn inspect_notice_workbook(
@@ -297,11 +308,33 @@ pub fn inspect_notice_workbook(
 }
 
 pub fn inspect_notice_workbook_ex(params: &NoticeInspectParams) -> Result<NoticeInspection, String> {
+    let mut used = std::collections::HashSet::new();
+    for col in [&params.mapping.owner, &params.mapping.sheet, &params.mapping.parcel, &params.mapping.area, &params.mapping.household_index] {
+        col_letter_to_index(col)?;
+    }
+    for col in [&params.mapping.owner, &params.mapping.sheet, &params.mapping.parcel,
+        &params.mapping.area, &params.mapping.location, &params.mapping.identity,
+        &params.mapping.household_index, &params.mapping.birth_date,
+        &params.mapping.parcel_fallback_1, &params.mapping.parcel_fallback_2] {
+        if col.trim().is_empty() { continue; }
+        let index = col_letter_to_index(col)?;
+        if !used.insert(index) {
+            return Err(format!("Cột {} đang được chọn cho nhiều trường. Hãy đối chiếu lại cột.", col));
+        }
+    }
+    if params.end_row.is_some_and(|end| end > 0 && end < params.start_row) {
+        return Err("Dòng kết thúc phải lớn hơn hoặc bằng dòng bắt đầu.".into());
+    }
     let path = safe_existing_path(&params.excel_path).map_err(|e| e.to_string())?;
     let source_hash = WordTemplate::file_digest(&path)?;
     let eff_header = params.header_row_2.unwrap_or(params.header_row).max(1);
     let eff_start = params.start_row.max(eff_header + 1);
     let rows = read_excel_rows(&path, &params.sheet_name, eff_start)?;
+    if let Some((_, first_row)) = rows.first() {
+        if used.iter().any(|&col| col > first_row.len()) {
+            return Err("Cột đã chọn không có trong trang tính. Hãy đối chiếu lại cột.".into());
+        }
+    }
 
     let mapping = &params.mapping;
     let owner_col = mapping.owner.to_ascii_uppercase();
@@ -359,7 +392,7 @@ pub fn inspect_notice_workbook_ex(params: &NoticeInspectParams) -> Result<Notice
             hh_merge_start = Some(row_num);
             hh_merge_end = stt_merge_end.get(&row_num).copied();
             hh_problem.clear();
-            if hh_val != cur_hh {
+            {
                 cur_hh = hh_val.clone();
                 cur_owner = name_val.clone();
                 cur_identity = id_val.clone();
@@ -442,8 +475,16 @@ pub fn inspect_notice_workbook_ex(params: &NoticeInspectParams) -> Result<Notice
         }
 
         let mut errs: Vec<String> = Vec::new();
+        for col in [&owner_col, &sheet_col, &parcel_col, &area_col, &loc_col, &id_col, &hh_col, &birth_col] {
+            if map.get(col).is_some_and(|v| v.trim().starts_with('#')) {
+                errs.push(format!("Ô {}{} báo lỗi hoặc công thức chưa có kết quả. Mở Excel, tính lại và lưu file.", col, row_num));
+            }
+        }
         if !hh_problem.is_empty() {
             errs.push(hh_problem.clone());
+        }
+        if !cur_hh.is_empty() && normalize_land_identifier(&cur_hh).is_empty() {
+            errs.push(format!("STT hộ không hợp lệ tại {}{}: phải là số nguyên dương.", hh_col, row_num));
         }
         if cur_owner.is_empty() {
             errs.push("Thiếu họ tên chủ sử dụng.".to_string());
@@ -456,6 +497,8 @@ pub fn inspect_notice_workbook_ex(params: &NoticeInspectParams) -> Result<Notice
         }
         if area_val.is_empty() {
             errs.push("Thiếu diện tích.".to_string());
+        } else if !area_val.replace(',', ".").parse::<f64>().is_ok_and(|area| area.is_finite() && area > 0.0) {
+            errs.push("Diện tích phải là số dương, không chứa đơn vị hoặc lỗi công thức.".into());
         }
         if params.require_identity && cur_identity.is_empty() {
             errs.push("Thiếu giấy tờ nhân thân.".to_string());
@@ -591,7 +634,7 @@ fn build_notice_values(
     vals.insert("SO_THUA".to_string(), rec.parcel.clone());
     vals.insert("DIEN_TICH".to_string(), rec.area.clone());
     vals.insert("SU_DUNG_CHUNG".to_string(), rec.area.clone());
-    let xu_dong = if !rec.location.is_empty() {
+    let xu_dong = if !rec.location.trim().is_empty() {
         rec.location.clone()
     } else if !cfg.location_fallback.trim().is_empty() {
         cfg.location_fallback.trim().to_string()
@@ -636,27 +679,86 @@ fn build_notice_values(
     (vals, None)
 }
 
-fn compute_notice_signature(inspection: &NoticeInspection, cfg: &NoticeBatchConfig, output_dir: &str, tpl_digest: &str) -> String {
+pub fn verify_notice_preview(path: &str, digest: &str) -> Result<(), String> {
+    let path = safe_existing_path(path).map_err(|e| e.to_string())?;
+    if digest.is_empty() || WordTemplate::file_digest(&path)? != digest {
+        return Err("File xem trước đã thay đổi. Hãy tạo và xem lại bản mới.".into());
+    }
+    Ok(())
+}
+
+fn compute_notice_signature(inspection: &NoticeInspection, cfg: &NoticeBatchConfig, output_dir: &str, tpl_digest: &str, legal: &HashMap<String, String>) -> String {
     let payload = serde_json::json!({
-        "source_hash": inspection.source_hash,
-        "valid_count": inspection.valid_count,
-        "commune_code": cfg.commune_code,
-        "day": cfg.day,
-        "month": cfg.month,
-        "year": cfg.year,
-        "start_number": cfg.start_number,
-        "number_mode": cfg.number_mode,
-        "number_list": cfg.number_list,
-        "continue_after_list": cfg.continue_after_list,
-        "continue_number": cfg.continue_number,
-        "number_date_rules": cfg.number_date_rules,
-        "include_notice_number": cfg.include_notice_number,
-        "template_id": cfg.template_id,
-        "template_fields": cfg.template_fields,
+        "inspection": inspection,
+        "config": cfg,
+        "legal": legal,
         "output_dir": output_dir,
         "tpl_digest": tpl_digest,
     });
     hex::encode(Sha256::digest(payload.to_string().as_bytes()))
+}
+
+fn notice_template_config(cfg: &NoticeBatchConfig, resource_dir: Option<&Path>) -> Result<serde_json::Value, String> {
+    let data = fs::read_to_string(config_dir(resource_dir).join("template_configs.json")).map_err(|e| e.to_string())?;
+    let config: serde_json::Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    config["templates"].as_array().and_then(|items| items.iter().find(|item| item["id"].as_str() == Some(cfg.template_id.as_str())))
+        .cloned().ok_or_else(|| "Mẫu thông báo không có cấu hình hợp lệ.".into())
+}
+
+fn load_notice_template(cfg: &NoticeBatchConfig, resource_dir: Option<&Path>) -> Result<(WordTemplate, HashMap<String, String>), String> {
+    let config = notice_template_config(cfg, resource_dir)?;
+    let required: Vec<&str> = config["required_fields"].as_array().ok_or("Thiếu cấu hình trường bắt buộc của mẫu.")?
+        .iter().filter_map(|value| value.as_str()).collect();
+    let template = WordTemplate::load(&resolve_template_path(cfg, resource_dir)?, &required)?;
+    let mut legal = load_legal_defaults(resource_dir);
+    if let Some(values) = config["static_values"].as_object() {
+        for (key, value) in values {
+            if let Some(text) = value.as_str() { legal.insert(key.clone(), text.to_string()); }
+        }
+    }
+    Ok((template, legal))
+}
+
+fn validate_notice_config(cfg: &NoticeBatchConfig) -> Result<(), String> {
+    let code = cfg.commune_code.trim();
+    if code.len() != 5 || !code.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("Mã đơn vị hành chính phải có đúng 5 chữ số (ví dụ 10930).".into());
+    }
+    if chrono::NaiveDate::from_ymd_opt(cfg.year, cfg.month, cfg.day).is_none() {
+        return Err("Ngày, tháng, năm thông báo không hợp lệ.".into());
+    }
+    for (label, value) in [("Địa chỉ người sử dụng đất", &cfg.owner_address), ("Tên thôn", &cfg.village)] {
+        if !has_content(value) { return Err(format!("Cần nhập: {}.", label)); }
+    }
+    for (label, value) in [("Tiền tố", &cfg.prefix), ("Hậu tố", &cfg.suffix)] {
+        if value.trim().is_empty() || !value.trim().chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+            return Err(format!("{} tên file chỉ được gồm chữ, số, dấu gạch ngang hoặc gạch dưới.", label));
+        }
+    }
+    Ok(())
+}
+
+fn has_content(value: &str) -> bool {
+    let value = value.trim();
+    !value.contains("{{") && !value.starts_with('#') && value.chars().any(char::is_alphanumeric)
+}
+
+fn validate_notice_values(values: &HashMap<String, String>, tokens: &std::collections::BTreeSet<String>) -> Result<(), String> {
+    for (key, label) in [
+        ("HO_TEN", "Họ tên"), ("GIAY_TO_NHAN_THAN", "Giấy tờ nhân thân"),
+        ("NGAY_SINH", "Ngày sinh chủ hộ"), ("TEN_XA", "Tên xã"), ("DIA_DIEM", "Địa danh ký"),
+        ("SO_TO", "Số tờ"), ("SO_THUA", "Số thửa"), ("DIEN_TICH", "Diện tích"),
+        ("DIA_CHI_NGUOI_SU_DUNG_DAT", "Địa chỉ người sử dụng đất"), ("TEN_THON", "Tên thôn"),
+        ("NGUON_GOC_SU_DUNG_DAT", "Nguồn gốc sử dụng đất"), ("TAI_SAN_DANG_KY", "Tài sản đăng ký"),
+        ("GIAY_TO_DA_NOP", "Giấy tờ đã nộp"), ("NGUOI_KY", "Người ký"),
+        ("CHI_NHANH_VP_DKDD", "Chi nhánh Văn phòng đăng ký đất đai"),
+        ("CO_QUAN_THUE", "Cơ quan thuế"), ("DON_VI_LUU", "Đơn vị lưu"),
+    ] {
+        if tokens.contains(key) && !values.get(key).is_some_and(|v| has_content(v)) {
+            return Err(format!("Cần nhập: {}.", label));
+        }
+    }
+    Ok(())
 }
 
 fn resolve_template_path(cfg: &NoticeBatchConfig, resource_dir: Option<&Path>) -> Result<PathBuf, String> {
@@ -684,26 +786,29 @@ pub fn preview_notice(
     preview_dir: &Path,
     resource_dir: Option<&Path>,
 ) -> Result<NoticePreviewResult, String> {
+    validate_notice_config(cfg)?;
+    if WordTemplate::file_digest(Path::new(&inspection.source_path))? != inspection.source_hash {
+        return Err("Excel nguồn đã thay đổi. Hãy kiểm tra lại dữ liệu.".into());
+    }
     let valid_recs: Vec<&NoticeRecord> = inspection.records.iter().filter(|r| r.valid).collect();
     let rec = valid_recs
         .get(record_index)
         .ok_or_else(|| "Hãy chọn một thửa hợp lệ để xem trước.".to_string())?;
-    let tpl_path = resolve_template_path(cfg, resource_dir)?;
-    let tpl = WordTemplate::load(&tpl_path, &["HO_TEN", "SO_TO", "SO_THUA", "DIEN_TICH"])?;
-    let legal = load_legal_defaults(resource_dir);
+    let (tpl, legal) = load_notice_template(cfg, resource_dir)?;
     let plan = build_number_plan(cfg, valid_recs.len())?;
     let (number, notice_date) = plan
         .get(record_index)
         .copied()
         .unwrap_or((None, (cfg.day.max(1), cfg.month.max(1), cfg.year)));
     let (vals, mems) = build_notice_values(rec, cfg, number, notice_date, &legal, &tpl.tokens);
+    validate_notice_values(&vals, &tpl.tokens)?;
     let bytes = tpl.render(&vals, mems.as_deref(), cfg.template_id == "MAO_DIEN")?;
 
     fs::create_dir_all(preview_dir).map_err(|e| e.to_string())?;
     let preview_path = preview_dir.join(format!("XEM_TRUOC_{}.docx", &Uuid::new_v4().simple().to_string()[..10]));
     atomic_write(&preview_path, &bytes).map_err(|e| e.to_string())?;
     let preview_digest = hex::encode(Sha256::digest(&bytes));
-    let signature = compute_notice_signature(inspection, cfg, output_dir, &tpl.digest);
+    let signature = compute_notice_signature(inspection, cfg, output_dir, &tpl.digest, &legal);
 
     Ok(NoticePreviewResult {
         preview_path: preview_path.display().to_string(),
@@ -721,10 +826,10 @@ pub fn generate_notices(
     approval_signature: &str,
     resource_dir: Option<&Path>,
 ) -> Result<NoticeGenerateResult, String> {
+    validate_notice_config(cfg)?;
     let out_dir = safe_output_path(output_dir).map_err(|e| e.to_string())?;
-    let tpl_path = resolve_template_path(cfg, resource_dir)?;
-    let tpl = WordTemplate::load(&tpl_path, &["HO_TEN", "SO_TO", "SO_THUA", "DIEN_TICH"])?;
-    let expected_sig = compute_notice_signature(inspection, cfg, output_dir, &tpl.digest);
+    let (tpl, legal) = load_notice_template(cfg, resource_dir)?;
+    let expected_sig = compute_notice_signature(inspection, cfg, output_dir, &tpl.digest, &legal);
     if approval_signature != expected_sig {
         return Err("Chưa xác nhận bản xem trước cho cấu hình hiện tại. Hãy xem trước và xác nhận lại.".to_string());
     }
@@ -734,7 +839,6 @@ pub fn generate_notices(
     }
 
     fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
-    let legal = load_legal_defaults(resource_dir);
     let valid_recs: Vec<&NoticeRecord> = inspection.records.iter().filter(|r| r.valid).collect();
     let prefix = if cfg.prefix.trim().is_empty() { "CHUACOGIAY" } else { cfg.prefix.trim() };
     let suffix = if cfg.suffix.trim().is_empty() { "TBXN" } else { cfg.suffix.trim() };
@@ -764,9 +868,26 @@ pub fn generate_notices(
             }
         };
         let (vals, mems) = build_notice_values(rec, cfg, num, notice_date, &legal, &tpl.tokens);
+        if let Err(error) = validate_notice_values(&vals, &tpl.tokens) {
+            failed += 1;
+            errors.push(format!("Dòng {} ({}): {}", rec.row, safe_name, error));
+            continue;
+        }
+        if target.exists() {
+            failed += 1;
+            errors.push(format!("{} đã tồn tại. Chọn thư mục khác để tránh ghi đè hồ sơ.", safe_name));
+            continue;
+        }
         match tpl.render(&vals, mems.as_deref(), cfg.template_id == "MAO_DIEN") {
             Ok(bytes) => {
-                if let Err(e) = atomic_write(&target, &bytes) {
+                let publish = (|| -> Result<(), String> {
+                    let mut staging = tempfile::NamedTempFile::new_in(&out_dir).map_err(|e| e.to_string())?;
+                    staging.write_all(&bytes).map_err(|e| e.to_string())?;
+                    staging.as_file().sync_all().map_err(|e| e.to_string())?;
+                    staging.persist_noclobber(&target).map_err(|e| e.to_string())?;
+                    Ok(())
+                })();
+                if let Err(e) = publish {
                     failed += 1;
                     errors.push(format!("{}: {}", safe_name, e));
                     continue;
@@ -786,10 +907,13 @@ pub fn generate_notices(
         }
     }
 
-    let txt_path = out_dir.join("NhatKy_ThongBao.txt");
+    let log_stem = if out_dir.join("NhatKy_ThongBao.txt").exists() {
+        format!("NhatKy_ThongBao_{}", Uuid::new_v4().simple())
+    } else { "NhatKy_ThongBao".to_string() };
+    let txt_path = out_dir.join(format!("{}.txt", log_stem));
     atomic_write(&txt_path, txt_lines.join("\n").as_bytes()).map_err(|e| e.to_string())?;
 
-    let xlsx_path = out_dir.join("NhatKy_ThongBao.xlsx");
+    let xlsx_path = out_dir.join(format!("{}.xlsx", log_stem));
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
     let _ = ws.set_name("NhatKy");
@@ -848,6 +972,63 @@ pub fn export_notice_inspection_report(inspection: &NoticeInspection, output_pat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notice_validation_signature_preview_integrity_and_no_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.xlsx");
+        let mut book = Workbook::new();
+        let sheet = book.add_worksheet();
+        for (column, text) in ["STT", "Tên", "CCCD", "Tờ", "Thửa", "Diện tích"].iter().enumerate() {
+            sheet.write_string(0, column as u16, *text).unwrap();
+        }
+        for (column, text) in ["1", "Nguyễn Văn A", "030065008662", "61", "24", "118"].iter().enumerate() {
+            sheet.write_string(1, column as u16, *text).unwrap();
+        }
+        book.save(&source).unwrap();
+        let inspection = inspect_notice_workbook(&source.display().to_string(), "Sheet1", 1, 2,
+            NoticeColumnMapping { household_index: "A".into(), owner: "B".into(), identity: "C".into(),
+                sheet: "D".into(), parcel: "E".into(), area: "F".into(), ..Default::default() }, true).unwrap();
+        let cfg = NoticeBatchConfig { commune_code: "10930".into(), owner_address: "thôn Mậu Tài".into(),
+            village: "Mậu Tài".into(), administrative_address: "xã Mao Điền, Thành phố Hải Phòng".into(),
+            day: 30, month: 11, year: 2026, prefix: "CHUACOGIAY".into(), suffix: "TBXN".into(),
+            template_id: "MAO_DIEN".into(), empty_location: "village".into(),
+            template_fields: HashMap::from([("NGUOI_KY".into(), "Người ký kiểm thử".into())]), ..Default::default() };
+        for code in ["", "1093", "109300", "10x30"] {
+            let mut bad = cfg.clone(); bad.commune_code = code.into();
+            assert!(validate_notice_config(&bad).is_err());
+        }
+        let mut bad_date = cfg.clone(); bad_date.day = 31;
+        assert!(validate_notice_config(&bad_date).is_err());
+        let legal = load_legal_defaults(None);
+        let signature = compute_notice_signature(&inspection, &cfg, "out", "template", &legal);
+        for field in ["owner_address", "village", "administrative_address", "location_fallback", "prefix", "suffix", "empty_location", "optional_empty"] {
+            let mut json = serde_json::to_value(&cfg).unwrap(); json[field] = "changed".into();
+            let changed: NoticeBatchConfig = serde_json::from_value(json).unwrap();
+            assert_ne!(signature, compute_notice_signature(&inspection, &changed, "out", "template", &legal), "{}", field);
+        }
+        let mut changed = inspection.clone(); changed.records[0].owner = "Người khác".into();
+        assert_ne!(signature, compute_notice_signature(&changed, &cfg, "out", "template", &legal));
+        let output = dir.path().join("out").display().to_string();
+        let preview = preview_notice(&inspection, &cfg, &output, 0, &dir.path().join("preview"), None).unwrap();
+        verify_notice_preview(&preview.preview_path, &preview.preview_digest).unwrap();
+        let generated = generate_notices(&inspection, &cfg, &output, &preview.signature, None).unwrap();
+        assert_eq!(generated.success, 1);
+        assert_eq!(generated.entries[0].2, "CHUACOGIAY_10930_61_24-TBXN.docx");
+        let target = Path::new(&output).join(&generated.entries[0].2);
+        let original = fs::read(&target).unwrap();
+        let second = generate_notices(&inspection, &cfg, &output, &preview.signature, None).unwrap();
+        assert_eq!((second.success, second.failed), (0, 1));
+        assert_ne!(generated.txt_log, second.txt_log);
+        assert_eq!(original, fs::read(target).unwrap());
+        fs::write(&preview.preview_path, b"modified preview").unwrap();
+        assert!(verify_notice_preview(&preview.preview_path, &preview.preview_digest).is_err());
+        let tpl = WordTemplate::load(&resolve_template_path(&cfg, None).unwrap(), &[]).unwrap();
+        let (mut values, _) = build_notice_values(&inspection.records[0], &cfg, None, (30, 11, 2026), &load_legal_defaults(None), &tpl.tokens);
+        assert_eq!(values["XU_DONG"], "Mậu Tài");
+        values.insert("GIAY_TO_NHAN_THAN".into(), "....".into());
+        assert!(validate_notice_values(&values, &tpl.tokens).is_err());
+    }
 
     #[test]
     fn test_notice_builder_smoke_equivalent() {

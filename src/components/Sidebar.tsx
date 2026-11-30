@@ -84,7 +84,7 @@ export function Sidebar({ activeTool, onSelect }: SidebarProps) {
           className="text-[11px] font-medium tabular-nums"
           style={{ color: "var(--text-muted)" }}
         >
-          v4.0
+          v4.0.1
         </span>
       </div>
 

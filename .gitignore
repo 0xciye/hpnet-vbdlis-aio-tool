@@ -53,6 +53,8 @@ outputs/
 *.csv
 !src-tauri/resources/templates/*.xlsx
 !src-tauri/resources/templates/*.docx
+!src-tauri/tests/fixtures/*.pdf
+!src-tauri/tests/fixtures/*.xlsx
 
 # Editor & OS metadata
 .idea/

@@ -1,4 +1,5 @@
 import * as readline from "node:readline";
+import { withRunJournal } from "./runJournal";
 import { runApproveDraft, type ApproveDraftParams } from "./approveDraft";
 import { launchManagedBrowser, type BrowserLaunchConfig, type LoggerFn } from "./browserManager";
 import { runDownloadPdf, type DownloadPdfParams } from "./downloader";
@@ -45,10 +46,10 @@ async function handleRequest(req: RpcRequest) {
         break;
       }
       case "upload_draft":
-        data = await runUploadDraft(req.params as unknown as UploadDraftParams, log, progress, () => cancelled);
+        data = await withRunJournal("upload_draft", log, (logger) => runUploadDraft(req.params as unknown as UploadDraftParams, logger, progress, () => cancelled));
         break;
       case "approve_draft":
-        data = await runApproveDraft(req.params as unknown as ApproveDraftParams, log, progress, () => cancelled);
+        data = await withRunJournal("approve_draft", log, (logger) => runApproveDraft(req.params as unknown as ApproveDraftParams, logger, progress, () => cancelled));
         break;
       case "download_pdf":
         data = await runDownloadPdf(req.params as unknown as DownloadPdfParams, log, progress, () => cancelled);

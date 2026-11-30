@@ -36,7 +36,7 @@ use tools::pdf_cleaner::{
     PdfCleanScanConfig, PdfCleanScanResult,
 };
 use tools::registration_builder::{
-    auto_recognize_excel_columns, generate_registrations, inspect_registration_template,
+    generate_registrations, inspect_registration_template,
     preview_registration_records, RegistrationColumnMapping, RegistrationConfig,
     RegistrationGenerateResult, RegistrationRecordPreview, RegistrationTemplateInfo,
 };
@@ -266,7 +266,10 @@ fn generate_notice_docs(
     config: NoticeBatchConfig,
     output_dir: String,
     approval_signature: String,
+    preview_path: String,
+    preview_digest: String,
 ) -> Result<NoticeGenerateResult, String> {
+    tools::notice_builder::verify_notice_preview(&preview_path, &preview_digest)?;
     generate_notices(&inspection, &config, &output_dir, &approval_signature, res_dir(&app).as_deref())
 }
 
@@ -280,8 +283,9 @@ fn auto_detect_reg_columns(
     excel_path: String,
     sheet_name: String,
     header_row: usize,
+    header_row_2: Option<usize>,
 ) -> Result<RegistrationColumnMapping, String> {
-    auto_recognize_excel_columns(&excel_path, &sheet_name, header_row)
+    tools::registration_builder::auto_recognize_excel_columns_ex(&excel_path, &sheet_name, header_row, header_row_2)
 }
 
 #[tauri::command]

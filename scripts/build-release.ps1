@@ -6,6 +6,19 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
+$releaseVersion = (Get-Content -LiteralPath (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json).version
+
+function Remove-BuildDirectory([string]$Target) {
+    $resolvedTarget = [IO.Path]::GetFullPath($Target)
+    $resolvedRoot = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    if (!$resolvedTarget.StartsWith($resolvedRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to remove a build directory outside the workspace: $resolvedTarget"
+    }
+    if (Test-Path -LiteralPath $resolvedTarget) {
+        if ((Get-Item -LiteralPath $resolvedTarget -Force).LinkType) { throw "Refusing to remove a linked build directory: $resolvedTarget" }
+        Remove-Item -LiteralPath $resolvedTarget -Recurse -Force
+    }
+}
 
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
@@ -33,12 +46,12 @@ try {
 
     $pwSrc = Join-Path (Get-Location) "node_modules\playwright-core"
     $pwDst = Join-Path $resWorker "node_modules\playwright-core"
-    if (Test-Path $pwDst) { Remove-Item -Recurse -Force $pwDst }
+    Remove-BuildDirectory $pwDst
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $pwDst) | Out-Null
     Copy-Item -Recurse -Force $pwSrc $pwDst
     foreach ($trim in @("lib\vite", "types", "lib\tools\skills", "lib\tools\dashboard")) {
         $p = Join-Path $pwDst $trim
-        if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+        Remove-BuildDirectory $p
     }
 } finally {
     Pop-Location
@@ -78,12 +91,12 @@ $destSetup = Join-Path $releaseDir $nsisExe.Name
 Copy-Item -LiteralPath $nsisExe.FullName -Destination $destSetup -Force
 
 $portableStage = Join-Path $releaseDir "portable_stage"
-if (Test-Path $portableStage) { Remove-Item -Recurse -Force $portableStage }
-$appStage = Join-Path $portableStage "HPNET-VBDLIS-Suite-v4.0.0"
+Remove-BuildDirectory $portableStage
+$appStage = Join-Path $portableStage "HPNET-VBDLIS-Suite-v$releaseVersion"
 New-Item -ItemType Directory -Force -Path $appStage | Out-Null
 Copy-Item -LiteralPath (Join-Path $Root "src-tauri\target\release\hpnet-vbdlis-suite.exe") -Destination $appStage -Force
 Copy-Item -Recurse -Force (Join-Path $Root "src-tauri\resources") (Join-Path $appStage "resources")
-$portableZip = Join-Path $releaseDir "HPNET-VBDLIS-Suite-v4.0.0-Portable.zip"
+$portableZip = Join-Path $releaseDir "HPNET-VBDLIS-Suite-v$releaseVersion-Portable.zip"
 if (Test-Path $portableZip) { Remove-Item -Force $portableZip }
 Compress-Archive -Path (Join-Path $appStage "*") -DestinationPath $portableZip -CompressionLevel Optimal
 
@@ -94,12 +107,12 @@ $sumLines = @(
 $sumLines | Set-Content -LiteralPath (Join-Path $releaseDir "SHA256SUMS.txt") -Encoding ascii
 
 if ($CopyPortableToDesktop) {
-    $desktopDir = Join-Path ([Environment]::GetFolderPath("Desktop")) "HPNET VBDLIS Suite v4.0 Portable"
-    if (Test-Path $desktopDir) { Remove-Item -Recurse -Force $desktopDir }
+    $desktopDir = Join-Path ([Environment]::GetFolderPath("Desktop")) "HPNET VBDLIS Suite v$releaseVersion Portable"
+    if (Test-Path -LiteralPath $desktopDir) { $desktopDir += "_$(Get-Date -Format 'yyyyMMdd_HHmmss')" }
     Copy-Item -Recurse -Force $appStage $desktopDir
     Write-Host "Updated Desktop portable copy: $desktopDir" -ForegroundColor Green
 }
 
-Remove-Item -Recurse -Force $portableStage
+Remove-BuildDirectory $portableStage
 Write-Host "==> Build complete! Artifacts in $releaseDir" -ForegroundColor Green
 Get-Content (Join-Path $releaseDir "SHA256SUMS.txt")

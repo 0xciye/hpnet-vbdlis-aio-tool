@@ -16,6 +16,8 @@ pub struct FileGeneratorConfig {
     pub excel_path: String,
     pub sheet_name: String,
     pub header_row: usize,
+    #[serde(default)]
+    pub header_row_2: Option<usize>,
     pub stt_column: String,
     pub name_column: String,
     pub sheet_column: String,
@@ -69,6 +71,7 @@ struct PersonParcel {
     ho_ten: String,
     normalized_name: String,
     parcels: Vec<(String, String)>,
+    data_issues: Vec<String>,
 }
 
 fn normalize_stt_key(stt: &str) -> String {
@@ -160,11 +163,16 @@ fn jaro_winkler_sim(a: &str, b: &str) -> f64 {
 }
 
 pub fn build_file_plan(cfg: &FileGeneratorConfig) -> Result<FilePlanPreview, String> {
+    if (cfg.filename_template.is_empty() || cfg.filename_template.contains("{MA_DVHC}"))
+        && (cfg.ma_dvhc.trim().len() != 5 || !cfg.ma_dvhc.trim().bytes().all(|b| b.is_ascii_digit())) {
+        return Err("Mã đơn vị hành chính phải có đúng 5 chữ số.".into());
+    }
+    if cfg.suffix.trim().is_empty() { return Err("Cần nhập ít nhất một hậu tố tên file.".into()); }
     let excel = safe_existing_path(&cfg.excel_path).map_err(|e| e.to_string())?;
     let src_dir = safe_existing_path(&cfg.source_dir).map_err(|e| e.to_string())?;
     let out_dir = safe_output_path(&cfg.output_dir).map_err(|e| e.to_string())?;
 
-    let rows = read_excel_rows(&excel, &cfg.sheet_name, cfg.header_row + 1)?;
+    let rows = read_excel_rows(&excel, &cfg.sheet_name, cfg.header_row_2.unwrap_or(cfg.header_row) + 1)?;
     let stt_col = cfg.stt_column.to_ascii_uppercase();
     let name_col = cfg.name_column.to_ascii_uppercase();
     let sheet_col = cfg.sheet_column.to_ascii_uppercase();
@@ -174,8 +182,12 @@ pub fn build_file_plan(cfg: &FileGeneratorConfig) -> Result<FilePlanPreview, Str
     let mut current_stt = String::new();
     let mut current_name = String::new();
 
-    for (_rnum, map) in rows {
+    for (rnum, map) in rows {
         let name_raw = map.get(&name_col).map(|s| s.as_str()).unwrap_or("");
+        let label = fold_vietnamese(name_raw);
+        if ["thieu hs", "thieu ho so", "sai dien tich", "khong khop dien tich", "dien tich dat khong khop voi to khai"].contains(&label.as_str()) {
+            continue;
+        }
         if is_summary_label(name_raw) {
             continue;
         }
@@ -199,7 +211,12 @@ pub fn build_file_plan(cfg: &FileGeneratorConfig) -> Result<FilePlanPreview, Str
             ho_ten: current_name.clone(),
             normalized_name: norm_name,
             parcels: Vec::new(),
+            data_issues: Vec::new(),
         });
+        if (sheet.is_empty() || parcel.is_empty()) &&
+            [map.get(&sheet_col), map.get(&parcel_col)].iter().any(|value| value.is_some_and(|v| !v.trim().is_empty())) {
+            entry.data_issues.push(format!("Dòng {}: số tờ/thửa thiếu hoặc không phải số nguyên dương.", rnum));
+        }
         if !sheet.is_empty() && !parcel.is_empty() && !entry.parcels.contains(&(sheet.clone(), parcel.clone())) {
             entry.parcels.push((sheet, parcel));
         }
@@ -298,7 +315,15 @@ pub fn build_file_plan(cfg: &FileGeneratorConfig) -> Result<FilePlanPreview, Str
             }
         };
 
+        for issue in &person.data_issues {
+            id_counter += 1;
+            actions.push(PlannedFileAction { id: id_counter, source_path: fpath.display().to_string(),
+                source_name: fname.to_string(), matched_person: person.ho_ten.clone(), stt: person.stt.clone(),
+                sheet: String::new(), parcel: String::new(), target_name: String::new(), target_path: String::new(),
+                status: "INVALID_DATA".into(), issue: issue.clone(), selected: false });
+        }
         for (sheet, parcel) in &person.parcels {
+          for suffix in cfg.suffix.split([',', ';', '\n']).map(str::trim).filter(|s| !s.is_empty()) {
             id_counter += 1;
             let tpl = if cfg.filename_template.trim().is_empty() {
                 "{PREFIX}_{MA_DVHC}_{SO_TO}_{SO_THUA}-{HAU_TO}"
@@ -310,7 +335,7 @@ pub fn build_file_plan(cfg: &FileGeneratorConfig) -> Result<FilePlanPreview, Str
                 .replace("{MA_DVHC}", &cfg.ma_dvhc)
                 .replace("{SO_TO}", sheet)
                 .replace("{SO_THUA}", parcel)
-                .replace("{HAU_TO}", &cfg.suffix)
+                .replace("{HAU_TO}", suffix)
                 .replace("{HO_TEN}", &person.ho_ten)
                 .replace("{STT}", &person.stt)
                 .replace("{SOURCE_NAME}", stem);
@@ -353,9 +378,17 @@ pub fn build_file_plan(cfg: &FileGeneratorConfig) -> Result<FilePlanPreview, Str
                 issue,
                 selected,
             });
+          }
         }
     }
 
+    for action in &mut actions {
+        if action.status == "CONFLICT" {
+            let conflict_name = format!("{}_{}", action.id, action.target_name);
+            action.target_path = out_dir.join("CONFLICT").join(conflict_name).display().to_string();
+            action.issue.push_str(" Có thể chọn để sao chép riêng vào thư mục CONFLICT.");
+        }
+    }
     let ready_count = actions.iter().filter(|a| a.status == "READY").count();
     let conflict_count = actions.iter().filter(|a| matches!(a.status.as_str(), "CONFLICT" | "EXISTS" | "AMBIGUOUS")).count();
     let unmatched_count = actions.iter().filter(|a| a.status == "UNMATCHED").count();
@@ -375,7 +408,7 @@ pub fn execute_file_plan(actions: Vec<PlannedFileAction>, output_dir: &str) -> R
     fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let canon_out = fs::canonicalize(&out).map_err(|e| e.to_string())?;
 
-    let selected: Vec<PlannedFileAction> = actions.into_iter().filter(|a| a.selected && a.status == "READY").collect();
+    let selected: Vec<PlannedFileAction> = actions.into_iter().filter(|a| a.selected && matches!(a.status.as_str(), "READY" | "CONFLICT")).collect();
     let total = selected.len();
 
     let results: Vec<Result<(), String>> = selected
@@ -474,6 +507,40 @@ pub fn export_file_plan_csv(actions: &[PlannedFileAction], output_path: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_level_headers_multiple_suffixes_and_conflicts_are_preserved() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.xlsx");
+        let input = dir.path().join("input"); fs::create_dir(&input).unwrap();
+        fs::write(input.join("1_Nguyễn Văn A.pdf"), b"first").unwrap();
+        fs::write(input.join("1_Nguyễn Văn A (scan).pdf"), b"second").unwrap();
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let sheet = wb.add_worksheet();
+        for (column, value) in ["STT", "Họ tên", "Số tờ", "Số thửa"].iter().enumerate() {
+            sheet.write_string(1, column as u16, *value).unwrap();
+        }
+        for (column, value) in ["1", "Nguyễn Văn A", "61", "24"].iter().enumerate() {
+            sheet.write_string(2, column as u16, *value).unwrap();
+        }
+        wb.save(&source).unwrap();
+        let output = dir.path().join("out");
+        let cfg = FileGeneratorConfig { excel_path: source.display().to_string(), sheet_name: "Sheet1".into(),
+            header_row: 1, header_row_2: Some(2), stt_column: "A".into(), name_column: "B".into(),
+            sheet_column: "C".into(), parcel_column: "D".into(), source_dir: input.display().to_string(),
+            output_dir: output.display().to_string(), recursive: false, prefix: "CHUACOGIAY".into(),
+            ma_dvhc: "10930".into(), suffix: "DDK,TBXN".into(), filename_template: String::new(), overwrite: false };
+        let mut plan = build_file_plan(&cfg).unwrap();
+        assert_eq!(plan.conflict_count, 4);
+        assert_eq!(plan.ready_count, 0);
+        let unique: std::collections::HashSet<_> = plan.actions.iter().map(|a| &a.target_path).collect();
+        assert_eq!(unique.len(), 4);
+        assert!(plan.actions.iter().all(|a| Path::new(&a.target_path).parent().unwrap().ends_with("CONFLICT")));
+        for action in &mut plan.actions { action.selected = true; }
+        let result = execute_file_plan(plan.actions, &output.display().to_string()).unwrap();
+        assert_eq!(result.success, 4);
+        assert_eq!(fs::read_dir(output.join("CONFLICT")).unwrap().count(), 4);
+    }
 
     #[test]
     fn test_copy_smoke() {
@@ -617,6 +684,7 @@ mod tests {
             excel_path: xlsx.display().to_string(),
             sheet_name: "Data".into(),
             header_row: 1,
+            header_row_2: None,
             stt_column: "A".into(),
             name_column: "B".into(),
             sheet_column: "C".into(),

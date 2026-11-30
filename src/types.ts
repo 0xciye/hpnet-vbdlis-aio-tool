@@ -182,6 +182,8 @@ export interface FieldRuleOverride {
 }
 
 export interface ExcelMappingProfile {
+  skip_invalid_data?: boolean;
+  source_header_row_2?: number | null;
   profile_name: string;
   commune_code: string;
   address: string;
